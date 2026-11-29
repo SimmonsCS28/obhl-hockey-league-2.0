@@ -13,6 +13,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -21,6 +25,13 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @EnableWebSecurity
 @EnableMethodSecurity(prePostEnabled = true)
 public class SecurityConfig {
+
+    /** Any /tournaments request carrying includeUnpublished, in any form. */
+    private static final RequestMatcher UNPUBLISHED_TOURNAMENT_LIST = new AndRequestMatcher(
+            new OrRequestMatcher(
+                    AntPathRequestMatcher.antMatcher("/api/v1/tournaments"),
+                    AntPathRequestMatcher.antMatcher("/api/v1/tournaments/**")),
+            request -> request.getParameter("includeUnpublished") != null);
 
     @Autowired
     private JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -72,7 +83,15 @@ public class SecurityConfig {
                         // so the permitAll would otherwise swallow it and publish the entrant list,
                         // which carries names, emails and phone numbers.
                         .requestMatchers("/api/v1/tournaments/*/draft", "/api/v1/tournaments/*/draft/**").hasRole("ADMIN")
+                        // Listing UNPUBLISHED tournaments is the admin view, so it also has to come
+                        // BEFORE the public GET below. The rule applies whenever the parameter is present,
+                        // whatever its value: league-service binds it with Spring's boolean conversion,
+                        // so "1", "yes" and "on" all mean true, and checking only for "=true" would
+                        // leave those open.
+                        .requestMatchers(UNPUBLISHED_TOURNAMENT_LIST).hasRole("ADMIN")
                         // The tournament microsite is public, so all other tournament reads are open.
+                        // An unpublished tournament still 404s for non-admins, but that check depends on
+                        // data, so it lives in TournamentProxyController rather than here.
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/tournaments", "/api/v1/tournaments/**").permitAll()
                         // Tournament writes are ADMIN-only, and must be stated HERE rather than with
                         // @PreAuthorize on a controller: /tournaments is served by a catch-all proxy
