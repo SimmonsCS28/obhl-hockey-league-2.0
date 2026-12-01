@@ -193,6 +193,25 @@ public class CoordinatorController {
         }
     }
 
+    /**
+     * Re-send the confirm link for a proposal still awaiting a reply — typically one whose link
+     * expired. Fresh token, full lifetime; any earlier link for the shift stops working. A 400 means
+     * the email wasn't accepted and nothing changed.
+     */
+    @PostMapping("/assignments/{id}/resend")
+    public ResponseEntity<?> resendConfirmation(@PathVariable Long id, @RequestParam String role,
+            Authentication auth) {
+        String r = role.trim().toUpperCase();
+        if (!canActOn(auth, r)) {
+            return forbidden(r);
+        }
+        try {
+            return ResponseEntity.ok(coordinatorService.resendConfirmation(id, r, currentUserId(auth)));
+        } catch (RuntimeException e) {
+            return badRequest(e);
+        }
+    }
+
     /** Testing aid (dev UI only): force a slot to CONFIRMED/DECLINED, simulating the goalie's email response. */
     @PostMapping("/assignments/{id}/simulate")
     public ResponseEntity<?> simulate(@PathVariable Long id, @RequestParam String action,

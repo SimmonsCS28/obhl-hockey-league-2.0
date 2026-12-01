@@ -655,6 +655,12 @@ const api = {
         return request(`/coordinator/assignments/${id}/confirm?role=${role}`, { method: 'POST' });
     },
 
+    // Fresh confirm link for a proposal still awaiting a reply (usually an expired one). Any earlier
+    // link stops working. Rejects if the email wasn't accepted — in which case nothing changed.
+    async resendShiftConfirmation(id, role) {
+        return request(`/coordinator/assignments/${id}/resend?role=${role}`, { method: 'POST' });
+    },
+
     // Take one matchup's published slots back off the game. They stay confirmed; nobody is emailed.
     async unpublishMatchup(gameId, role) {
         return request(`/coordinator/unpublish?gameId=${gameId}&role=${role}`, { method: 'POST' });
@@ -1203,6 +1209,7 @@ export const {
     simulateShiftResponse,
     designateBracketSlot,
     confirmSignup,
+    resendShiftConfirmation,
     publishShiftWeek,
     unpublishMatchup,
     getOpenSlots,
