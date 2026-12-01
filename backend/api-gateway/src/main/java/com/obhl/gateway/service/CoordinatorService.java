@@ -151,9 +151,7 @@ public class CoordinatorService {
             a.setConfirmTokenHash(null);
             a.setTokenExpiresAt(null);
         } else {
-            rawToken = java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID().toString();
-            a.setConfirmTokenHash(passwordEncoder.encode(rawToken));
-            a.setTokenExpiresAt(LocalDateTime.now().plusDays(TOKEN_TTL_DAYS));
+            rawToken = mintConfirmToken(a);
         }
 
         a = assignmentRepository.save(a);
@@ -166,9 +164,61 @@ public class CoordinatorService {
         }
 
         if (!req.wantsDraft()) {
-            notify(a, game, rawToken);
+            notify(a, game, rawToken, false);
         }
         return toView(a, game);
+    }
+
+    /**
+     * Re-send the confirm link for a proposal that's still waiting on a reply. The usual case is a
+     * link that expired before the person answered — the confirm page then only says "contact your
+     * coordinator", and re-picking the same goalie is a staged no-op, so without this the coordinator
+     * had no way to get them a working link short of clearing the slot and starting over.
+     *
+     * <p>Mints a fresh token with a full TTL (which also kills any earlier link for the shift) and
+     * emails it. If Resend doesn't accept the email the whole thing rolls back: a link that was still
+     * working must never be swapped for one nobody received.
+     */
+    @Transactional
+    public CoordinatorDto.AssignmentView resendConfirmation(Long assignmentId, String role, Long coordinatorUserId) {
+        ShiftAssignment a = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new RuntimeException("Assignment not found"));
+        // The controller only checked the caller may act on the role they named; hold the row to it
+        // too, so a ref coordinator can't re-send a goalie's link by naming REF.
+        if (!normalizeRole(role).equals(a.getRole())) {
+            throw new RuntimeException("Assignment not found");
+        }
+        if (!ShiftAssignment.STATUS_PROPOSED.equals(a.getStatus())) {
+            throw new RuntimeException("Only a shift that's still awaiting a reply can have its link re-sent");
+        }
+        GameResponseDTO game = gameProxyService.getGameById(a.getGameId());
+        if (game == null) {
+            throw new RuntimeException("Game not found");
+        }
+        boolean hasEmail = userRepository.findById(a.getUserId())
+                .map(u -> u.getEmail() != null && !u.getEmail().isBlank())
+                .orElse(false);
+        if (!hasEmail) {
+            throw new RuntimeException("They have no email address on file, so there's nowhere to send the link");
+        }
+
+        String rawToken = mintConfirmToken(a);
+        // Replies to the new email should reach whoever is chasing it now.
+        a.setAssignedBy(coordinatorUserId);
+        a = assignmentRepository.save(a);
+
+        if (!notify(a, game, rawToken, true)) {
+            throw new RuntimeException("The email couldn't be sent, so nothing was changed. Try again in a minute.");
+        }
+        return toView(a, game);
+    }
+
+    /** New confirm token on the row (hash only, full TTL); returns the raw token for the email link. */
+    private String mintConfirmToken(ShiftAssignment a) {
+        String rawToken = java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID().toString();
+        a.setConfirmTokenHash(passwordEncoder.encode(rawToken));
+        a.setTokenExpiresAt(LocalDateTime.now().plusDays(TOKEN_TTL_DAYS));
+        return rawToken;
     }
 
     /**
@@ -715,10 +765,11 @@ public class CoordinatorService {
 
     // ---- helpers ----
 
-    private void notify(ShiftAssignment a, GameResponseDTO game, String rawToken) {
+    /** Email the confirm link. Returns whether Resend accepted it (false when there's no address). */
+    private boolean notify(ShiftAssignment a, GameResponseDTO game, String rawToken, boolean resend) {
         Optional<User> userOpt = userRepository.findById(a.getUserId());
         if (userOpt.isEmpty() || userOpt.get().getEmail() == null) {
-            return;
+            return false;
         }
         User user = userOpt.get();
         String name = (user.getFirstName() != null && !user.getFirstName().isBlank())
@@ -733,8 +784,8 @@ public class CoordinatorService {
         String gamePreviewLink = isGoalie ? gamePreviewLink(game) : null;
         String weekSchedule = weekScheduleBlockHtml(a.getRole(), game.getSeasonId(), game.getWeek(),
                 game.getId(), a.getSlot());
-        emailService.sendShiftProposalEmail(user.getEmail(), name, roleLabel, describeGame(game), link,
-                gamePreviewLink, weekSchedule, replyToFor(a.getAssignedBy()));
+        return emailService.sendShiftProposalEmail(user.getEmail(), name, roleLabel, describeGame(game), link,
+                gamePreviewLink, weekSchedule, replyToFor(a.getAssignedBy()), resend);
     }
 
     /**

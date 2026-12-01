@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -80,7 +81,7 @@ class CoordinatorServiceProposeDraftTest {
         assertNull(saved.getValue().getConfirmTokenHash());
         assertNull(saved.getValue().getTokenExpiresAt());
         assertEquals(ShiftAssignment.STATUS_AUTO_PROPOSED, view.getStatus());
-        verify(emailService, never()).sendShiftProposalEmail(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendShiftProposalEmail(any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -92,7 +93,7 @@ class CoordinatorServiceProposeDraftTest {
 
         assertEquals(GOALIE, staged.getUserId());
         assertEquals(ShiftAssignment.STATUS_AUTO_PROPOSED, staged.getStatus());
-        verify(emailService, never()).sendShiftProposalEmail(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendShiftProposalEmail(any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
         verify(emailService, never()).sendShiftCancelledEmail(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -122,7 +123,7 @@ class CoordinatorServiceProposeDraftTest {
         verify(assignmentRepository).save(saved.capture());
         assertEquals(ShiftAssignment.STATUS_PROPOSED, saved.getValue().getStatus());
         assertEquals("hash", saved.getValue().getConfirmTokenHash());
-        verify(emailService).sendShiftProposalEmail(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(emailService).sendShiftProposalEmail(any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
     }
 
     private static CoordinatorDto.ProposeRequest draft(Long userId) {

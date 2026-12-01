@@ -545,6 +545,22 @@ function CoordinatorBoard({ role, onAlertCount }) {
         }
     };
 
+    // A proposal still awaiting a reply gets a fresh confirm link — the way out of "Link Expired".
+    // The server only reports success once the email was accepted, and leaves the row untouched
+    // otherwise, so a failure means their old link (if any) still stands. Returns the failure message
+    // so the row can show it in place: the page-level error sits far above a row deep in the week.
+    const handleResend = async (assignment) => {
+        try {
+            await api.resendShiftConfirmation(assignment.id, role);
+            await reloadAssignments();
+            const who = firstNameOf(assignment.userName) || 'them';
+            setBanner(`New confirm link emailed to ${who}. It's good for 7 days, and the old link no longer works.`);
+            return null;
+        } catch (e) {
+            return e.message || 'The confirm link could not be re-sent. Nothing changed.';
+        }
+    };
+
     // Dev-only: simulate the goalie's email confirm/decline so the flow is testable locally.
     const handleSimulate = async (assignmentId, action) => {
         setError('');
@@ -677,6 +693,7 @@ function CoordinatorBoard({ role, onAlertCount }) {
             onConfirm={handleConfirm}
             onClear={handleClear}
             onSendOne={handleSendOne}
+            onResend={handleResend}
             onSimulate={handleSimulate}
             onSwap={handleSwap}
             onPublishMatchup={openMatchupPublish}
@@ -955,7 +972,7 @@ function pickPillStyle(isPick, teamColor) {
     return { border: `1px solid ${c}`, background: `color-mix(in srgb, ${c} 14%, transparent)` };
 }
 
-function GameCard({ game, role, teamById, rankByTeam, assignmentFor, staff, goaliePool, seasonRoster, staffTeams, staffUnavailable, weekFilter, openPicker, setOpenPicker, onAssign, onConfirm, onClear, onSendOne, onSimulate, onSwap, onPublishMatchup, onUnpublishMatchup, slotsPerGame }) {
+function GameCard({ game, role, teamById, rankByTeam, assignmentFor, staff, goaliePool, seasonRoster, staffTeams, staffUnavailable, weekFilter, openPicker, setOpenPicker, onAssign, onConfirm, onClear, onSendOne, onResend, onSimulate, onSwap, onPublishMatchup, onUnpublishMatchup, slotsPerGame }) {
     const [confirmingUnpublish, setConfirmingUnpublish] = useState(false);
     const [unpublishing, setUnpublishing] = useState(false);
     const [unpublishError, setUnpublishError] = useState('');
@@ -1051,6 +1068,7 @@ function GameCard({ game, role, teamById, rankByTeam, assignmentFor, staff, goal
                         onConfirm={() => onConfirm(assignment?.id)}
                         onClear={() => onClear(assignment?.id)}
                         onSendOne={() => onSendOne(game.id, s.slot, assignment?.userId)}
+                        onResend={() => onResend(assignment)}
                         onSimulate={(action) => onSimulate(assignment?.id, action)}
                         isPickTeam={pickTeamId != null && pickTeamId === (s.slot === 1 ? game.homeTeamId : game.awayTeamId)}
                         pickTitle={pickTitle}
@@ -1138,7 +1156,7 @@ function GameCard({ game, role, teamById, rankByTeam, assignmentFor, staff, goal
     );
 }
 
-function SlotRow({ slotDef, assignment, pickerOpen, onOpenPicker, onClosePicker, onAssign, onConfirm, onClear, onSendOne, onSimulate, isPickTeam, pickTitle, staff, staffTeams, staffUnavailable, gameDayKey, gameTeamIds, role, goaliePool, seasonRoster, weekFilter }) {
+function SlotRow({ slotDef, assignment, pickerOpen, onOpenPicker, onClosePicker, onAssign, onConfirm, onClear, onSendOne, onResend, onSimulate, isPickTeam, pickTitle, staff, staffTeams, staffUnavailable, gameDayKey, gameTeamIds, role, goaliePool, seasonRoster, weekFilter }) {
     const status = assignment?.status ?? 'OPEN';
     const style = STATUS_STYLE[status] ?? STATUS_STYLE.OPEN;
     const playerName = assignment?.userName ?? null;
@@ -1169,6 +1187,35 @@ function SlotRow({ slotDef, assignment, pickerOpen, onOpenPicker, onClosePicker,
         onClick: () => { setRemoveError(''); setRemoveName(playerName || ''); setConfirmingRemove(true); },
     };
 
+    const meta = slotMeta(assignment);
+
+    // Re-sending emails them, so it locks while in flight (no double sends) and reports a failure on
+    // the row. A failed re-send changed nothing server-side, so the row itself stays as it was.
+    const [resending, setResending] = useState(false);
+    // The failure is pinned to the row state it happened on: a reassign reuses this row, and an old
+    // failure must not linger onto the next person's ask.
+    const resendKey = `${assignment?.id}|${assignment?.userId}|${assignment?.updatedAt}`;
+    const [resendFailure, setResendFailure] = useState(null);
+    const resendError = resendFailure?.key === resendKey ? resendFailure.message : '';
+    const handleResendClick = async () => {
+        setResending(true);
+        setResendFailure(null);
+        const failure = await onResend();
+        setResending(false);
+        if (failure) setResendFailure({ key: resendKey, message: failure });
+    };
+    // An expired link is a dead end for them, so re-sending leads the row. A live link can still be
+    // re-sent (lost to spam, deleted) but stays secondary, behind Reassign.
+    const resendAction = {
+        label: resending ? 'Sending…' : meta?.expired ? 'Re-send Link' : 'Re-send',
+        title: 'Email them a fresh confirm link, good for 7 days. Any earlier link for this shift stops working.',
+        disabled: resending,
+        onClick: handleResendClick,
+        ...(meta?.expired
+            ? { color: '#0b0c0f', bg: 'var(--obi-accent)', border: 'var(--obi-accent)' }
+            : { color: '#C8D0D8', bg: 'rgba(255,255,255,0.05)', border: 'rgba(157,185,205,0.25)' }),
+    };
+
     const actions = [];
     if (status === 'OPEN') {
         actions.push({ label: 'Assign', color: '#0b0c0f', bg: 'var(--obi-accent)', border: 'var(--obi-accent)', onClick: onOpenPicker });
@@ -1181,7 +1228,13 @@ function SlotRow({ slotDef, assignment, pickerOpen, onOpenPicker, onClosePicker,
         actions.push({ label: 'Send Confirmation', color: '#fff', bg: '#2C8C94', border: '#2C8C94', onClick: onSendOne });
         actions.push({ label: 'Swap', color: '#C8D0D8', bg: 'rgba(255,255,255,0.05)', border: 'rgba(157,185,205,0.25)', onClick: onOpenPicker });
     } else if (status === 'PROPOSED') {
-        actions.push(reassignAction);
+        if (meta?.expired) {
+            actions.push(resendAction);
+            actions.push(reassignAction);
+        } else {
+            actions.push(reassignAction);
+            actions.push(resendAction);
+        }
         actions.push({ label: 'Clear', color: 'var(--obi-error)', bg: 'rgba(224,138,138,0.1)', border: 'rgba(224,138,138,0.3)', onClick: onClear });
     } else if (status === 'DECLINED') {
         // Clearing drops the declined record and reopens the slot (self-signup board, auto-proposer)
@@ -1193,7 +1246,6 @@ function SlotRow({ slotDef, assignment, pickerOpen, onOpenPicker, onClosePicker,
         actions.push(removeAction);
     }
 
-    const meta = slotMeta(assignment);
     const isPublished = assignment?.published === true;
 
     // Only ever set when the person actually resolved to a roster — an unknown never produces a
@@ -1358,6 +1410,8 @@ function SlotRow({ slotDef, assignment, pickerOpen, onOpenPicker, onClosePicker,
                             key={a.label}
                             className="cc-action-btn"
                             style={{ color: a.color, background: a.bg, border: `1px solid ${a.border}` }}
+                            title={a.title}
+                            disabled={a.disabled}
                             onClick={a.onClick}
                         >
                             {a.label}
@@ -1388,6 +1442,12 @@ function SlotRow({ slotDef, assignment, pickerOpen, onOpenPicker, onClosePicker,
                     {meta.tone === 'bad' && !meta.expired && meta.reason === null && (
                         <span className="cc-slot-meta-reason is-empty">No reason given.</span>
                     )}
+                </div>
+            )}
+
+            {resendError && status === 'PROPOSED' && (
+                <div className="cc-slot-meta">
+                    <span className="cc-slot-meta-line is-bad">Re-send failed: {resendError}</span>
                 </div>
             )}
 

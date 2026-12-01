@@ -50,15 +50,29 @@ public class EmailService {
         send(toEmail, subject, html);
     }
 
-    public void sendShiftProposalEmail(String toEmail, String name, String roleLabel, String gameDescription,
-            String confirmLink, String gamePreviewLink, String weekScheduleHtml, String replyTo) {
+    /**
+     * Email A — please confirm this shift. {@code resend} marks a coordinator re-sending the link
+     * (usually because the first one expired): the subject says it's a new link and the body says any
+     * earlier one is dead, so nobody goes back to the old email and hits "link expired" again.
+     *
+     * @return true only if Resend accepted the message — a re-send has to know, see
+     *         {@code CoordinatorService#resendConfirmation}.
+     */
+    public boolean sendShiftProposalEmail(String toEmail, String name, String roleLabel, String gameDescription,
+            String confirmLink, String gamePreviewLink, String weekScheduleHtml, String replyTo, boolean resend) {
         String greeting = (name != null && !name.isBlank()) ? ("Hi " + name + ",") : "Hi,";
-        String subject = "OBHL " + roleLabel + " shift — please confirm";
+        String subject = resend
+                ? "OBHL " + roleLabel + " shift — new confirmation link"
+                : "OBHL " + roleLabel + " shift — please confirm";
         String previewBlock = (gamePreviewLink != null && !gamePreviewLink.isBlank())
                 ? "<p>See the matchup details: <a href=\"" + gamePreviewLink + "\">view the game preview</a>.</p>"
                 : "";
         String scheduleBlock = (weekScheduleHtml != null && !weekScheduleHtml.isBlank()) ? weekScheduleHtml : "";
+        String resendNote = resend
+                ? "<p>Here's a fresh link for this shift. Any earlier confirmation link we sent you for it no longer works.</p>"
+                : "";
         String html = "<p>" + greeting + "</p>"
+                + resendNote
                 + "<p>You've been assigned a " + roleLabel + " shift:</p>"
                 + "<p><strong>" + gameDescription + "</strong></p>"
                 + previewBlock
@@ -68,7 +82,7 @@ public class EmailService {
                 + confirmLink + "</p>"
                 + scheduleBlock;
 
-        send(toEmail, subject, html, replyTo);
+        return send(toEmail, subject, html, replyTo);
     }
 
     /**
