@@ -48,7 +48,7 @@ dependencies {
 	implementation 'io.github.openfeign:feign-hc5'
 	
 	// Excel Parsing
-	implementation 'org.apache.poi:poi-ooxml:5.2.5'
+	implementation 'org.apache.poi:poi-ooxml:6.0.0'
 	
 	// Database
 	runtimeOnly 'org.postgresql:postgresql'
