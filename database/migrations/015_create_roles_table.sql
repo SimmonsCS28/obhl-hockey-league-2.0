@@ -12,6 +12,14 @@ CREATE TABLE IF NOT EXISTS roles (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- On a fresh database, 013 has already created a narrower roles table (name VARCHAR(20),
+-- no is_system_role), so the CREATE TABLE IF NOT EXISTS above is a no-op. Bring it up to
+-- the shape this and later migrations (031, 035) insert into. All no-ops where it already is.
+ALTER TABLE roles ALTER COLUMN name TYPE VARCHAR(50);
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS is_system_role BOOLEAN DEFAULT false;
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+
 -- Step 2: Insert all existing distinct roles from users table
 -- This ensures we have entries for every role currently in use
 INSERT INTO roles (name, description, is_system_role)
@@ -41,6 +49,12 @@ ON CONFLICT (name) DO NOTHING;
 -- Step 3: Ensure USER role exists (default role)
 INSERT INTO roles (name, description, is_system_role)
 VALUES ('USER', 'Basic user access', true)
+ON CONFLICT (name) DO NOTHING;
+
+-- REF is used throughout the app but was only ever created from existing users.role
+-- values, so a fresh database never got it.
+INSERT INTO roles (name, description, is_system_role)
+VALUES ('REF', 'Referee role for game officials', false)
 ON CONFLICT (name) DO NOTHING;
 
 -- Step 4: Add foreign key constraint with ON UPDATE CASCADE
