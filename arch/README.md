@@ -74,6 +74,9 @@ A person who skates in C and officiates in D has two memberships for that winter
 ```mermaid
 erDiagram
     users |o--o| people : links
+    people ||--o{ league_role_audit : subject
+    users |o--o{ league_role_audit : authorizes
+    league_definitions ||--o{ league_role_audit : scopes
     people ||--o{ league_roles : holds
     league_definitions ||--o{ league_roles : appoints
     people ||--o{ league_volunteer_requests : submits
@@ -173,7 +176,7 @@ Home, schedule, players, teams, standings, seasons/recaps, and the member dashbo
 
 The gateway reads effective permissions from PostgreSQL for each authenticated request. Resource IDs determine the competition for existing games, teams and shifts. Collection operations use their explicit league or competition. Conflicting scopes return an error. The public League and Session dropdowns have independent state from the staff workspace. Members can save their preferred league in Account Settings. Stats-service checks current permissions for privileged fields. Game writes pass through the authorized gateway with a backend credential.
 
-Commissioners manage their league’s teams, games, rules, polls and staffing. Global admins administer accounts, grant commissioner appointments and publish OBHL-wide announcements. A GM’s team authority follows the competition roster. B referees are scheduled and paid externally. Tournaments inherit eligibility from their host league and staff are still assigned to each game individually. Official scores, events, and game finalization require a current SCOREKEEPER role and a confirmed, published assignment to that exact game. The host LEAGUE_ADMIN and the global ADMIN can score without an assignment. Referee appointments confer officiating duties only.
+Commissioners manage their league’s teams, games, rules, polls and staffing. Global admins administer accounts, grant commissioner appointments and publish OBHL-wide announcements. A GM’s team authority follows the competition roster. B referees are scheduled and paid externally. Tournaments inherit eligibility from their host league and staff are still assigned to each game individually. A current SCOREKEEPER can score and reopen any game in the competition, including a last-minute fill-in. The host LEAGUE_ADMIN and global ADMIN can also score. Returning a live game to scheduled requires one of those admin roles. Referee appointments confer officiating duties only.
 
 Administrators manage memberships from the user editor. Account role controls are limited to USER/ADMIN; staff roles are assigned in the league membership editor. Creating a league competition requires a calendar session and league, with a new-session option in Season Management. The API supports:
 
@@ -183,6 +186,8 @@ Administrators manage memberships from the user editor. Account role controls ar
 - Administrator `PUT /api/v1/users/{userId}/memberships/{seasonId}` with `status`, `roles`, and `teamIds`.
 
 Membership assignment does not invent registration details or player statistics. Create a registration when the person actually plays; staff-only members can have a membership without a player row. Ingestion will coordinate those operations explicitly.
+
+League-season names are unique within each league. C and D can both call their competition Winter 2027. Migration 078 records existing league appointments as a baseline. Subsequent appointment grants and revocations record the affected person, league, role, time, and the acting account. Direct database changes record the database principal. The migration cannot reconstruct who granted a pre-existing appointment.
 
 ## Existing-data migration
 
@@ -213,13 +218,13 @@ All fixture accounts use the local-only password **`LocalHockey!26`**. Their fix
 | `demo.multi` | Winter C player; Winter D player, goalie and referee. |
 | `demo.rotate` | Summer C player, Winter D player; one stable person across sessions. |
 | `demo.coordinator` | Winter C scorekeeper coordinator and player; Winter D player only. |
-| `demo.scorekeeper` | D scorekeeper with one published game. Other games open read-only. |
+| `demo.scorekeeper` | D scorekeeper with one published game. Use Score another game to cover another D game. |
 | `demo.commissioner` | D commissioner who can score D games and approve D volunteers under Assignments. |
 | `demo.admin` | Global administrator; can edit session/league memberships. |
 
 The seed adds four C and four D clubs with 12 fictional roster players each, plus the test-account registrations; 12 games in each current competition (six completed, six upcoming); and a historical summer team for the rotating player. Existing demo records remain intact. No preseason is included. No individual leaderboard is added.
 
-Run `scripts/local/seed-multi-league.sh` after applying the numbered migrations through 077. It accepts only a Unix Docker endpoint and the specifically labeled local fixture container. It has a transaction guard and an installation marker: rerunning does not duplicate data, reset passwords, or undo membership edits. Do not include this SQL in migration/deployment jobs.
+Run `scripts/local/seed-multi-league.sh` after applying the numbered migrations through 078. It accepts only a Unix Docker endpoint and the specifically labeled local fixture container. It has a transaction guard and an installation marker: rerunning does not duplicate data, reset passwords, or undo membership edits. Do not include this SQL in migration/deployment jobs.
 
 ### Local checks
 

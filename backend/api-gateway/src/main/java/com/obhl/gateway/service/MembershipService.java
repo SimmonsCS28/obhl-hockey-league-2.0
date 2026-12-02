@@ -70,13 +70,8 @@ ORDER BY s.start_date DESC,l.code
                 jdbc.queryForObject(
                         """
 SELECT EXISTS (
-    SELECT FROM games g JOIN users u ON u.username=? AND u.is_active
-    CROSS JOIN LATERAL obhl_roles_for(u.username,g.season_id) r
-    WHERE g.id=? AND (r.role_code IN ('ADMIN','LEAGUE_ADMIN')
-        OR (r.role_code='SCOREKEEPER' AND g.scorekeeper_id=u.id AND EXISTS (
-            SELECT FROM shift_assignments a WHERE a.game_id=g.id
-            AND a.season_id=g.season_id AND a.user_id=u.id AND a.role='SCOREKEEPER'
-            AND a.slot=1 AND a.status='CONFIRMED' AND a.published))))
+    SELECT FROM games g CROSS JOIN LATERAL obhl_roles_for(?,g.season_id) r
+    WHERE g.id=? AND r.role_code IN ('ADMIN','LEAGUE_ADMIN','SCOREKEEPER'))
 """,
                         Boolean.class,
                         username,
@@ -183,7 +178,7 @@ SELECT l.code <> 'B' FROM seasons s JOIN league_definitions l ON l.id=s.league_d
     }
 
     @Transactional
-    public void setAppointments(long userId, long leagueId, Set<String> roles) {
+    public void setAppointments(long userId, long leagueId, Set<String> roles, String actor) {
         Set<String> valid =
                 Set.of(
                         "LEAGUE_ADMIN",
@@ -201,24 +196,47 @@ SELECT l.code <> 'B' FROM seasons s JOIN league_definitions l ON l.id=s.league_d
         Long person =
                 jdbc.queryForObject(
                         "SELECT id FROM people WHERE user_id=? FOR UPDATE", Long.class, userId);
-        jdbc.update(
-                "DELETE FROM league_roles WHERE person_id=? AND league_definition_id=?",
-                person,
-                leagueId);
-        for (String role : roles)
-            jdbc.update(
-                    "INSERT INTO league_roles(person_id,league_definition_id,role_code)"
+        recordAppointmentActor(actor);
+        var existing = appointments(userId, leagueId);
+        for (String role : existing) {
+            if (!roles.contains(role))
+                jdbc.update(
+                        "DELETE FROM league_roles WHERE person_id=? AND league_definition_id=? AND"
+                            + " role_code=?",
+                        person,
+                        leagueId,
+                        role);
+        }
+        for (String role : roles) {
+            if (!existing.contains(role))
+                jdbc.update(
+                        "INSERT INTO league_roles(person_id,league_definition_id,role_code)"
                             + " VALUES(?,?,?)",
-                    person,
-                    leagueId,
-                    role);
+                        person,
+                        leagueId,
+                        role);
+        }
+    }
+
+    /** Associate grant changes with the authenticated account for this transaction only. */
+    public void recordAppointmentActor(String username) {
+        jdbc.queryForObject(
+                "SELECT set_config('obhl.appointment_actor_id',id::text,true) FROM users WHERE"
+                    + " username=?",
+                String.class,
+                username);
     }
 
     public boolean canManageTeam(String username, long teamId) {
-        if (Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (SELECT FROM teams t CROSS JOIN LATERAL obhl_roles_for(?,t.season_id) r
-                    WHERE t.id=? AND r.role_code IN ('ADMIN','LEAGUE_ADMIN'))
-                """,Boolean.class,username,teamId))) return true;
+        if (Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        """
+SELECT EXISTS (SELECT FROM teams t CROSS JOIN LATERAL obhl_roles_for(?,t.season_id) r
+    WHERE t.id=? AND r.role_code IN ('ADMIN','LEAGUE_ADMIN'))
+""",
+                        Boolean.class,
+                        username,
+                        teamId))) return true;
         return Boolean.TRUE.equals(
                 jdbc.queryForObject(
                         """

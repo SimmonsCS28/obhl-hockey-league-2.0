@@ -48,7 +48,7 @@ public class VolunteerService {
     private long lockPerson(String username) {
         return jdbc.queryForObject(
                 "SELECT p.id FROM people p JOIN users u ON u.id=p.user_id WHERE u.username=? FOR"
-                    + " UPDATE OF p",
+                        + " UPDATE OF p",
                 Long.class,
                 username);
     }
@@ -102,15 +102,16 @@ WHERE u.username=? ORDER BY l.code,a.role_code
         if (!ROLES.contains(role)) throw invalidRole();
         long person = lockPerson(username);
         long league = memberships.leagueId(code);
+        memberships.recordAppointmentActor(username);
         jdbc.update(
                 "DELETE FROM league_roles WHERE person_id=? AND league_definition_id=? AND"
-                    + " role_code=?",
+                        + " role_code=?",
                 person,
                 league,
                 role);
         jdbc.update(
                 "UPDATE league_volunteer_requests SET status='withdrawn' WHERE person_id=? AND"
-                    + " league_definition_id=? AND role_code=?",
+                        + " league_definition_id=? AND role_code=?",
                 person,
                 league,
                 role);
@@ -152,6 +153,7 @@ WHERE person_id=? AND league_definition_id=? AND role_code=? AND status='pending
         if (changed != 1)
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "This request is no longer pending");
+        if (approve) memberships.recordAppointmentActor(reviewer);
         if (approve)
             jdbc.update(
                     "INSERT INTO league_roles VALUES(?,?,?) ON CONFLICT DO NOTHING",

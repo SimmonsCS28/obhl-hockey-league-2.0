@@ -36,7 +36,7 @@ public class LeagueScopeResolver {
                     new Resource(
                             "/(?:coordinator/assignments|shifts)/(\\d+)",
                             "SELECT g.season_id FROM shift_assignments a JOIN games g ON"
-                                + " g.id=a.game_id WHERE a.id=?"),
+                                    + " g.id=a.game_id WHERE a.id=?"),
                     new Resource(
                             "/slots/(\\d+)-(?:REF|SCOREKEEPER)-[12]/signup",
                             "SELECT season_id FROM games WHERE id=?"),
@@ -51,6 +51,7 @@ public class LeagueScopeResolver {
             Set.of(
                     "/api/v1/games",
                     "/api/v1/games/generate",
+                    "/api/v1/goalie/availability",
                     "/api/v1/teams",
                     "/api/v1/coordinator/propose",
                     "/api/v1/coordinator/admin-assign");
@@ -58,6 +59,8 @@ public class LeagueScopeResolver {
             Set.of(
                     "/api/v1/open-slots",
                     "/api/v1/users",
+                    "/api/v1/goalie/availability",
+                    "/api/v1/goalies/performance",
                     "/api/v1/games/upload-slots",
                     "/api/v1/shifts/referee/available",
                     "/api/v1/shifts/scorekeeper/available",
@@ -88,7 +91,10 @@ public class LeagueScopeResolver {
                 lookup(scopes, resource.sql(), Long.parseLong(match.group(1)));
             }
         }
-        if (resourceRoute || SEASON_LISTS.contains(path) || BODY_PATHS.contains(path)) {
+        if (resourceRoute
+                || SEASON_LISTS.contains(path)
+                || BODY_PATHS.contains(path)
+                || path.matches("/api/v1/(?:users/[0-9]+|goalies/[0-9]+/career)")) {
             String season = request.getParameter("seasonId");
             if (season != null) scopes.add(Long.valueOf(season));
         }

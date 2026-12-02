@@ -84,8 +84,9 @@ WHERE u.username=?
     public void appointments(
             @PathVariable long userId,
             @PathVariable long leagueId,
-            @RequestBody Set<String> roles) {
-        memberships.setAppointments(userId, leagueId, roles);
+            @RequestBody Set<String> roles,
+            Principal principal) {
+        memberships.setAppointments(userId, leagueId, roles, principal.getName());
     }
 
     @GetMapping("/session-catalog")
@@ -94,7 +95,7 @@ WHERE u.username=?
                 "sessions",
                 jdbc.queryForList(
                         "SELECT id,code,name,start_date AS \"startDate\",end_date AS \"endDate\""
-                            + " FROM calendar_sessions ORDER BY start_date DESC,id"),
+                                + " FROM calendar_sessions ORDER BY start_date DESC,id"),
                 "leagues",
                 jdbc.queryForList("SELECT id,code,name FROM league_definitions ORDER BY code"));
     }
@@ -118,7 +119,7 @@ WHERE u.username=?
                     "Provide a session code, name and valid dates");
         return jdbc.queryForMap(
                 "INSERT INTO calendar_sessions(code,name,start_date,end_date) VALUES(?,?,?,?)"
-                    + " RETURNING id",
+                        + " RETURNING id",
                 session.code(),
                 session.name(),
                 session.startDate(),

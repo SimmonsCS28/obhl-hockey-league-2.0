@@ -32,7 +32,7 @@ function GoalieStatsPanel({ seasonId, canEdit }) {
     const [sort, setSort] = useState({ key: 'name', dir: 'asc' });
     const [selectedId, setSelectedId] = useState(null);
     const [savingRating, setSavingRating] = useState(false);
-    // Career (all league seasons) for the open goalie. Fetched on click, not for the whole
+    // Career across the selected league’s sessions for the open goalie. Fetched on click, not for the whole
     // grid — it's one game-service call per goalie.
     const [career, setCareer] = useState(null);
     const [careerLoading, setCareerLoading] = useState(false);
@@ -96,12 +96,12 @@ function GoalieStatsPanel({ seasonId, canEdit }) {
         }
         let cancelled = false;
         setCareerLoading(true);
-        api.getGoalieCareer(selectedUserId)
+        api.getGoalieCareer(selectedUserId, seasonId)
             .then((c) => { if (!cancelled) setCareer(c || null); })
             .catch((e) => { if (!cancelled) setCareerError(e.message || 'Failed to load career stats'); })
             .finally(() => { if (!cancelled) setCareerLoading(false); });
         return () => { cancelled = true; };
-    }, [selectedUserId]);
+    }, [selectedUserId, seasonId]);
 
     const applyRating = async (playerId, nextRating) => {
         setSavingRating(true);

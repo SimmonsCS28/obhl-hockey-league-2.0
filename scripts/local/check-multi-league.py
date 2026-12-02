@@ -50,6 +50,26 @@ def check_announcement_feeds(seasons, admin_token):
         assert status in (200, 204)
     print('PASS: announcement creation, audience edits, OBHL/C/D feeds, inactive posts and publication dates.')
 
+def check_goalie_performance(admin, member, other_season, season):
+    status, memberships = call('/me/memberships', member)
+    assert status == 200
+    membership = next(row for row in memberships if row['seasonId'] == season)
+    status, users = call('/users', admin)
+    assert status == 200
+    user_id = next(user['id'] for user in users if user['username'] == 'demo.d')
+    path = f'/users/{user_id}/memberships/{season}'
+    status, original_roles = call(path + '/roles', admin)
+    assert status == 200
+    original = {**membership, 'roles':original_roles}
+    try:
+        for role in ('GM', 'GOALIE_COORDINATOR'):
+            assert call(path, admin, method='PUT', data={**original,'roles':[*original_roles,role]})[0] == 200
+            assert call(f'/goalies/performance?seasonId={season}',member)[0] == 200, role
+            assert call(f'/goalies/performance?seasonId={other_season}',member)[0] == 403, role
+    finally:
+        assert call(path,admin,method='PUT',data=original)[0] == 200
+    print('PASS: GM and goalie coordinator can read their competition performance panel.')
+
 def main():
     status,seasons=call('/seasons')
     assert status==200,(status,seasons)
@@ -74,6 +94,21 @@ def main():
         assert status==200 and len(teams)==4 and all(t['seasonId']==scope for t in teams)
         status,games=call(f'/games?seasonId={scope}')
         assert status==200 and len(games)==12 and all(g['seasonId']==scope for g in games)
+    check_goalie_performance(tokens['demo.admin'],tokens['demo.d'],c,d)
+    goalie = tokens['demo.multi']
+    availability = '/goalie/availability'
+    status,weeks = call(f'{availability}?seasonId={d}',goalie)
+    assert status == 200 and weeks, ('D goalie availability',status)
+    night = next(n for week in weeks for n in week['nights'])
+    payload = {'seasonId':d,'date':night['date'],'status':'UNAVAILABLE' if night['status']=='AVAILABLE' else 'AVAILABLE'}
+    try:
+        status,updated = call(availability,goalie,method='PUT',data=payload)
+        assert status == 200 and any(n['date']==night['date'] and n['status']==payload['status'] for w in updated for n in w['nights'])
+        assert call(f'{availability}?seasonId={c}',goalie)[0] == 403
+        assert call(availability,goalie,method='PUT',data={**payload,'seasonId':c})[0] == 403
+    finally:
+        assert call(availability,goalie,method='PUT',data={**payload,'status':night['status']})[0] == 200
+    print('PASS: D goalie reads and updates a night; C availability stays restricted.')
     status,_=call(f'/coordinator/assignments?seasonId={c}&role=SCOREKEEPER',tokens['demo.coordinator'],c)
     assert status==200,('C coordinator',status)
     status,_=call(f'/coordinator/assignments?seasonId={d}&role=SCOREKEEPER',tokens['demo.coordinator'],c)

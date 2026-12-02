@@ -529,6 +529,7 @@ function MemberDashboard() {
                             {/* My role schedule */}
                             <div>
                                 <div className="dash-col-title">My {ROLE_LABEL[activeRole]} Schedule</div>
+                                {activeRole === 'SCOREKEEPER' && <Link className="dash-btn dash-btn--ghost" to="/scorekeeper/games">Score another game</Link>}
                                 {myCommitments.length === 0 ? (
                                     <div className="dash-empty-dashed">
                                         {activeRole === 'GOALIE'

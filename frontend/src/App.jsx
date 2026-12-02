@@ -42,6 +42,7 @@ import PayConfirm from './components/PayConfirm';
 // New Staff Components
 import GoalieLayout from './components/GoalieLayout';
 import RefereeLayout from './components/RefereeLayout';
+import ScorekeeperContent from './components/ScorekeeperContent';
 import ScorekeeperLayout from './components/ScorekeeperLayout';
 import Signup from './components/Signup';
 import GoalieSchedulePage from './components/goalie/GoalieSchedulePage';
@@ -142,6 +143,7 @@ const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <ScorekeeperSchedulePage /> },
+      { path: "games", element: <ScorekeeperContent /> },
       { path: "game/:gameId", element: <LiveScoreEntry /> }
     ]
   },

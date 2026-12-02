@@ -471,7 +471,7 @@ const api = {
     },
 
     async getUserById(id) {
-        return request(`/users/${id}`);
+        return request(requestSeasonId ? `/users/${id}?seasonId=${requestSeasonId}` : `/users/${id}`);
     },
 
     async createUser(userData) {
@@ -737,8 +737,8 @@ const api = {
 
     // Career W-L-T / GAA across every league season (regular season + playoffs, no
     // tournament games). Keyed by user id — the same key games.goalie1Id/goalie2Id use.
-    async getGoalieCareer(userId) {
-        return request(`/goalies/${userId}/career`);
+    async getGoalieCareer(userId, seasonId) {
+        return request(`/goalies/${userId}/career?seasonId=${seasonId}`);
     },
 
     async getMyGoalieCareer() {

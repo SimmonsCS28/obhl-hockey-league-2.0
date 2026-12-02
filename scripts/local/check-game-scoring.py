@@ -51,35 +51,38 @@ def main():
         expect(roles(commissioner), admin, 'PUT', ['LEAGUE_ADMIN'])
         expect(roles(scorer), admin, 'PUT', ['SCOREKEEPER'])
         expect(path + '/finalize', referee, 'POST', payload, 403)
-        expect(path + '/finalize', token, 'POST', payload, 403)
+        expect(path + '/revert-to-scheduled', token, 'POST', status=403)
         expect(f"/games/{c_game['id']}/finalize", manager, 'POST', payload, 403)
         assert expect(path + '/scoring-access', manager)['canScore']
         assert expect(path + '/scoring-access', admin)['canScore']
 
-        assign(scorer['user']['id'])
-        assigned = True
         assert expect(path + '/scoring-access', token)['canScore']
-        expect(f"/games/{other['id']}/finalize", token, 'POST', payload, 403)
+        assert expect(f"/games/{other['id']}/scoring-access", token)['canScore']
+        expect(f"/games/{c_game['id']}/finalize", token, 'POST', payload, 403)
         before = standings()
         expect(path + '/finalize', token, 'POST', payload)
         after = standings()
         home, away = game['homeTeamId'], game['awayTeamId']
         assert after[home][0] == before[home][0] + 1
         assert after[away][1] == before[away][1] + 1
-        expect(path + '/unfinalize', manager, 'POST')
+        expect(path + '/unfinalize', token, 'POST')
         assert standings() == before
 
+        assign(scorer['user']['id'])
+        assigned = True
         expect(f"/coordinator/unpublish?gameId={game['id']}&role=SCOREKEEPER", manager, 'POST')
+        assert expect(path + '/scoring-access', token)['canScore']
+        expect(roles(scorer), admin, 'PUT', [])
         assert not expect(path + '/scoring-access', token)['canScore']
         expect(path + '/finalize', token, 'POST', payload, 403)
-        print('PASS: published game assignment, current role, referee exclusion, league and global administration, standings, unpublish')
+        print('PASS: same-league fill-in scores and reopens, other league and referee denied, reset restricted, revocation immediate')
     finally:
+        state = expect(path)
+        if state['status'] == 'completed':
+            expect(path + '/unfinalize', admin, 'POST')
+        if expect(path)['status'] != 'scheduled':
+            expect(path + '/revert-to-scheduled', admin, 'POST')
         if assigned:
-            state = expect(path)
-            if state['status'] == 'completed':
-                expect(path + '/unfinalize', admin, 'POST')
-            if expect(path)['status'] != 'scheduled':
-                expect(path + '/revert-to-scheduled', admin, 'POST')
             assign(None)
         expect(roles(scorer), admin, 'PUT', scorer_roles)
         expect(roles(commissioner), admin, 'PUT', manager_roles)

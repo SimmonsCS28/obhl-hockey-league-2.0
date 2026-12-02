@@ -29,7 +29,7 @@ public class GameProxyController {
 
     private static final java.util.regex.Pattern SCORE_WRITE =
             java.util.regex.Pattern.compile(
-                    "/api/v1/games/([0-9]+)/(?:score|start|finalize|unfinalize|revert-to-scheduled|events(?:/[0-9]+)?|penalties/validate|awards)");
+                    "/api/v1/games/([0-9]+)/(?:score|start|finalize|unfinalize|events(?:/[0-9]+)?|penalties/validate|awards)");
     private final RestTemplate restTemplate;
     private final com.obhl.gateway.service.MembershipService memberships;
 
@@ -57,7 +57,8 @@ public class GameProxyController {
     @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN','LEAGUE_ADMIN')")
     public ResponseEntity<String> parseSchedule(
             @org.springframework.web.bind.annotation.RequestParam("file")
-                    org.springframework.web.multipart.MultipartFile file) {
+                    org.springframework.web.multipart.MultipartFile file,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Long seasonId) {
         var form = new org.springframework.util.LinkedMultiValueMap<String, Object>();
         form.add("file", file.getResource());
         HttpHeaders headers = new HttpHeaders();
