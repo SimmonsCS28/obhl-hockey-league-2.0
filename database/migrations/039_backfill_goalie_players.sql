@@ -23,7 +23,9 @@ BEGIN
     SELECT id INTO active_season_id FROM seasons WHERE is_active = true LIMIT 1;
 
     IF active_season_id IS NULL THEN
-        RAISE EXCEPTION 'No active season found — aborting goalie backfill';
+        -- Nothing to backfill on a fresh database; don't abort the rest of the migrations.
+        RAISE NOTICE 'No active season found — skipping goalie backfill';
+        RETURN;
     END IF;
 
     INSERT INTO players (team_id, first_name, last_name, position, is_active, skill_rating, email, season_id)
