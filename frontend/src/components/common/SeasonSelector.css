@@ -6,3 +6,6 @@
 .obi-scope-filters select:focus-visible { outline:2px solid var(--obi-accent,#e34c56); outline-offset:2px; }
 .obi-scope-filters--right { justify-content:flex-end; }
 .obi-scope-filters small { flex-basis:100%; color:var(--obi-text-muted); }
+
+.obi-browse-leagues { border:0; background:none; padding:8px 0; color:var(--obi-text-muted,#a5b4be); text-decoration:underline; cursor:pointer; font:inherit; }
+.dash-all-leagues { display:inline-flex; align-items:center; gap:6px; margin-top:8px; }

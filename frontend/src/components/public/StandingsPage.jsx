@@ -1,7 +1,7 @@
 import useSeasonList from '../common/useSeasonList';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useSeason } from '../../contexts/SeasonContext';
+import { usePublicSeason } from '../../contexts/SeasonContext';
 import SeasonSelector from '../common/SeasonSelector';
 import api from '../../services/api';
 import heroBg from '../../assets/images/buzzard-full.jpg';
@@ -22,15 +22,15 @@ const dotColor = (color) => (color ? (TEAM_COLOR_MAP[color] || color) : '#808080
 
 function StandingsPage() {
     const navigate = useNavigate();
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = useSeason();
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = usePublicSeason();
     const { rows, loading, error } = useSeasonList('/api/v1/teams', selectedSeasonId);
     const teams = sortByStandings(rows);
 
     const [view, setView] = useState('standings'); // 'standings' | 'chickenlicks'
     const [orders, setOrders] = useState(null);
-    const clLoading = orders?.seasonId !== selectedSeasonId;
-    const clRows = clLoading ? [] : orders?.rows || [];
-    const clError = clLoading ? null : orders?.error;
+    const clLoading = !!selectedSeasonId && orders?.seasonId !== selectedSeasonId;
+    const clRows = !selectedSeasonId || clLoading ? [] : orders?.rows || [];
+    const clError = !selectedSeasonId || clLoading ? null : orders?.error;
     useEffect(() => {
         if (view !== 'chickenlicks' || !selectedSeasonId) return;
         let current = true;
@@ -94,13 +94,11 @@ function StandingsPage() {
             <section className="obi-standings-body" aria-busy={view === 'standings' ? loading : clLoading}>
                 <div className="obi-container">
                     <div className="obi-standings-toolbar">
-                        {seasons?.length > 0 && (
-                            <SeasonSelector
-                                seasons={seasons}
-                                selectedSeasonId={selectedSeasonId}
-                                onChange={setSelectedSeasonId}
-                            />
-                        )}
+                        <SeasonSelector
+                            seasons={seasons}
+                            selectedSeasonId={selectedSeasonId}
+                            onChange={setSelectedSeasonId}
+                        />
                         <div className="obi-segmented">
                             <button
                                 type="button"

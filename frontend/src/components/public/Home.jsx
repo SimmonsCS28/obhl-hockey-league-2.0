@@ -1,4 +1,4 @@
-import { useSeason } from '../../contexts/SeasonContext';
+import { usePublicSeason } from '../../contexts/SeasonContext';
 import SeasonSelector from '../common/SeasonSelector';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -25,9 +25,9 @@ const fmtAnnDate = (s) => {
 const normalizeAnnouncement = (html) => (html || '').replace(/&nbsp;/g, ' ');
 
 function Home() {
-    const { selectedSeason: activeSeason, seasons, selectedSeasonId, setSelectedSeasonId } = useSeason();
+    const { selectedSeason: activeSeason, seasons, selectedSeasonId, setSelectedSeasonId, leagueCode, catalog, loadingSeasons } = usePublicSeason();
     const [feed, setFeed] = useState(null);
-    const leagueId = activeSeason?.leagueDefinitionId;
+    const leagueId = activeSeason?.leagueDefinitionId ?? catalog.find(l => l.code === leagueCode)?.id;
     const [news, setNews] = useState(null);
     useEffect(() => {
         const controller = new AbortController();
@@ -125,7 +125,7 @@ function Home() {
                                         className="obi-news-body"
                                         dangerouslySetInnerHTML={{ __html: normalizeAnnouncement(ann.content) }}
                                     />
-                                    <div className="obi-news-date">{ann.leagueDefinitionId == null ? 'OBHL-wide' : activeSeason?.leagueName} · {fmtAnnDate(ann.startDate || ann.createdAt)}</div>
+                                    <div className="obi-news-date">{ann.leagueDefinitionId == null ? 'OBHL-wide' : leagueCode + ' League'} · {fmtAnnDate(ann.startDate || ann.createdAt)}</div>
                                 </div>
                             ))}
                         </div>
@@ -134,21 +134,21 @@ function Home() {
             )}
 
             {/* WEEKLY VIDEO HIGHLIGHT — self-hiding when nothing is posted */}
-            <WeeklyHighlight />
+            {activeSeason && <WeeklyHighlight />}
 
             {/* SEASON AT A GLANCE */}
-            {activeSeason && (
+            {!loadingSeasons && (
                 <section className="obi-glance">
                     <div className="obi-container">
                         <div className="obi-glance-head">
                             <div>
-                                <div className="obi-eyebrow">{activeSeason.sessionName || activeSeason.name}</div>
-                                <h2 className="obi-glance-title">{activeSeason.leagueName || 'League'} scoreboard</h2>
+                                <div className="obi-eyebrow">{activeSeason?.sessionName || activeSeason?.name}</div>
+                                <h2 className="obi-glance-title">{leagueCode} League scoreboard</h2>
                             </div>
                             <Link to="/seasons" className="obi-glance-link">Full season details →</Link>
                         </div>
                         <div className="obi-home-filters"><SeasonSelector seasons={seasons} selectedSeasonId={selectedSeasonId} onChange={setSelectedSeasonId} /></div>
-                        <SeasonOverviewCards season={activeSeason} />
+                        {activeSeason ? <SeasonOverviewCards season={activeSeason} /> : <p>No sessions for {leagueCode} League yet.</p>}
                         {current?.error && <p role="status">League games are unavailable.</p>}
                         {teams.length > 0 && <div className="obi-home-table">
                             <div className="obi-week-head"><h3 className="obi-week-title">Team standings</h3><Link className="obi-glance-link" to="/standings">Full standings →</Link></div>
@@ -235,13 +235,7 @@ function Home() {
                 </section>
             )}
 
-            {!activeSeason && (
-                <section className="obi-glance">
-                    <div className="obi-container">
-                        <div className="obi-week-empty">No active season at this time. Check back soon!</div>
-                    </div>
-                </section>
-            )}
+
         </div>
     );
 }

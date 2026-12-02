@@ -1,6 +1,6 @@
 import useSeasonList from '../common/useSeasonList';
 import { useNavigate } from 'react-router-dom';
-import { useSeason } from '../../contexts/SeasonContext';
+import { usePublicSeason } from '../../contexts/SeasonContext';
 import { resolveTeamColor } from '../../constants/teamColors';
 import SeasonSelector from '../common/SeasonSelector';
 import { sortByStandings, ordinal } from '../../utils/standings';
@@ -9,7 +9,7 @@ import './TeamsPage.css';
 
 function TeamsPage() {
     const navigate = useNavigate();
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = useSeason();
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = usePublicSeason();
     const { rows, loading, error } = useSeasonList('/api/v1/teams', selectedSeasonId);
     const teams = sortByStandings(rows);
 
@@ -35,23 +35,21 @@ function TeamsPage() {
                     <div className="obi-eyebrow">Old Buzzard Hockey League</div>
                     <h1 className="obi-page-title">TEAMS</h1>
                     <p className="obi-page-sub">
-                        Ten clubs. One ugly trophy. {selectedSeason?.name || 'This season'}.
+                        {selectedSeason?.name || 'Teams by league and session'}.
                     </p>
                 </div>
             </section>
 
-            {seasons?.length > 0 && (
-                <div className="obi-teams-subbar">
-                    <div className="obi-container obi-teams-subbar-inner">
-                        <SeasonSelector
-                            seasons={seasons}
-                            selectedSeasonId={selectedSeasonId}
-                            onChange={setSelectedSeasonId}
-                        />
-                        <span className="obi-showing">Showing <b>{teams.length}</b> clubs</span>
-                    </div>
+            <div className="obi-teams-subbar">
+                <div className="obi-container obi-teams-subbar-inner">
+                    <SeasonSelector
+                        seasons={seasons}
+                        selectedSeasonId={selectedSeasonId}
+                        onChange={setSelectedSeasonId}
+                    />
+                    <span className="obi-showing">Showing <b>{teams.length}</b> clubs</span>
                 </div>
-            )}
+            </div>
 
             <section className="obi-teams-body" aria-busy={loading}>
                 <div className="obi-container">

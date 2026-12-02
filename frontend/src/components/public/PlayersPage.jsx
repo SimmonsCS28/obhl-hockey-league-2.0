@@ -1,6 +1,6 @@
 import useSeasonList from '../common/useSeasonList';
 import { useState } from 'react';
-import { useSeason } from '../../contexts/SeasonContext';
+import { usePublicSeason } from '../../contexts/SeasonContext';
 import { resolveTeamColor } from '../../constants/teamColors';
 import SeasonSelector from '../common/SeasonSelector';
 import PlayerProfileCard from '../common/PlayerProfileCard';
@@ -8,7 +8,7 @@ import heroBg from '../../assets/images/buzzard-full.jpg';
 import './PlayersPage.css';
 
 function PlayersPage() {
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = useSeason();
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = usePublicSeason();
     const { rows: players, loading, error } = useSeasonList('/stats-api/players', selectedSeasonId);
     const { rows: teams } = useSeasonList('/api/v1/teams', selectedSeasonId);
     const [teamFilter, setTeamFilter] = useState(null);
@@ -86,16 +86,12 @@ function PlayersPage() {
                 <div className="obi-container">
                     {/* Controls */}
                     <div className="obi-players-controls">
-                        {seasons?.length > 0 && (
-                            <>
-                                <SeasonSelector
-                                    seasons={seasons}
-                                    selectedSeasonId={selectedSeasonId}
-                                    onChange={setSelectedSeasonId}
-                                />
-                                <span className="obi-players-divider" />
-                            </>
-                        )}
+                            <SeasonSelector
+                                seasons={seasons}
+                                selectedSeasonId={selectedSeasonId}
+                                onChange={setSelectedSeasonId}
+                            />
+                            <span className="obi-players-divider" />
                         <div className="obi-search">
                             <span className="obi-search-icon">⌕</span>
                             <input

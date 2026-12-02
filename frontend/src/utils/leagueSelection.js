@@ -1,4 +1,14 @@
-const leaguePriority = ['B', 'C', 'D'];
+export const leaguePriority = ['B', 'C', 'D'];
+
+export function assignedLeagueCodes(memberships) {
+    return leaguePriority.filter(code => memberships.some(m => m.leagueCode === code && m.status === 'active'));
+}
+
+export function seasonForLeague(seasons, code, current, memberships) {
+    const choices = seasons.filter(s => s.type !== 'TOURNAMENT' && (s.leagueCode || 'C') === code);
+    return choices.find(s => current?.sessionId != null && s.sessionId === current.sessionId)
+        || preferredSeason(choices, memberships);
+}
 
 function rank(league) {
     const index = leaguePriority.indexOf(league);

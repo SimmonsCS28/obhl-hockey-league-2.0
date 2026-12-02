@@ -1,3 +1,4 @@
+import { preferredSeason } from '../../utils/leagueSelection';
 import { profileGames } from '../../utils/profileGames';
 import SeasonSelector from '../common/SeasonSelector';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -82,6 +83,15 @@ function useScopedState(scope, initialValue) {
 }
 
 export default function Dashboard() {
+    const { selectedSeason, memberships, seasons, setSelectedSeasonId } = useSeason();
+    const assigned = seasons.filter(s => memberships.some(m => m.status === 'active' && m.seasonId === s.id));
+    const fallbackId = assigned.length && !assigned.includes(selectedSeason)
+        ? preferredSeason(assigned, memberships)?.id : null;
+    useEffect(() => { if (fallbackId) setSelectedSeasonId(fallbackId); }, [fallbackId, setSelectedSeasonId]);
+    return fallbackId ? null : <MemberDashboard />;
+}
+
+function MemberDashboard() {
     const [allLeagues, setAllLeagues] = useState(true);
     const navigate = useNavigate();
     const { user } = useAuth();
@@ -413,9 +423,11 @@ export default function Dashboard() {
                 )}
 
                 <div className="dash-week-filters">
-                    <SeasonSelector seasons={assigned.length ? profileSeasons : seasons}
+                    <SeasonSelector personal seasons={assigned.length ? profileSeasons : seasons}
                         selectedSeasonId={selectedSeasonId}
-                        includeAll={multi} allLeagues={allLeagues} onLeagueChange={setAllLeagues} onChange={setSelectedSeasonId} />
+                        onLeagueChange={() => setAllLeagues(false)} onChange={setSelectedSeasonId} />
+                    {multi && <label className="dash-all-leagues"><input type="checkbox" checked={allLeagues}
+                        onChange={e => setAllLeagues(e.target.checked)} /> All my leagues</label>}
                 </div>
                 {missing.length > 0 && <p role="status">Couldn’t load games for {missing.join(', ')}. <button onClick={() => setAttempt(n => n + 1)}>Retry</button></p>}
                 {loading ? <p className="dash-state" role="status">Loading games…</p> : <>

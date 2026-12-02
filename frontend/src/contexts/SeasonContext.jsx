@@ -1,19 +1,27 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getSeasons, request, setRequestSeason } from '../services/api';
 import { useAuth, ScopedAuthProvider } from './AuthContext';
-import { preferredSeason, scopedUser } from '../utils/leagueSelection';
+import { assignedLeagueCodes, leaguePriority, preferredSeason, scopedUser } from '../utils/leagueSelection';
 
 const SeasonContext = createContext(null);
 export function SeasonProvider({ children }) {
     const { user, loading: loadingAuth } = useAuth();
     const [allSeasons, setAllSeasons] = useState([]);
     const [memberships, setMemberships] = useState([]);
+    const [catalog, setCatalog] = useState([]);
+    const [browseOwner, setBrowseOwner] = useState(null);
     const [selection, setSelection] = useState(null);
     const [loadingSeasons, setLoadingSeasons] = useState(true);
     const [membershipOwner, setMembershipOwner] = useState(null);
     const seasons = useMemo(() => allSeasons.filter(s => s.type !== 'TOURNAMENT'), [allSeasons]);
     const owner = user?.id || 'guest';
     const loadingMemberships = loadingAuth || membershipOwner !== owner;
+    useEffect(() => {
+        let current = true;
+        request('/session-catalog').then(data => { if (current) setCatalog(data.leagues); })
+            .catch(err => console.error('Failed to load league catalog:', err));
+        return () => { current = false; };
+    }, []);
     useEffect(() => {
         let cancelled = false;
         getSeasons('ALL').then(data => { if (!cancelled) setAllSeasons(data); })
@@ -30,9 +38,22 @@ export function SeasonProvider({ children }) {
         return () => { cancelled = true; };
     }, [owner, loadingAuth, user]);
     const availableMemberships = membershipOwner === owner ? memberships : [];
-    const saved = Number(localStorage.getItem(`obhl.scope.${owner}`));
-    const selectedSeasonId = selection?.owner === owner && allSeasons.some(s => s.id === selection.id)
-        ? selection.id : seasons.find(s => s.id === saved)?.id || preferredSeason(seasons, availableMemberships)?.id || null;
+    const assignedCodes = assignedLeagueCodes(availableMemberships);
+    const browseAll = browseOwner === owner;
+    const allowed = s => !assignedCodes.length || assignedCodes.includes(s.leagueCode);
+    const saved = localStorage.getItem(`obhl.scope.${owner}`);
+    const explicitSeason = selection?.owner === owner && allSeasons.find(s => s.id === selection.id);
+    const selectedSeasonId = explicitSeason?.id || seasons.find(s => s.id === Number(saved) && allowed(s))?.id
+        || preferredSeason(seasons.filter(allowed), availableMemberships)?.id || null;
+    // Empty leagues are valid public filters. Operational screens still need a real competition.
+    const emptyCode = selection?.owner === owner ? selection.emptyCode : saved;
+    const emptyLeague = leaguePriority.includes(emptyCode)
+        && (!assignedCodes.length || browseAll || assignedCodes.includes(emptyCode))
+        && !seasons.some(s => s.leagueCode === emptyCode) ? emptyCode : null;
+    const selectEmptyLeague = code => {
+        localStorage.setItem(`obhl.scope.${owner}`, code);
+        setSelection({ owner, emptyCode: code });
+    };
     // Set synchronously so child effects cannot issue a request with the previous league's scope.
     setRequestSeason(selectedSeasonId);
     const setSelectedSeasonId = useCallback(id => {
@@ -44,7 +65,8 @@ export function SeasonProvider({ children }) {
     const selectedSeason = allSeasons.find(s => s.id === selectedSeasonId) || null;
     const effectiveUser = scopedUser(user, availableMemberships, selectedSeasonId);
     return <SeasonContext.Provider value={{ seasons, allSeasons, memberships: availableMemberships,
-        selectedSeasonId, setSelectedSeasonId, selectedSeason, isHistoricalView: selectedSeason?.status === 'completed',
+        selectedSeasonId, setSelectedSeasonId, selectedSeason, catalog, emptyLeague, selectEmptyLeague, assignedCodes, browseAll,
+        setBrowseAll: enabled => setBrowseOwner(enabled ? owner : null), isHistoricalView: selectedSeason?.status === 'completed',
         loadingSeasons: loadingSeasons || loadingMemberships }}>
         <ScopedAuthProvider user={effectiveUser} memberships={availableMemberships} loadingMemberships={loadingMemberships}>
             {children}
@@ -56,4 +78,15 @@ export function useSeason() {
     const ctx = useContext(SeasonContext);
     if (!ctx) throw new Error('useSeason must be used within a SeasonProvider');
     return ctx;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- paired context hook
+export function usePublicSeason() {
+    const ctx = useSeason();
+    const visibleSeasons = ctx.assignedCodes.length && !ctx.browseAll
+        ? ctx.seasons.filter(s => ctx.assignedCodes.includes(s.leagueCode)) : ctx.seasons;
+    const selectedSeason = ctx.emptyLeague ? null : visibleSeasons.includes(ctx.selectedSeason)
+        ? ctx.selectedSeason : preferredSeason(visibleSeasons, ctx.memberships);
+    return { ...ctx, selectedSeason, selectedSeasonId: selectedSeason?.id ?? null,
+        leagueCode: ctx.emptyLeague || selectedSeason?.leagueCode || 'C' };
 }

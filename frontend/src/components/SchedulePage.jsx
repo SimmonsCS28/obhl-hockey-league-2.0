@@ -1,4 +1,4 @@
-import { useSeason } from '../contexts/SeasonContext';
+import { usePublicSeason } from '../contexts/SeasonContext';
 import SeasonSelector from './common/SeasonSelector';
 import useSeasonList from './common/useSeasonList';
 import { useState } from 'react';
@@ -33,7 +33,7 @@ const playoffsAreCurrent = (gamesList) => {
 
 const SchedulePage = () => {
     const navigate = useNavigate();
-    const { seasons, selectedSeasonId: selectedSeason, setSelectedSeasonId: setSelectedSeason } = useSeason();
+    const { seasons, selectedSeasonId: selectedSeason, setSelectedSeasonId: setSelectedSeason } = usePublicSeason();
     const teamData = useSeasonList('/api/v1/teams', selectedSeason);
     const gameData = useSeasonList('/games-api/games', selectedSeason);
     const teams = teamData.rows;
@@ -227,7 +227,7 @@ const SchedulePage = () => {
                                 Show Completed Games
                             </label>
                         </div>
-                        <button className="obi-ghost-btn" onClick={() => setShowCalendarModal(true)}>
+                        <button className="obi-ghost-btn" disabled={!selectedSeason} onClick={() => setShowCalendarModal(true)}>
                             ⤓ Download Calendar
                         </button>
                     </div>

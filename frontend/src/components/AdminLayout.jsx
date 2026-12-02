@@ -180,7 +180,7 @@ function AdminLayout({ children, activeTab }) {
                     <div className="obi-admin-topbar-right">
                         {allSeasons?.length > 0 ? (
                             <SeasonSelector
-                                seasons={allSeasons}
+                                management seasons={allSeasons}
                                 selectedSeasonId={selectedSeasonId}
                                 onChange={setSelectedSeasonId}
                                 size="sm"

@@ -148,7 +148,9 @@ IDs in this example are illustrative. The array is assembled from relational rec
 
 ## Defaults, browsing, and permissions
 
-Pages show two dropdowns in order, League followed by Session. A league change preserves the current session when offered, otherwise it selects an available session for that league. My Week combines a member’s team schedules and completed scores for the chosen session and offers an individual league filter. Without a saved selection, the app chooses the newest active session where the account has an active membership, then the first assigned league in B → C → D order. The browser remembers an explicit choice per account across navigation and reloads. Guests can browse every listed league. A user can browse a league they do not belong to without gaining a team or staff role there.
+The public filters show **League** followed by **Session**. Guests and accounts without active memberships see B, C and D. Members initially see their assigned league codes in B → C → D order. **Browse all leagues** expands those choices, and **My leagues** returns to the assigned list. With no saved eligible competition, the default comes from the member’s active assignments in the newest available active session. Browsing another league grants no team or staff permissions.
+
+Choosing a league keeps the same session if available. B appears in the full catalog even before it has a competition. Selecting it shows **No sessions** and an empty scoreboard, while OBHL-wide and B-specific announcements remain eligible for the feed. My Week combines schedules and scores when **All my leagues** is checked. The admin session dropdown also provides access to tournaments.
 
 Home combines live OBHL-wide announcements with posts for the selected league in one feed, newest first. The announcement audience references a stable league definition and applies across sessions. A null audience means OBHL-wide. Migration 072 assigns pre-expansion announcements to C, their original audience. Admins can publish or edit either audience.
 
@@ -185,11 +187,11 @@ No production database has been changed. Before a production rollout, use a curr
 
 The current isolated demo runs at **http://127.0.0.1:5177**. Its database container is `obhl-multileague-postgres` on loopback port 55432; services use 18000–18003. The existing local stack remains separate.
 
-All six accounts use the local-only password **`LocalHockey!26`**. They use reserved `example.test` email addresses and cannot send real account mail.
+All six accounts use the local-only password **`LocalHockey!26`**. Their fixture email addresses use the reserved `example.test` domain.
 
 | Username | Test scenario |
 | --- | --- |
-| `demo.c` | Winter C player; can browse D without D roles. |
+| `demo.c` | Winter C player. Use Browse all leagues to view D. |
 | `demo.d` | Winter D player; D is the first-login default. |
 | `demo.multi` | Winter C player; Winter D player, goalie and referee. |
 | `demo.rotate` | Summer C player, Winter D player; one stable person across sessions. |
@@ -210,7 +212,7 @@ Run `scripts/local/seed-multi-league.sh` after migrations 071 and 072. It accept
 
 ### Verified results (local, December 2, 2026)
 
-185 backend tests (gateway 121, league 11, game 49, stats 4) and 17 frontend tests passed. Frontend lint passed with the existing 14 warnings; the production frontend build passed. PostgreSQL checks rejected cross-league associations, duplicate memberships and case-variant account takeover. HTTP checks covered the six accounts, scoped dashboards/rosters/schedules, forbidden cross-league access, and immediate role revocation/restoration using an existing token.
+185 backend tests (gateway 121, league 11, game 49, stats 4) and 19 frontend tests passed. Frontend lint passed with the existing 14 warnings; the production frontend build passed. PostgreSQL checks rejected cross-league associations, duplicate memberships and case-variant account takeover. HTTP checks covered the six accounts, scoped dashboards/rosters/schedules, forbidden cross-league access, and immediate role revocation/restoration using an existing token.
 
 A second restored database verified that all original columns stayed unchanged for 3 seasons, 6 teams, 188 registrations, 7 games, 174 player-stat records, 8 goalie-stat records, 1 recap, 4 accounts and 5 account-role records. Reapplying the migration preserved a deliberately revoked role. Browser checks covered the D default, C/D switching, D-only staff controls, D schedule and roster, and summer history. Switching between C and D preserves the dashboard filters and refreshes the available staff actions. The announcement feed keeps the shared OBHL notice and switches the league-specific post. [Watch the 15-second demo](../docs/demos/multi-league-filters.mp4)
 
@@ -225,11 +227,11 @@ This is a local multi-league implementation, not deployment approval. The reposi
 | Staff roles and notifications | Decide which staff assignments renew each session and which carry forward. Scope coordinator notifications to the relevant league. |
 | B League staffing | Define how scheduling and pay should handle externally managed referees. Confirm who schedules and pays B goalies and scorekeepers. |
 | Commissioner permissions | Decide which league operations a commissioner can manage and who can create shared accounts or reset passwords. |
-| Browsing defaults | Confirm the first visit for signed-out users and whether signed-in users need a default league saved across devices. The current browser remembers each account’s choice. |
+| Browsing defaults | Decide whether a signed-in member needs a default league saved across devices. The current preference belongs to the browser. |
 | League content | Scope rules and polls to their audience. Announcements already support both OBHL-wide and league-specific audiences. |
 | Tournaments and expansion | Confirm C League Classic eligibility and whether other leagues can host tournaments. B, C, and D are the current levels. Revisit D2 naming, display order, and pay rates if it is introduced. |
 | Ingestion | Build the repeatable import described below. Confirm staff-role renewal before automating assignments. |
 
-## Next: standardized ingestion
+## Next steps for standardized ingestion
 
 Use an explicit target session and league, with a dry-run report before writing anything. Normalize source rows, resolve a stable person, then upsert membership, role, registration, team assignment and optional account invitation in that order. Match by stable external IDs when available; report ambiguous emails/names for review. Never infer a referee/goalie role in another league, never reset a known account password, and never deactivate another league during a roster import. Use a source-file digest plus row key for idempotency, one transaction per approved import, and retain an audit report with created/updated/skipped/rejected counts. No ingestion pipeline is introduced in this stage.

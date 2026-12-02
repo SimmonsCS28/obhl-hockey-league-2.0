@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { preferredSeason, scopedUser } from '../src/utils/leagueSelection.js';
+import { assignedLeagueCodes, leaguePriority, preferredSeason, scopedUser, seasonForLeague } from '../src/utils/leagueSelection.js';
 const seasons = [
     { id: 1, sessionId: 1, leagueCode: 'C', startDate: '2026-11-01', isActive: true },
     { id: 2, sessionId: 1, leagueCode: 'D', startDate: '2026-11-01', isActive: true },
@@ -15,7 +15,7 @@ test('current membership wins over an older league and list ordering', () => {
 });
 test('guests can browse C and changing to a past session retains valid choices', () => {
     assert.equal(preferredSeason(seasons).id, 1);
-    assert.equal(preferredSeason([seasons[2]], memberships, 'D').id, 3);
+    assert.equal(preferredSeason([seasons[2]], memberships).id, 3);
 });
 test('roles and team never leak between leagues; global legacy roles are ignored', () => {
     const user = { id: 1, roles: ['REF', 'GM'], teamId: 99 };
@@ -37,4 +37,18 @@ test('defaults within the active session follow B, C, D among assigned active le
     assigned[2].status = 'inactive';
     assert.equal(preferredSeason(options, assigned).leagueCode, 'C');
     assert.equal(preferredSeason(options, [assigned[0]]).leagueCode, 'D');
+});
+
+test('league choices deduplicate active assignments in B, C, D order', () => {
+    assert.deepEqual(leaguePriority, ['B', 'C', 'D']);
+    const memberships = ['D', 'C', 'D'].map(leagueCode => ({ leagueCode, status: 'active' }));
+    memberships.push({ leagueCode: 'B', status: 'inactive' });
+    assert.deepEqual(assignedLeagueCodes(memberships), ['C', 'D']);
+    assert.deepEqual(assignedLeagueCodes([]), []);
+});
+
+test('switching to an empty league yields no competition and switching back retains a shared session', () => {
+    assert.equal(seasonForLeague(seasons, 'B', seasons[0], []), null);
+    assert.equal(seasonForLeague(seasons, 'D', seasons[0], []), seasons[1]);
+    assert.equal(seasonForLeague(seasons, 'C', null, []), seasons[0]);
 });
