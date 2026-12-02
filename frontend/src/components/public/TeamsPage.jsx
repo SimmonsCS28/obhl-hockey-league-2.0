@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import useSeasonList from '../common/useSeasonList';
 import { useNavigate } from 'react-router-dom';
 import { useSeason } from '../../contexts/SeasonContext';
 import { resolveTeamColor } from '../../constants/teamColors';
@@ -9,46 +9,11 @@ import './TeamsPage.css';
 
 function TeamsPage() {
     const navigate = useNavigate();
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId, resetToActiveSeason } = useSeason();
-    const [teams, setTeams] = useState([]);
-    const [players, setPlayers] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = useSeason();
+    const { rows, loading, error } = useSeasonList('/api/v1/teams', selectedSeasonId);
+    const teams = sortByStandings(rows);
 
-    // Always open on the active season (the selection is app-global and otherwise sticks).
-    useEffect(() => { resetToActiveSeason(); }, [resetToActiveSeason]);
-
-    useEffect(() => {
-        if (selectedSeasonId) {
-            fetchTeams(selectedSeasonId);
-            fetchPlayers(selectedSeasonId);
-        }
-    }, [selectedSeasonId]);
-
-    const fetchTeams = async (seasonId) => {
-        try {
-            setLoading(true);
-            const response = await fetch(`/api/v1/teams?seasonId=${seasonId}`);
-            if (!response.ok) throw new Error('Failed to fetch teams');
-            const data = await response.json();
-            // Same order as the Standings page, so the place pill and the table agree.
-            setTeams(sortByStandings(data));
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchPlayers = async (seasonId) => {
-        try {
-            const response = await fetch(`/stats-api/players?seasonId=${seasonId}`);
-            if (!response.ok) throw new Error('Failed to fetch players');
-            setPlayers(await response.json());
-        } catch (err) {
-            console.error('Failed to fetch players:', err);
-        }
-    };
+    const { rows: players } = useSeasonList('/stats-api/players', selectedSeasonId);
 
     const getGMName = (gmId) => {
         if (!gmId) return 'Not assigned';
@@ -88,7 +53,7 @@ function TeamsPage() {
                 </div>
             )}
 
-            <section className="obi-teams-body">
+            <section className="obi-teams-body" aria-busy={loading}>
                 <div className="obi-container">
                     {loading ? (
                         <div className="obi-teams-msg">Loading teams…</div>

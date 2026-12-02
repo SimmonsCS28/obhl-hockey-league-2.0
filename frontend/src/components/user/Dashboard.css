@@ -422,3 +422,8 @@
 /* The other four tips get their spacing from .obi-sectiontip-row. My Week has no heading of its
    own, so its tip rides the existing My Schedule row, which has no gap. */
 .dash-sched-head .obi-sectiontip { margin-left: 10px; }
+
+.dash-week-filters { margin:0 0 18px; }
+.dash-score-history { margin-top:16px; }
+.dash-score-history summary { cursor:pointer; font-weight:700; padding:12px 0; }
+.dash-score-history a { color:inherit; }

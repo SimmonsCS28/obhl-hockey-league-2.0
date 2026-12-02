@@ -19,7 +19,7 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
      * Safe without a type filter: chk_tournament_never_active (migration 046) guarantees a
      * tournament season can never be is_active, so this can only ever return a league season.
      */
-    Optional<Season> findByIsActiveTrue();
+    Optional<Season> findFirstByIsActiveTrueOrderByStartDateDescIdAsc();
 
     List<Season> findAllByOrderByStartDateDesc();
 

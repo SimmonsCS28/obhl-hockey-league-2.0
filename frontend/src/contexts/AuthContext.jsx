@@ -141,3 +141,14 @@ export const AuthProvider = ({ children }) => {
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
+
+// Nested inside SeasonProvider: existing consumers see capabilities for the selected league only.
+export function ScopedAuthProvider({ children, user, memberships, loadingMemberships }) {
+    const base = useAuth();
+    const hasRole = role => user?.roles?.includes(role) || false;
+    return <AuthContext.Provider value={{ ...base, user, memberships,
+        loading: base.loading || loadingMemberships,
+        hasRole, hasAnyRole: (...roles) => roles.some(hasRole), hasAllRoles: (...roles) => roles.every(hasRole),
+        isAdmin: hasRole('ADMIN'), isGM: hasRole('GM'), isReferee: hasRole('REFEREE'), isScorekeeper: hasRole('SCOREKEEPER'),
+    }}>{children}</AuthContext.Provider>;
+}

@@ -93,27 +93,13 @@ public class DraftService {
                         "tournament draft instead.");
                 }
             } else {
-                // Fallback: create a new season from the name (legacy behaviour)
-                Season newSeason = new Season();
-                newSeason.setName(draftState.getSeasonName());
-                newSeason.setStartDate(LocalDate.now());
-                newSeason.setEndDate(LocalDate.now().plusMonths(6));
-                newSeason.setStatus("active");
-                newSeason.setIsActive(true);
-                season = seasonRepository.save(newSeason);
-                createdSeasonId = season.getId(); // Only track for rollback in fallback path
-                System.out.println("Created new season (legacy fallback) with ID: " + createdSeasonId);
+                throw new IllegalArgumentException("Create and select a session + league before finalizing a draft.");
             }
 
-            // Mark all OTHER LEAGUE seasons as completed and inactive.
-            //
-            // Retiring the other seasons is intended -- finalizing a draft makes the drafted season
-            // the one active season. The type filter only narrows WHICH seasons that applies to:
-            // this was findAll(), so it also marked tournament seasons completed, and a tournament's
-            // lifecycle belongs to tournaments.status, not to whenever the league happens to draft.
+            // Retire earlier sessions of this league only. Parallel leagues and overlapping sessions remain independent.
             List<Season> existingSeasons = seasonRepository.findByType(Season.TYPE_LEAGUE);
             for (Season existingSeason : existingSeasons) {
-                if (!existingSeason.getId().equals(season.getId())) {
+                if (retires(existingSeason, season)) {
                     existingSeason.setIsActive(false);
                     existingSeason.setStatus("completed");
                 }
@@ -245,9 +231,12 @@ public class DraftService {
             // appear in a registration list, and the old sweep deactivated every one of them on
             // every finalize.
             // `season` is reassigned above, so it cannot be captured by the lambda directly.
+            final Season draftedSeason = season;
             final Long draftedSeasonId = season.getId();
             List<Long> finishedLeagueSeasonIds = seasonRepository.findByType(Season.TYPE_LEAGUE)
                     .stream()
+                    .filter(s -> retires(s, draftedSeason))
+                    .filter(s -> "completed".equals(s.getStatus()))
                     .map(Season::getId)
                     .filter(id -> !id.equals(draftedSeasonId))
                     .collect(java.util.stream.Collectors.toList());
@@ -271,6 +260,12 @@ public class DraftService {
             // Re-throw the exception with context
             throw new Exception("Failed to finalize draft: " + e.getMessage(), e);
         }
+    }
+
+    static boolean retires(Season previous, Season selected) {
+        return Season.TYPE_LEAGUE.equals(previous.getType()) && selected.getLeagueDefinitionId()!=null
+            && selected.getLeagueDefinitionId().equals(previous.getLeagueDefinitionId())
+            && !previous.getId().equals(selected.getId()) && previous.getEndDate().isBefore(selected.getStartDate());
     }
 
     /**

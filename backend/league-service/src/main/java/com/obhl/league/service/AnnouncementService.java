@@ -17,15 +17,16 @@ public class AnnouncementService {
 
     private final AnnouncementRepository repository;
 
-    public List<AnnouncementDTO> getAllAnnouncements(boolean activeOnly) {
+    public List<AnnouncementDTO> getAllAnnouncements(boolean activeOnly, Long leagueDefinitionId) {
         List<Announcement> announcements = activeOnly
-                ? repository.findActiveWithinDateRange(LocalDate.now())
+                ? repository.findActiveWithinDateRange(LocalDate.now(java.time.ZoneId.of("America/Chicago")), leagueDefinitionId)
                 : repository.findAllByOrderByCreatedAtDesc();
         return announcements.stream().map(this::mapToDTO).collect(Collectors.toList());
     }
 
     public AnnouncementDTO createAnnouncement(AnnouncementCreateDTO dto) {
         Announcement announcement = Announcement.builder()
+                .leagueDefinitionId(dto.getLeagueDefinitionId())
                 .title(dto.getTitle())
                 .content(dto.getContent())
                 .authorId(dto.getAuthorId())
@@ -41,6 +42,7 @@ public class AnnouncementService {
         Announcement announcement = repository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Announcement not found"));
 
+        announcement.setLeagueDefinitionId(dto.getLeagueDefinitionId());
         announcement.setTitle(dto.getTitle());
         announcement.setContent(dto.getContent());
         if (dto.getIsActive() != null) {
@@ -66,6 +68,7 @@ public class AnnouncementService {
     private AnnouncementDTO mapToDTO(Announcement announcement) {
         return AnnouncementDTO.builder()
                 .id(announcement.getId())
+                .leagueDefinitionId(announcement.getLeagueDefinitionId())
                 .title(announcement.getTitle())
                 .content(announcement.getContent())
                 .authorId(announcement.getAuthorId())

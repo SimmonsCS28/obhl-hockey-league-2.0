@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""HTTP regression checks against the explicitly local fictional fixture. No tokens are printed."""
+import json, urllib.request, urllib.error
+BASE='http://127.0.0.1:18000/api/v1'
+def call(path, token=None, scope=None, method='GET', data=None):
+    headers={'Content-Type':'application/json'}
+    if token: headers['Authorization']='Bearer '+token
+    if scope: headers['X-League-Season-Id']=str(scope)
+    req=urllib.request.Request(BASE+path,headers=headers,method=method,data=None if data is None else json.dumps(data).encode())
+    try:
+        with urllib.request.urlopen(req,timeout=25) as r: return r.status,json.loads(r.read() or b'null')
+    except urllib.error.HTTPError as e:
+        raw=e.read()
+        try: body=json.loads(raw)
+        except ValueError: body=raw.decode()
+        return e.code,body
+
+def check_announcement_feeds(seasons, admin_token):
+    league_ids = {s['leagueCode']: s['leagueDefinitionId'] for s in seasons if s.get('leagueCode')}
+
+    def feed(league=None):
+        query = '' if league is None else f'&leagueDefinitionId={league_ids[league]}'
+        status, rows = call('/announcements?activeOnly=true' + query)
+        assert status == 200
+        assert all(row['leagueDefinitionId'] in (None, league_ids.get(league)) for row in rows)
+        return {row['id'] for row in rows}
+
+    shared = feed()
+    assert shared and shared < feed('C') and shared < feed('D')
+    assert feed('C') & feed('D') == shared
+    payload = {'title': 'Local audience check', 'content': 'Temporary integration check',
+               'isActive': True, 'leagueDefinitionId': league_ids['C']}
+    status, created = call('/announcements', admin_token, method='POST', data=payload)
+    assert status == 200
+    post_id = created['id']
+    path = f'/announcements/{post_id}'
+    try:
+        assert post_id in feed('C') and post_id not in feed('D')
+        for changes, visible in [
+            ({'leagueDefinitionId': None}, True),
+            ({'isActive': False}, False),
+            ({'startDate': '2099-01-01'}, False),
+            ({'endDate': '2000-01-01'}, False),
+        ]:
+            status, _ = call(path, admin_token, method='PUT', data={**payload, 'leagueDefinitionId': None, **changes})
+            assert status == 200
+            assert (post_id in feed('C')) == visible and (post_id in feed('D')) == visible
+    finally:
+        status, _ = call(path, admin_token, method='DELETE')
+        assert status in (200, 204)
+    print('PASS: announcement creation, audience edits, OBHL/C/D feeds, inactive posts and publication dates.')
+
+def main():
+    status,seasons=call('/seasons')
+    assert status==200,(status,seasons)
+    c=next(s['id'] for s in seasons if s['name']=='Demo Winter 2026–27 · C')
+    d=next(s['id'] for s in seasons if s['name']=='Demo Winter 2026–27 · D')
+    tokens={}
+    for username in ['demo.c','demo.d','demo.multi','demo.rotate','demo.coordinator','demo.admin']:
+        status,login=call('/auth/login',method='POST',data={'usernameOrEmail':username,'password':'LocalHockey!26'})
+        assert status==200,(username,status)
+        tokens[username]=login['token']
+    check_announcement_feeds(seasons, tokens['demo.admin'])
+    for username,expected in [('demo.c',{'C'}),('demo.d',{'D'}),('demo.multi',{'C','D'}),('demo.rotate',{'C','D'})]:
+        status,ms=call('/me/memberships',tokens[username])
+        assert status==200 and {m['leagueCode'] for m in ms}==expected,(username,status,ms)
+    status,ms=call('/me/memberships',tokens['demo.multi'])
+    assert next(m for m in ms if m['seasonId']==c)['roles']==['PLAYER']
+    assert set(next(m for m in ms if m['seasonId']==d)['roles'])=={'PLAYER','GOALIE','REF'}
+    for scope in [c,d]:
+        status,dash=call(f'/user/dashboard?seasonId={scope}',tokens['demo.multi'],scope)
+        assert status==200 and dash.get('team',{}).get('seasonId')==scope,('dashboard',scope,status,dash)
+        status,teams=call(f'/teams?seasonId={scope}')
+        assert status==200 and len(teams)==4 and all(t['seasonId']==scope for t in teams)
+        status,games=call(f'/games?seasonId={scope}')
+        assert status==200 and len(games)==12 and all(g['seasonId']==scope for g in games)
+    status,_=call(f'/coordinator/assignments?seasonId={c}&role=SCOREKEEPER',tokens['demo.coordinator'],c)
+    assert status==200,('C coordinator',status)
+    status,_=call(f'/coordinator/assignments?seasonId={d}&role=SCOREKEEPER',tokens['demo.coordinator'],c)
+    assert status==403,('D coordinator should be forbidden despite C hint',status)
+    status,_=call('/users',tokens['demo.multi'],c)
+    assert status==403,('D staff cannot access C user directory',status)
+    status,users=call('/users?role=REF',tokens['demo.multi'],d)
+    assert status==200 and len(users)==1 and users[0]['username']=='demo.multi',('D directory',status,users)
+    status,coordinator=call('/me/memberships',tokens['demo.coordinator'])
+    original=next(m for m in coordinator if m['seasonId']==c)
+    status,users=call('/users',tokens['demo.admin'])
+    coordinator_id=next(u['id'] for u in users if u['username']=='demo.coordinator')
+    path=f'/users/{coordinator_id}/memberships/{c}'
+    try:
+        status,_=call(path,tokens['demo.admin'],method='PUT',data={**original,'roles':['PLAYER']})
+        assert status==200,('membership update',status)
+        status,_=call(f'/coordinator/assignments?seasonId={c}&role=SCOREKEEPER',tokens['demo.coordinator'],c)
+        assert status==403,('revoked role must affect existing token immediately',status)
+    finally:
+        status,_=call(path,tokens['demo.admin'],method='PUT',data=original)
+        assert status==200,('restore fixture role',status)
+    print('PASS: live revocation and restoration; six logins; membership arrays; C/D dashboards, teams and schedules; coordinator and staff role isolation.')
+
+if __name__=='__main__': main()

@@ -1,3 +1,5 @@
+import { profileGames } from '../../utils/profileGames';
+import SeasonSelector from '../common/SeasonSelector';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
@@ -67,10 +69,23 @@ const STILL_SCOREABLE_MS = 4 * 60 * 60 * 1000;
 
 const initialsOf = (name) => (name || '').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'OB';
 
-function Dashboard() {
+// A previous league's requests may finish after the user has switched filters.
+function useScopedState(scope, initialValue) {
+    const [state, setState] = useState(() => ({ scope, value: initialValue }));
+    if (state.scope !== scope) setState({ scope, value: initialValue });
+    const update = useCallback(next => {
+        setState(current => current.scope !== scope ? current : {
+            scope, value: typeof next === 'function' ? next(current.value) : next,
+        });
+    }, [scope]);
+    return [state.scope === scope ? state.value : initialValue, update];
+}
+
+export default function Dashboard() {
+    const [allLeagues, setAllLeagues] = useState(true);
     const navigate = useNavigate();
     const { user } = useAuth();
-    const { selectedSeasonId } = useSeason();
+    const { selectedSeasonId, selectedSeason, seasons, setSelectedSeasonId, memberships } = useSeason();
     // Null outside tournament season, which is what the Classic link below is gated on.
     const { tournament } = useCurrentTournament();
 
@@ -80,59 +95,74 @@ function Dashboard() {
     const isGM = roles.includes('GM');
     const isAdmin = roles.includes('ADMIN');
 
-    const [dash, setDash] = useState(null);
-    const [profileOpen, setProfileOpen] = useState(false);
-    const [teams, setTeams] = useState([]);
-    const [pending, setPending] = useState([]);
-    const [myShifts, setMyShifts] = useState([]);
-    // commitmentId -> idle | confirm | dropping | dropped | error-email | error-none
-    const [dropStates, setDropStates] = useState({});
-    const [loading, setLoading] = useState(true);
+    const assigned = useMemo(() => seasons.filter(s => memberships.some(m =>
+        m.seasonId === s.id && m.status === 'active')), [seasons, memberships]);
+    const scope = useMemo(() => ({ selectedSeasonId, userId: user?.id }), [selectedSeasonId, user?.id]);
+    const sessionId = selectedSeason?.sessionId;
+    const extraSeason = assigned.some(s => s.id === selectedSeasonId) ? null : selectedSeason;
+    const profileSeasons = useMemo(() => extraSeason ? [...assigned, extraSeason] : assigned, [assigned, extraSeason]);
+    const standaloneId = sessionId == null ? selectedSeasonId : null;
+    const scopes = useMemo(() => profileSeasons.filter(s => sessionId != null
+        ? s.sessionId === sessionId : s.id === standaloneId), [profileSeasons, sessionId, standaloneId]);
+    const [data, setData] = useState(null);
+    const [attempt, setAttempt] = useState(0);
+    const loading = data?.scopes !== scopes;
+    const results = loading ? [] : data.results;
+    const entries = results.filter(entry => assigned.includes(entry.season) || entry.dashboard?.team);
+    const missing = results.filter(entry => entry.failed).map(entry => entry.season.leagueName);
+    const multi = new Set(assigned.map(s => s.leagueCode)).size > 1;
+    const dash = results.find(entry => entry.season.id === selectedSeasonId)?.dashboard;
+    const teams = results.flatMap(entry => entry.teams || []);
+    const [profileOpen, setProfileOpen] = useScopedState(scope, false);
+    const [pending, setPending] = useScopedState(scope, []);
+    const [myShifts, setMyShifts] = useScopedState(scope, []);
+    const [dropStates, setDropStates] = useScopedState(scope, {});
 
     // Officiating
-    const [activeRole, setActiveRole] = useState(officialRoles[0] || null);
-    const [openSlotsByRole, setOpenSlotsByRole] = useState({}); // { REF: [...], SCOREKEEPER: [...] }
-    const [goalieWeeks, setGoalieWeeks] = useState([]);          // for GOALIE
-    const [goalieCareer, setGoalieCareer] = useState(null);       // GOALIE: W-L-T / GAA across every league season
-    const [seasonGames, setSeasonGames] = useState([]);           // every game this season, for shift history
-    const [showAllWorked, setShowAllWorked] = useState(false);
-    const [busy, setBusy] = useState(null);
+    const [preferredRole, setActiveRole] = useScopedState(scope, null);
+    const activeRole = officialRoles.includes(preferredRole) ? preferredRole : officialRoles[0] || null;
+    const [openSlotsByRole, setOpenSlotsByRole] = useScopedState(scope, {}); // { REF: [...], SCOREKEEPER: [...] }
+    const [goalieWeeks, setGoalieWeeks] = useScopedState(scope, []);          // for GOALIE
+    const [goalieCareer, setGoalieCareer] = useScopedState(scope, null);       // GOALIE: W-L-T / GAA across every league season
+    const [seasonGames, setSeasonGames] = useScopedState(scope, []);           // every game this season, for shift history
+    const [showAllWorked, setShowAllWorked] = useScopedState(scope, false);
+    const [busy, setBusy] = useScopedState(scope, null);
 
     // Chicken Licks — shared between the teammate-notice banner (below) and the
     // ChickenLicksSection zone, so both reflect the same fetch/poll cycle.
-    const [clOrders, setClOrders] = useState(null);
+    const [clOrders, setClOrders] = useScopedState(scope, null);
     const loadChickenLicks = useCallback(() => {
         if (!selectedSeasonId) return Promise.resolve();
         return api.getChickenLicksOrders(selectedSeasonId).then(setClOrders).catch(() => {});
-    }, [selectedSeasonId]);
+    }, [selectedSeasonId, setClOrders]);
     useEffect(() => {
         loadChickenLicks();
         const id = setInterval(loadChickenLicks, 60000);
         return () => clearInterval(id);
     }, [loadChickenLicks]);
 
-    const teamById = useCallback((id) => teams.find(t => t.id === id), [teams]);
-    const teamName = (id) => teamById(id)?.name || 'TBD';
+    const teamById = id => teams.find(t => t.id === id);
+    const teamName = id => teamById(id)?.name || 'TBD';
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const [d, t] = await Promise.all([
-                api.getPlayerDashboard().catch(() => null),
-                api.getTeams().catch(() => []),
-            ]);
-            setDash(d);
-            setTeams(t || []);
-        } finally {
-            setLoading(false);
-        }
-        api.getPendingShifts().then(setPending).catch(() => setPending([]));
-        // Every role's own shifts at any stage, from the assignments themselves. Goalies never
-        // self-sign, so before this they had no open-slot rows and their confirmed work vanished
-        // from this page the moment they accepted it.
-        api.getMyAssignments().then(setMyShifts).catch(() => setMyShifts([]));
-    }, []);
+    useEffect(() => {
+        let current = true;
+        Promise.all(scopes.map(async season => {
+            try {
+                const [dashboard, teams] = await Promise.all([
+                    api.getPlayerDashboard(season.id), api.getTeams({ seasonId: season.id }),
+                ]);
+                return { season, dashboard, teams };
+            } catch {
+                return { season, failed: true };
+            }
+        })).then(results => { if (current) setData({ scopes, results }); });
+        return () => { current = false; };
+    }, [scopes, attempt]);
 
+    const load = useCallback(() => Promise.all([
+        api.getPendingShifts().then(setPending).catch(() => setPending([])),
+        api.getMyAssignments().then(setMyShifts).catch(() => setMyShifts([])),
+    ]), [setPending, setMyShifts]);
     useEffect(() => { load(); }, [load]);
 
     // Officiating data — load open slots for every ref/scorekeeper role (for the per-tab
@@ -154,10 +184,9 @@ function Dashboard() {
         if (officialRoles.length) {
             api.getGames(selectedSeasonId).then(gs => setSeasonGames(gs || [])).catch(() => setSeasonGames([]));
         }
-    }, [selectedSeasonId, officialRoles]);
+    }, [selectedSeasonId, officialRoles, setOpenSlotsByRole, setGoalieWeeks, setGoalieCareer, setSeasonGames]);
     useEffect(() => { loadOfficiating(); }, [loadOfficiating]);
 
-    if (loading) return <div className="dash-state">Loading your dashboard…</div>;
 
     const team = dash?.team;
     const teamColor = resolveTeamColor(team?.teamColor);
@@ -165,17 +194,14 @@ function Dashboard() {
     const initials = initialsOf(fullName);
 
     // ── My Week: next / last / schedule ──
-    const schedule = dash?.schedule || [];
     const now = new Date();
-    const upcoming = schedule.filter(g => { const d = toDate(g.gameDate); return d && d >= now; });
-    const past = schedule.filter(g => { const d = toDate(g.gameDate); return d && d < now; });
-    const nextGame = dash?.nextGame || upcoming[0] || null;
-    const lastGame = past[past.length - 1] || null;
-    const mySchedule = upcoming.slice(0, 4);
+    const { upcoming: mySchedule, scores } = profileGames(entries, multi && allLeagues ? null : selectedSeasonId, now);
+    const nextGame = mySchedule[0];
+    const lastGame = scores[0];
 
     const lastResult = (() => {
-        if (!lastGame || !team) return null;
-        const isHome = lastGame.homeTeamId === team.id;
+        if (!lastGame || !lastGame.playerTeamId) return null;
+        const isHome = lastGame.homeTeamId === lastGame.playerTeamId;
         const my = isHome ? lastGame.homeScore : lastGame.awayScore;
         const opp = isHome ? lastGame.awayScore : lastGame.homeScore;
         if (my == null || opp == null) return null;
@@ -330,6 +356,7 @@ function Dashboard() {
                             {dash?.jersey ? ` · #${dash.jersey}` : ''}{dash?.position ? ` · ${dash.position}` : ''}
                         </div>
                     )}
+
                 </div>
             </section>
 
@@ -348,7 +375,7 @@ function Dashboard() {
             <MemberPolls />
 
             {/* ── MY WEEK ── */}
-            <section id="my-week" className="dash-zone obi-container">
+            <section id="my-week" className="dash-zone obi-container" aria-busy={loading}>
                 {pending.length > 0 && (
                     <div className="dash-action-card">
                         <div className="dash-action-head">
@@ -385,10 +412,17 @@ function Dashboard() {
                     </div>
                 )}
 
+                <div className="dash-week-filters">
+                    <SeasonSelector seasons={assigned.length ? profileSeasons : seasons}
+                        selectedSeasonId={selectedSeasonId}
+                        includeAll={multi} allLeagues={allLeagues} onLeagueChange={setAllLeagues} onChange={setSelectedSeasonId} />
+                </div>
+                {missing.length > 0 && <p role="status">Couldn’t load games for {missing.join(', ')}. <button onClick={() => setAttempt(n => n + 1)}>Retry</button></p>}
+                {loading ? <p className="dash-state" role="status">Loading games…</p> : <>
                 <div className="dash-grid-2">
                     {/* Next Game */}
                     <div className="dash-card">
-                        <div className="dash-card-title">Your Next Game</div>
+                        <div className="dash-card-title">Your Next Game{multi && nextGame && ` · ${nextGame.league}`}</div>
                         {nextGame ? (
                             <>
                                 <div className="dash-matchup">
@@ -397,14 +431,14 @@ function Dashboard() {
                                     <TeamChip id={nextGame.awayTeamId} teamById={teamById} />
                                 </div>
                                 <div className="dash-when">{fmtWhen(nextGame.gameDate)}{nextGame.rink ? ` · ${nextGame.rink}` : ''}</div>
-                                <button className="dash-preview-btn" onClick={() => navigate(`/game/${nextGame.id}/preview`, { state: { from: '/dashboard', backLabel: 'Dashboard', fromTeamId: team?.id } })}>View Preview</button>
+                                <button className="dash-preview-btn" onClick={() => navigate(`/game/${nextGame.id}/preview`, { state: { from: '/dashboard', backLabel: 'Dashboard', fromTeamId: nextGame.playerTeamId } })}>View Preview</button>
                             </>
                         ) : <div className="dash-empty">No upcoming games scheduled.</div>}
                     </div>
 
                     {/* Last Game */}
                     <div className="dash-card">
-                        <div className="dash-card-title">Last Game</div>
+                        <div className="dash-card-title">Last Game{multi && lastGame && ` · ${lastGame.league}`}</div>
                         {lastGame ? (
                             <>
                                 <div className="dash-score">
@@ -415,7 +449,7 @@ function Dashboard() {
                                     <span className="dash-score-team">{teamName(lastGame.awayTeamId)}</span>
                                 </div>
                                 {lastResult && <div className={`dash-result dash-result--${lastResult.toLowerCase()}`}>{lastResult}</div>}
-                                <button className="dash-preview-btn" onClick={() => navigate(`/game/${lastGame.id}/recap`, { state: { from: '/dashboard', backLabel: 'Dashboard', fromTeamId: team?.id } })}>View Recap</button>
+                                <button className="dash-preview-btn" onClick={() => navigate(`/game/${lastGame.id}/recap`, { state: { from: '/dashboard', backLabel: 'Dashboard', fromTeamId: lastGame.playerTeamId } })}>View Recap</button>
                             </>
                         ) : <div className="dash-empty">No games played yet.</div>}
                     </div>
@@ -427,7 +461,7 @@ function Dashboard() {
                 <div className="dash-sched-head">
                     <span className="dash-zone-title">My Schedule</span>
                     <SectionTip id="my-week" section="My Week" {...MY_WEEK_TIP} />
-                    {team && <span className="dash-zone-sub">{team.name} · upcoming games</span>}
+                    {!multi && team && <span className="dash-zone-sub">{team.name} · upcoming games</span>}
                 </div>
                 <div className="dash-sched-card">
                     {mySchedule.length === 0 ? (
@@ -440,12 +474,21 @@ function Dashboard() {
                             </div>
                             <div className="dash-sched-info">
                                 <div className="dash-sched-teams">{teamName(g.homeTeamId)} <span className="dash-vs">vs</span> {teamName(g.awayTeamId)}</div>
-                                <div className="dash-sched-meta">{fmtTime(g.gameDate)}{g.rink ? ` · ${g.rink}` : ''}</div>
+                                <div className="dash-sched-meta">{multi && `${g.league} · `}{fmtTime(g.gameDate)}{g.rink ? ` · ${g.rink}` : ''}</div>
                             </div>
-                            <button className="dash-preview-btn dash-preview-btn--sm" onClick={() => navigate(`/game/${g.id}/preview`, { state: { from: '/dashboard', backLabel: 'Dashboard', fromTeamId: team?.id } })}>Preview</button>
+                            <button className="dash-preview-btn dash-preview-btn--sm" onClick={() => navigate(`/game/${g.id}/preview`, { state: { from: '/dashboard', backLabel: 'Dashboard', fromTeamId: g.playerTeamId } })}>Preview</button>
                         </div>
                     ))}
                 </div>
+                {scores.length > 0 && <details className="dash-score-history">
+                    <summary>Scores ({scores.length})</summary>
+                    {scores.map(g => <Link className="dash-sched-row" key={g.id} to={`/game/${g.id}/recap`}
+                        state={{ from: '/dashboard', backLabel: 'Dashboard', fromTeamId: g.playerTeamId }}>
+                        <span>{fmtDate(g.gameDate)} · {g.league}</span>
+                        <strong>{teamName(g.homeTeamId)} {g.homeScore} – {g.awayScore} {teamName(g.awayTeamId)}</strong>
+                    </Link>)}
+                </details>}
+                </>}
             </section>
 
             {/* ── OFFICIATING ── */}
@@ -821,7 +864,7 @@ function Dashboard() {
                 <section id="team" className="dash-zone">
                     <div className="obi-container">
                         <div className="dash-team-editor">
-                            <GMTeam />
+                            <GMTeam key={selectedSeasonId} />
                         </div>
                     </div>
                 </section>
@@ -840,13 +883,13 @@ function Dashboard() {
                             Season GAA, recent form, and the Goalie Coordinator&apos;s rating for every rostered goalie.
                             Ratings are set by the coordinator.
                         </p>
-                        <GoalieStatsPanel seasonId={selectedSeasonId} canEdit={false} />
+                        <GoalieStatsPanel key={selectedSeasonId} seasonId={selectedSeasonId} canEdit={false} />
                     </div>
                 </section>
             )}
 
             {/* ── CHICKEN LICKS ── */}
-            <ChickenLicksSection seasonId={selectedSeasonId} openOrders={clOrders} onRefresh={loadChickenLicks} />
+            <ChickenLicksSection key={selectedSeasonId} seasonId={selectedSeasonId} openOrders={clOrders} onRefresh={loadChickenLicks} />
 
             {profileOpen && dash?.playerId && (
                 <PlayerProfileCard
@@ -854,7 +897,7 @@ function Dashboard() {
                     onClose={() => {
                         setProfileOpen(false);
                         // The card may have changed the avatar preference or photo; re-pull the banner data.
-                        api.getPlayerDashboard().then(setDash).catch(() => {});
+                        setAttempt(n => n + 1);
                     }}
                 />
             )}
@@ -872,5 +915,3 @@ function TeamChip({ id, teamById }) {
         </Link>
     );
 }
-
-export default Dashboard;

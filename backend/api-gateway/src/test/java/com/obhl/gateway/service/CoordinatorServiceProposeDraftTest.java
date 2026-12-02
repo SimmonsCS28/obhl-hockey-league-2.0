@@ -46,6 +46,7 @@ class CoordinatorServiceProposeDraftTest {
     private static final Long GOALIE = 21L;
     private static final Long COORDINATOR = 1L;
 
+    @Mock private MembershipService memberships;
     @Mock private ShiftAssignmentRepository assignmentRepository;
     @Mock private GameProxyService gameProxyService;
     @Mock private UserRepository userRepository;
@@ -57,6 +58,7 @@ class CoordinatorServiceProposeDraftTest {
 
     @BeforeEach
     void gameExists() {
+        lenient().when(memberships.eligibleUsers(SEASON,"GOALIE")).thenReturn(java.util.List.of(GOALIE, 99L));
         GameResponseDTO game = new GameResponseDTO();
         game.setId(GAME);
         game.setSeasonId(SEASON);

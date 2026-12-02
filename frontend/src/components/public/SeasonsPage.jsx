@@ -8,9 +8,7 @@ import SeasonRecap from './SeasonRecap';
 import './SeasonsPage.css';
 
 function SeasonsPage() {
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId, resetToActiveSeason, loadingSeasons } = useSeason();
-    // Always open on the active season (the selection is app-global and otherwise sticks).
-    useEffect(() => { resetToActiveSeason(); }, [resetToActiveSeason]);
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId, loadingSeasons } = useSeason();
     // Stats are tagged with the season they were computed for, so a season switch shows
     // nothing (not stale numbers) until the new fetch lands — and we never setState
     // synchronously in the effect body.
@@ -91,7 +89,7 @@ function SeasonsPage() {
                         </div>
 
                         {selectedSeason && (
-                            <div className="obi-seasons-panel">
+                            <div className="obi-seasons-panel" aria-busy={selectedSeason.status !== 'completed' && statsState.seasonId !== selectedSeasonId}>
                                 <div className="obi-seasons-panel-head">
                                     <div>
                                         <div className={`obi-seasons-status-eyebrow is-${st.mod}`}>{st.eyebrow}</div>

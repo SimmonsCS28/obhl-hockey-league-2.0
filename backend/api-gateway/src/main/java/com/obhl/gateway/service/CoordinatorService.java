@@ -34,6 +34,7 @@ import com.obhl.gateway.repository.UserRepository;
  */
 @Service
 public class CoordinatorService {
+    @org.springframework.beans.factory.annotation.Autowired private MembershipService memberships;
 
     private static final DateTimeFormatter GAME_FMT = DateTimeFormatter.ofPattern("EEE MMM d, h:mm a");
     // Game times are stored as UTC LocalDateTime; render them in league-local time for humans.
@@ -114,6 +115,9 @@ public class CoordinatorService {
         if (game == null) {
             throw new RuntimeException("Game not found");
         }
+
+        if(!memberships.eligibleUsers(game.getSeasonId(),role).contains(req.getUserId()))
+            throw new RuntimeException("This user does not hold that role in the game's league session");
 
         // One proposal per (game, role, slot): supersede any existing one. Capture who held it first —
         // if they were published, they are live on the public schedule right now and have to be taken
@@ -352,7 +356,7 @@ public class CoordinatorService {
     public List<CoordinatorDto.StaffTeamView> getStaffTeams(Long seasonId, String role) {
         String r = normalizeRole(role);
         List<User> staff = userRepository.findAll().stream()
-                .filter(u -> hasRole(u, r))
+                .filter(u -> memberships.eligibleUsers(seasonId,r).contains(u.getId()))
                 .collect(Collectors.toList());
 
         Map<String, PlayerDto> byEmail = new java.util.HashMap<>();
@@ -386,14 +390,6 @@ public class CoordinatorService {
                     team != null ? team.getTeamColor() : null));
         }
         return out;
-    }
-
-    /** Role check that reads both the roles set and the deprecated single-role column. */
-    private boolean hasRole(User u, String role) {
-        if (u.getRoles() != null && u.getRoles().stream().anyMatch(x -> role.equals(x.getName()))) {
-            return true;
-        }
-        return role.equals(u.getRole());
     }
 
     /** Human label for a slot, matching the console's own wording. */

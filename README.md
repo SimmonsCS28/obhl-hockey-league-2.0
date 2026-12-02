@@ -4,6 +4,8 @@ A comprehensive hockey league management system built with microservices archite
 
 ## Architecture
 
+[Data model ERD and multi-league architecture](arch/README.md#data-model-erd)
+
 ### Microservices
 - **API Gateway** (Port 8000): Team management and coordination
 - **League Service** (Port 8001): Season and league management

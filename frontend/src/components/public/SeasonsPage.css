@@ -10,13 +10,8 @@
     padding-bottom: 80px;
 }
 
-/* Sticky toolbar under the hero */
+/* Page filters under the hero */
 .obi-seasons-toolbar {
-    position: sticky;
-    top: 74px; /* public header height */
-    z-index: 40;
-    background: rgba(14, 16, 20, 0.96);
-    backdrop-filter: blur(8px);
     margin: 0 -28px 32px;
     padding: 16px 28px;
     border-bottom: 1px solid rgba(157, 185, 205, 0.12);

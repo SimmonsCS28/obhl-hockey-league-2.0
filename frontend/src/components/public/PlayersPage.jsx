@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import useSeasonList from '../common/useSeasonList';
+import { useState } from 'react';
 import { useSeason } from '../../contexts/SeasonContext';
 import { resolveTeamColor } from '../../constants/teamColors';
 import SeasonSelector from '../common/SeasonSelector';
@@ -7,50 +8,16 @@ import heroBg from '../../assets/images/buzzard-full.jpg';
 import './PlayersPage.css';
 
 function PlayersPage() {
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId, resetToActiveSeason } = useSeason();
-    const [players, setPlayers] = useState([]);
-    const [teams, setTeams] = useState([]);
-    const [selectedTeam, setSelectedTeam] = useState('all');
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = useSeason();
+    const { rows: players, loading, error } = useSeasonList('/stats-api/players', selectedSeasonId);
+    const { rows: teams } = useSeasonList('/api/v1/teams', selectedSeasonId);
+    const [teamFilter, setTeamFilter] = useState(null);
+    const selectedTeam = teamFilter?.seasonId === selectedSeasonId ? teamFilter.value : 'all';
+    const setSelectedTeam = value => setTeamFilter({ seasonId: selectedSeasonId, value });
     const [searchQuery, setSearchQuery] = useState('');
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
     // Which player's profile card is open, if any. The card fetches its own data through the
     // gateway; this list stays on /stats-api for the roster itself.
     const [openPlayerId, setOpenPlayerId] = useState(null);
-
-    // Always open on the active season (the selection is app-global and otherwise sticks).
-    useEffect(() => { resetToActiveSeason(); }, [resetToActiveSeason]);
-
-    useEffect(() => {
-        if (selectedSeasonId) {
-            fetchPlayers(selectedSeasonId);
-            fetchTeams(selectedSeasonId);
-        }
-    }, [selectedSeasonId]);
-
-    const fetchPlayers = async (seasonId) => {
-        try {
-            setLoading(true);
-            const response = await fetch(`/stats-api/players?seasonId=${seasonId}`);
-            if (!response.ok) throw new Error('Failed to fetch players');
-            setPlayers(await response.json());
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchTeams = async (seasonId) => {
-        try {
-            const response = await fetch(`/api/v1/teams?seasonId=${seasonId}`);
-            if (!response.ok) throw new Error('Failed to fetch teams');
-            setTeams(await response.json());
-            setSelectedTeam('all');
-        } catch (err) {
-            console.error('Failed to fetch teams:', err);
-        }
-    };
 
     const teamById = (id) => teams.find(t => t.id === id);
     const teamName = (id) => teamById(id)?.name || 'Free Agent';
@@ -115,7 +82,7 @@ function PlayersPage() {
                 </div>
             </section>
 
-            <section className="obi-players-body">
+            <section className="obi-players-body" aria-busy={loading}>
                 <div className="obi-container">
                     {/* Controls */}
                     <div className="obi-players-controls">

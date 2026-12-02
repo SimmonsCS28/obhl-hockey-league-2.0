@@ -11,12 +11,12 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/games-api': {
-        target: 'http://localhost:8002/api/v1',
+        target: process.env.OBHL_GAME_PROXY_TARGET || 'http://localhost:8002/api/v1',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/games-api/, ''),
       },
       '/stats-api': {
-        target: 'http://localhost:8003/api/v1',
+        target: process.env.OBHL_STATS_PROXY_TARGET || 'http://localhost:8003/api/v1',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/stats-api/, ''),
       },

@@ -56,6 +56,7 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         // Public read-only endpoints
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/session-catalog").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/seasons", "/api/v1/seasons/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/games", "/api/v1/games/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/teams", "/api/v1/teams/**").permitAll()
@@ -105,6 +106,12 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/tournaments/**").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/tournaments/**").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/tournaments/**").hasRole("ADMIN")
+                        .requestMatchers("/api/league/**").hasRole("ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/seasons", "/api/v1/seasons/**", "/api/v1/teams", "/api/v1/teams/**", "/api/v1/players", "/api/v1/players/**").hasRole("ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/seasons/**", "/api/v1/players/**").hasRole("ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/seasons/**", "/api/v1/players/**").hasRole("ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/seasons/**", "/api/v1/teams/**", "/api/v1/players/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/gm/**").hasAnyRole("ADMIN", "GM")
                         .anyRequest().authenticated())
                 // Distinguish authentication from authorization failures so the client can react
                 // correctly. A missing/expired/invalid token fails the .authenticated() check at

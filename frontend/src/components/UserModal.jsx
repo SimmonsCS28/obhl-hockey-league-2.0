@@ -1,7 +1,7 @@
+import MembershipEditor from './MembershipEditor';
 import { useEffect, useRef, useState } from 'react';
 import api from '../services/api';
 import { FALLBACK_ROLES, toRoleOptions } from '../constants/roles';
-import { useSeason } from '../contexts/SeasonContext';
 import './UserModal.css';
 
 const POSITIONS = [
@@ -59,7 +59,6 @@ const userFields = (user) => {
 };
 
 const UserModal = ({ user, isCreating, onClose }) => {
-    const { selectedSeasonId } = useSeason();
     const scrollerRef = useRef(null);
 
     const [availableRoles, setAvailableRoles] = useState(FALLBACK_ROLES);
@@ -151,7 +150,7 @@ const UserModal = ({ user, isCreating, onClose }) => {
         return matchesActive && matchesSeason;
     });
 
-    const gmTeams = teams.filter(t => !selectedSeasonId || t.seasonId === selectedSeasonId);
+
 
     const openPlayerPanel = () => {
         setPlayerExpanded(true);
@@ -367,11 +366,11 @@ const UserModal = ({ user, isCreating, onClose }) => {
                     </div>
 
                     <div className="um-roles-head">
-                        <label className="um-label" style={{ marginBottom: 0 }}>Roles <span className="um-label-required">*</span></label>
+                        <label className="um-label" style={{ marginBottom: 0 }}>Account roles <span className="um-label-required">*</span></label>
                         <span className="um-roles-count">{roleCount || 'No'} {roleCount === 1 ? 'role' : 'roles'} selected</span>
                     </div>
                     <div className="um-roles-grid">
-                        {availableRoles.map(role => {
+                        {availableRoles.filter(role => ['ADMIN', 'USER'].includes(role.name)).map(role => {
                             const selected = formData.roles.includes(role.name);
                             return (
                                 <button
@@ -391,18 +390,8 @@ const UserModal = ({ user, isCreating, onClose }) => {
                         })}
                     </div>
 
-                    <div className="um-field um-field--team">
-                        <label className="um-label" htmlFor="um-teamId">
-                            Team <span className="um-label-note">(optional — for GM role)</span>
-                        </label>
-                        <select
-                            id="um-teamId" name="teamId" className="um-select"
-                            value={formData.teamId} onChange={handleChange} disabled={loading}
-                        >
-                            <option value="">— Select team —</option>
-                            {gmTeams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                        </select>
-                    </div>
+                    {!isCreating && user?.id && <MembershipEditor key={user.id} userId={user.id} />}
+                    {isCreating && <p>Create the account first, then assign session-specific league roles.</p>}
 
                     {isCreating ? (
                         <>

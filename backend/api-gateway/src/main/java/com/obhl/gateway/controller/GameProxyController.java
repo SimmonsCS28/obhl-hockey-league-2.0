@@ -44,7 +44,10 @@ public class GameProxyController {
                         @RequestBody(required = false) String body,
                         @RequestHeader HttpHeaders headers) {
 
-                try {
+                var authentication=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if(!java.util.Set.of("GET","HEAD","OPTIONS").contains(request.getMethod()) && (authentication==null || authentication.getAuthorities().stream().noneMatch(a -> java.util.Set.of("ROLE_ADMIN","ROLE_REF","ROLE_SCOREKEEPER").contains(a.getAuthority()))))
+            return ResponseEntity.status(403).body(Map.of("error","No scoring permission in this league session"));
+        try {
                         // Build the target URL
                         String path = request.getRequestURI().replace(apiV1Prefix + "/games", "/api/v1/games");
                         String queryString = request.getQueryString();

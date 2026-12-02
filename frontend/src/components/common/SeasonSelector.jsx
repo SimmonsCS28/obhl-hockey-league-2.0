@@ -1,79 +1,45 @@
-import { useState } from 'react';
+import { useSeason } from '../../contexts/SeasonContext';
+import { preferredSeason, sessionGroups } from '../../utils/leagueSelection';
 import './SeasonSelector.css';
 
-// Shared season trigger+menu control — replaces the old bare <select class="obi-season-select">.
-// One component, placed per-page per the design_handoff_season handoff (Teams/Players/Standings
-// use size="md" align="left"; the admin shell topbar uses size="sm" align="right" + a caption).
-// Class prefix is "obi-season-picker" (not "season-selector") — that plain name collides with
-// the legacy .season-selector in SeasonsPage.css / ShiftSignup.css (unscoped global CSS).
-function SeasonSelector({ seasons, selectedSeasonId, onChange, size = 'md', align = 'left', caption, menuHint = 'Select Season' }) {
-    const [open, setOpen] = useState(false);
-
-    if (!seasons || seasons.length === 0) return null;
-
-    const sorted = [...seasons].sort((a, b) => {
-        if (!!a.isActive !== !!b.isActive) return a.isActive ? -1 : 1;
-        return new Date(b.startDate || 0) - new Date(a.startDate || 0);
-    });
-
-    const current = seasons.find(s => s.id === selectedSeasonId) || sorted[0];
-
-    const handlePick = (id) => {
-        onChange(id);
-        setOpen(false);
-    };
-
-    return (
-        <div className={`obi-season-picker obi-season-picker--${size} obi-season-picker--align-${align}`}>
-            <button
-                type="button"
-                className={`obi-season-picker-trigger${open ? ' is-open' : ''}`}
-                onClick={() => setOpen(o => !o)}
-                aria-haspopup="listbox"
-                aria-expanded={open}
-            >
-                <span className="obi-season-picker-id">
-                    <span className="obi-season-picker-microlabel">Season</span>
-                    <span className="obi-season-picker-name">{current?.name || '—'}</span>
-                </span>
-                {current?.isActive ? (
-                    <span className="obi-season-picker-tag obi-season-picker-tag--active">
-                        <span className="obi-season-picker-tag-dot" />Active
-                    </span>
-                ) : (
-                    <span className="obi-season-picker-tag obi-season-picker-tag--archived">Archived</span>
-                )}
-                <span className="obi-season-picker-chev" aria-hidden="true">{open ? '▲' : '▼'}</span>
-            </button>
-
-            {open && (
-                <>
-                    <div className="obi-season-picker-backdrop" onClick={() => setOpen(false)} />
-                    <div className="obi-season-picker-menu" role="listbox">
-                        <div className="obi-season-picker-menu-hint">{menuHint}</div>
-                        {sorted.map(s => (
-                            <button
-                                type="button"
-                                key={s.id}
-                                role="option"
-                                aria-selected={s.id === selectedSeasonId}
-                                className={`obi-season-picker-row${s.id === selectedSeasonId ? ' is-selected' : ''}`}
-                                onClick={() => handlePick(s.id)}
-                            >
-                                <span className="obi-season-picker-row-name">{s.name}</span>
-                                {s.isActive && (
-                                    <span className="obi-season-picker-tag obi-season-picker-tag--active obi-season-picker-tag--sm">Active</span>
-                                )}
-                                {s.id === selectedSeasonId && <span className="obi-season-picker-check" aria-hidden="true">✓</span>}
-                            </button>
-                        ))}
-                    </div>
-                </>
-            )}
-
-            {caption && <span className="obi-season-picker-caption">{caption}</span>}
-        </div>
-    );
+function leagueKey(season) {
+    return season.type === 'TOURNAMENT' ? 'tournament' : season.leagueCode || 'C';
 }
 
-export default SeasonSelector;
+export default function SeasonSelector({
+    seasons = [], selectedSeasonId, onChange, caption, size = 'md', align = 'left',
+    includeAll = false, allLeagues = false, onLeagueChange,
+}) {
+    const { memberships } = useSeason();
+    if (!seasons.length) return null;
+    const current = seasons.find(s => s.id === selectedSeasonId) || preferredSeason(seasons, memberships);
+    const league = includeAll && allLeagues ? 'all' : leagueKey(current);
+    const codes = [...new Set(seasons.map(leagueKey))].sort();
+    const available = seasons.filter(s => league === 'all' || leagueKey(s) === league);
+    const groups = sessionGroups([...available].sort((a,b) => String(b.startDate).localeCompare(String(a.startDate))));
+    const currentGroup = groups.find(group => group.some(s => s.id === current.id)) || groups[0];
+    function changeLeague(code) {
+        if (code === 'all') { onLeagueChange?.(true); return; }
+        const choices = seasons.filter(s => leagueKey(s) === code);
+        const sameSession = current.sessionId && choices.find(s => s.sessionId === current.sessionId);
+        onLeagueChange?.(false);
+        onChange((sameSession || preferredSeason(choices, memberships)).id);
+    }
+    return <div className={`obi-scope-filters obi-scope-filters--${size} obi-scope-filters--${align}`}>
+        <label><span>League</span>
+            <select value={league} onChange={e => changeLeague(e.target.value)} disabled={codes.length === 1 && !includeAll}>
+                {includeAll && <option value="all">All my leagues</option>}
+                {codes.map(code => <option key={code} value={code}>
+                    {code === 'tournament' ? 'Tournaments' : code + ' League'}
+                </option>)}
+            </select>
+        </label>
+        <label><span>Session</span><select value={currentGroup[0].id} onChange={e => {
+            const group = groups.find(options => options[0].id === Number(e.target.value));
+            onChange(preferredSeason(group, memberships).id);
+        }}>
+            {groups.map(([s]) => <option key={s.id} value={s.id}>{s.sessionName || s.name}</option>)}
+        </select></label>
+        {caption && <small>{caption}</small>}
+    </div>;
+}

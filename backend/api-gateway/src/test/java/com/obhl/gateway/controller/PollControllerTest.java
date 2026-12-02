@@ -23,6 +23,8 @@ class PollControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean PollService polls;
     @MockitoBean JwtUtil jwt;
+    @MockitoBean com.obhl.gateway.service.MembershipService memberships;
+    @MockitoBean com.obhl.gateway.service.LeagueScopeResolver leagueScopes;
 
     @Test void anonymousCannotReadOrVote() throws Exception {
         mvc.perform(get("/api/v1/polls")).andExpect(status().isUnauthorized());

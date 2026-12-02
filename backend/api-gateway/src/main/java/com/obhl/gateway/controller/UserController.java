@@ -37,18 +37,20 @@ public class UserController {
 
     @Autowired
     private UserManagementService userManagementService;
+    @Autowired private com.obhl.gateway.service.MembershipService memberships;
 
     /**
      * Get all active users, optionally filtered by role
      */
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE', 'GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR')")
-    public ResponseEntity<List<UserDTO>> getAllUsers(@RequestParam(required = false) String role) {
-        List<UserDTO> users;
-        if (role != null && !role.isBlank()) {
-            users = userManagementService.getUsersByRole(role);
-        } else {
-            users = userManagementService.getAllUsers();
+    public ResponseEntity<List<UserDTO>> getAllUsers(@RequestParam(required = false) String role, jakarta.servlet.http.HttpServletRequest request, org.springframework.security.core.Authentication auth) {
+        List<UserDTO> users=userManagementService.getAllUsers();
+        boolean admin=auth.getAuthorities().stream().anyMatch(r -> r.getAuthority().equals("ROLE_ADMIN"));
+        Long scope=(Long)request.getAttribute("leagueSeasonId");
+        if(!admin || (role!=null && !role.isBlank())) {
+            var eligible=memberships.eligibleUsers(scope,role==null || role.isBlank()?null:role.toUpperCase().replace("REFEREE","REF"));
+            users=users.stream().filter(u -> eligible.contains(u.getId())).toList();
         }
         return ResponseEntity.ok(users);
     }

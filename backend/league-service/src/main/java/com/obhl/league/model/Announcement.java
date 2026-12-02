@@ -23,6 +23,9 @@ public class Announcement {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    @Column(name = "league_definition_id")
+    private Long leagueDefinitionId;
+
     @Column(nullable = false)
     private String title;
 

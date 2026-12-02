@@ -1,4 +1,6 @@
 const API_BASE_URL = '/api/v1';
+let requestSeasonId = null;
+export const setRequestSeason = id => { requestSeasonId = id; };
 
 // Helper to get auth token
 const getAuthToken = () => localStorage.getItem('token');
@@ -27,6 +29,7 @@ export const request = async (url, options = {}) => {
 
     const headers = {
         ...getAuthHeaders(),
+        ...(requestSeasonId ? { 'X-League-Season-Id': String(requestSeasonId) } : {}),
         'Content-Type': 'application/json',
         ...options.headers
     };
@@ -831,8 +834,8 @@ const api = {
         });
     },
 
-    async getPlayerDashboard() {
-        return request('/user/dashboard');
+    async getPlayerDashboard(seasonId = requestSeasonId) {
+        return request(`/user/dashboard?seasonId=${seasonId}`);
     },
 
     async checkPlayerProfileExists(email) {

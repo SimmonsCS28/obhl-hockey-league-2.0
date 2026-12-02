@@ -35,6 +35,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Autowired
     private JwtUtil jwtUtil;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     @Value("${internal.service.key:obhl-internal-service-key-change-in-production}")
     private String internalServiceKey;
 
@@ -65,22 +68,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             if (jwtUtil.validateToken(token)) {
-                List<String> roles = jwtUtil.getRolesFromToken(token);
-
+                Long seasonId = null;
+                java.util.Set<Long> scopes = new java.util.HashSet<>();
+                try {
+                    if(request.getParameter("seasonId") != null) scopes.add(Long.valueOf(request.getParameter("seasonId")));
+                    var matcher=java.util.regex.Pattern.compile("/(players|team|teams)/(\\d+)(?:/|$)").matcher(request.getRequestURI());
+                    if(matcher.find()) {
+                        String table=matcher.group(1).equals("players") ? "players" : "teams";
+                        scopes.addAll(jdbc.queryForList("SELECT season_id FROM "+table+" WHERE id=?",Long.class,Long.valueOf(matcher.group(2))));
+                    }
+                    scopes.remove(null);
+                    if(scopes.size()>1) { response.sendError(400,"Conflicting league sessions"); return; }
+                    if(!scopes.isEmpty()) seasonId=scopes.iterator().next();
+                } catch(NumberFormatException ex) { response.sendError(400,"Invalid season"); return; }
+                // No resolved scope means public fields only, except for a database-confirmed global admin.
+                List<String> roles=jdbc.queryForList("SELECT role_code FROM obhl_roles_for(?,?)",String.class,username,seasonId);
                 var authorities = new ArrayList<SimpleGrantedAuthority>();
-                if (roles != null && !roles.isEmpty()) {
-                    for (String role : roles) {
-                        String authority = role.startsWith("ROLE_") ? role : "ROLE_" + role;
-                        authorities.add(new SimpleGrantedAuthority(authority));
-                    }
-                } else {
-                    // Fallback for older tokens carrying a single legacy role claim
-                    String role = jwtUtil.getRoleFromToken(token);
-                    if (role != null) {
-                        String authority = role.startsWith("ROLE_") ? role : "ROLE_" + role;
-                        authorities.add(new SimpleGrantedAuthority(authority));
-                    }
-                }
+                for(String role:roles) authorities.add(new SimpleGrantedAuthority("ROLE_"+role));
 
                 UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(username, null,
                         authorities);

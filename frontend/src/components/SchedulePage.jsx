@@ -1,5 +1,7 @@
-import axios from 'axios';
-import { useEffect, useState } from 'react';
+import { useSeason } from '../contexts/SeasonContext';
+import SeasonSelector from './common/SeasonSelector';
+import useSeasonList from './common/useSeasonList';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import PlayoffBracket from './PlayoffBracket';
 import { resolveTeamColor } from '../constants/teamColors';
@@ -31,62 +33,21 @@ const playoffsAreCurrent = (gamesList) => {
 
 const SchedulePage = () => {
     const navigate = useNavigate();
-    const [seasons, setSeasons] = useState([]);
-    const [teams, setTeams] = useState([]);
-    const [games, setGames] = useState([]);
-    const [selectedSeason, setSelectedSeason] = useState(null);
-    const [selectedWeek, setSelectedWeek] = useState('all');
-    const [selectedTeam, setSelectedTeam] = useState('all');
-    // Defaults to showing completed games since a specific week (usually the
-    // current one) is auto-selected on load — hiding them would make an
-    // already-underway week look incomplete.
+    const { seasons, selectedSeasonId: selectedSeason, setSelectedSeasonId: setSelectedSeason } = useSeason();
+    const teamData = useSeasonList('/api/v1/teams', selectedSeason);
+    const gameData = useSeasonList('/games-api/games', selectedSeason);
+    const teams = teamData.rows;
+    const games = gameData.rows;
+    const loading = teamData.loading || gameData.loading;
+    const error = teamData.error || gameData.error;
+    const [filters, setFilters] = useState({});
+    const current = filters.seasonId === selectedSeason ? filters : {};
+    const selectedTeam = current.team || 'all';
+    const selectedWeek = current.week || String(computeCurrentWeek(games) ?? 'all');
+    const activeTab = current.tab || (playoffsAreCurrent(games) ? 'playoffs' : 'regular');
+    const changeFilter = (key, value) => setFilters({ ...current, seasonId: selectedSeason, [key]: value });
     const [showCompleted, setShowCompleted] = useState(true);
-    const [loading, setLoading] = useState(false);
     const [showCalendarModal, setShowCalendarModal] = useState(false);
-    const [activeTab, setActiveTab] = useState('regular'); // 'regular' | 'playoffs'
-
-    useEffect(() => { fetchSeasons(); }, []);
-
-    useEffect(() => {
-        if (selectedSeason) {
-            fetchTeams(selectedSeason);
-            fetchGames(selectedSeason);
-        }
-    }, [selectedSeason]);
-
-    const fetchSeasons = async () => {
-        try {
-            const response = await axios.get('/api/v1/seasons');
-            setSeasons(response.data);
-            const active = response.data.find(s => s.isActive);
-            if (active) setSelectedSeason(active.id);
-        } catch (error) {
-            console.error('Failed to load seasons:', error);
-        }
-    };
-
-    const fetchTeams = async (seasonId) => {
-        try {
-            const response = await axios.get(`/api/v1/teams?seasonId=${seasonId}`);
-            setTeams(response.data);
-        } catch (error) {
-            console.error('Failed to load teams:', error);
-        }
-    };
-
-    const fetchGames = async (seasonId) => {
-        setLoading(true);
-        try {
-            const response = await axios.get(`/games-api/games?seasonId=${seasonId}`);
-            setGames(response.data);
-            setSelectedWeek(String(computeCurrentWeek(response.data) ?? 'all'));
-            setActiveTab(playoffsAreCurrent(response.data) ? 'playoffs' : 'regular');
-        } catch (error) {
-            console.error('Failed to load games:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const teamById = (id) => teams.find(t => t.id === id);
     const teamName = (id) => teamById(id)?.name || 'TBD';
@@ -241,26 +202,16 @@ const SchedulePage = () => {
                 </div>
             </section>
 
-            <section className="obi-schedule-body">
+            <section className="obi-schedule-body" aria-busy={loading}>
                 <div className="obi-container">
                     {/* Toolbar */}
                     <div className="obi-schedule-toolbar">
                         <div className="obi-schedule-selects">
-                            {seasons.length > 0 && (
-                                <select
-                                    className="obi-season-select"
-                                    value={selectedSeason || ''}
-                                    onChange={(e) => setSelectedSeason(Number(e.target.value))}
-                                >
-                                    {seasons.map(s => (
-                                        <option key={s.id} value={s.id}>{s.name}{s.isActive ? ' (Active)' : ''}</option>
-                                    ))}
-                                </select>
-                            )}
+                            <SeasonSelector seasons={seasons} selectedSeasonId={selectedSeason} onChange={setSelectedSeason} />
                             <select
                                 className="obi-season-select"
                                 value={selectedTeam}
-                                onChange={(e) => setSelectedTeam(e.target.value)}
+                                onChange={(e) => changeFilter('team', e.target.value)}
                             >
                                 <option value="all">All Teams</option>
                                 {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -286,11 +237,11 @@ const SchedulePage = () => {
                         <div className="obi-schedule-tabs">
                             <button
                                 className={`obi-chip ${activeTab === 'regular' ? 'is-active' : ''}`}
-                                onClick={() => setActiveTab('regular')}
+                                onClick={() => changeFilter('tab', 'regular')}
                             >Regular Season</button>
                             <button
                                 className={`obi-chip ${activeTab === 'playoffs' ? 'is-active' : ''}`}
-                                onClick={() => setActiveTab('playoffs')}
+                                onClick={() => changeFilter('tab', 'playoffs')}
                             >Playoffs</button>
                         </div>
                     )}
@@ -300,13 +251,13 @@ const SchedulePage = () => {
                         <div className="obi-week-chips">
                             <button
                                 className={`obi-chip ${selectedWeek === 'all' ? 'is-active' : ''}`}
-                                onClick={() => setSelectedWeek('all')}
+                                onClick={() => changeFilter('week', 'all')}
                             >All Weeks</button>
                             {availableWeeks.map(w => (
                                 <button
                                     key={w}
                                     className={`obi-chip ${selectedWeek === String(w) ? 'is-active' : ''}`}
-                                    onClick={() => setSelectedWeek(String(w))}
+                                    onClick={() => changeFilter('week', String(w))}
                                 >Week {w}</button>
                             ))}
                         </div>
@@ -314,7 +265,7 @@ const SchedulePage = () => {
 
                     {loading ? (
                         <div className="obi-schedule-msg">Loading games…</div>
-                    ) : activeTab === 'playoffs' ? (
+                    ) : error ? <p role="alert">{error}</p> : activeTab === 'playoffs' ? (
                         <>
                             <PlayoffBracket games={bracketGames} teams={teams} />
                             {consolationGames.length > 0 && (

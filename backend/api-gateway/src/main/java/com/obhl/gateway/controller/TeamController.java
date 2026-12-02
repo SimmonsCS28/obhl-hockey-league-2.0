@@ -55,6 +55,7 @@ public class TeamController {
     }
 
     @PutMapping("/{teamId}")
+    @org.springframework.security.access.prepost.PreAuthorize("@membershipService.canManageTeam(authentication.name, #teamId)")
     public ResponseEntity<?> updateTeam(
             @PathVariable Long teamId,
             @RequestBody TeamDto.Update updateDto) {

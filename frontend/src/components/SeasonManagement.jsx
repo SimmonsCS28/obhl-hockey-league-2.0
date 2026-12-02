@@ -4,6 +4,8 @@ import './SeasonManagement.css';
 
 function SeasonManagement() {
     const [seasons, setSeasons] = useState([]);
+    const [catalog, setCatalog] = useState({ sessions: [], leagues: [] });
+    const [newSession, setNewSession] = useState({ code: '', name: '' });
     const [loading, setLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -26,6 +28,7 @@ function SeasonManagement() {
             setLoading(true);
             const data = await api.getSeasons();
             setSeasons(data);
+            setCatalog(await api.request("/session-catalog"));
         } catch (error) {
             console.error('Error loading seasons:', error);
             alert('Failed to load seasons');
@@ -40,14 +43,20 @@ function SeasonManagement() {
             if (editingSeason) {
                 await api.updateSeason(editingSeason.id, formData);
             } else {
-                await api.createSeason(formData);
+                let sessionId = Number(formData.sessionId);
+                if (!sessionId) {
+                    const created = await api.request('/session-catalog', { method: 'POST', body: JSON.stringify({ ...newSession, startDate: formData.startDate, endDate: formData.endDate }) });
+                    sessionId = created.id;
+                    setFormData(previous => ({ ...previous, sessionId }));
+                }
+                await api.createSeason({ ...formData, sessionId, leagueDefinitionId: Number(formData.leagueDefinitionId) });
             }
             setShowModal(false);
             resetForm();
             loadSeasons();
         } catch (error) {
             console.error('Error saving season:', error);
-            alert('Failed to save season');
+            alert(error.message || "Failed to save season");
         }
     };
 
@@ -180,6 +189,24 @@ function SeasonManagement() {
                             <button onClick={handleCloseModal} className="modal-close">&times;</button>
                         </div>
                         <form onSubmit={handleSubmit} className="season-form">
+                            {!editingSeason && <>
+                                <div className="form-group"><label>Calendar session</label>
+                                    <select value={formData.sessionId || ''} onChange={e => {
+                                        const session = catalog.sessions.find(x => x.id === Number(e.target.value));
+                                        setFormData({ ...formData, sessionId: e.target.value, ...(session ? { startDate: session.startDate, endDate: session.endDate } : {}) });
+                                    }}><option value="">Create a new session</option>{catalog.sessions.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                                </div>
+                                {!formData.sessionId && <div className="form-row">
+                                    <label>Session name<input required value={newSession.name} placeholder="Winter 2027" onChange={e => setNewSession({ ...newSession, name: e.target.value })} /></label>
+                                    <label>Session code<input required pattern="[a-z0-9-]{1,80}" value={newSession.code} placeholder="winter-2027" onChange={e => setNewSession({ ...newSession, code: e.target.value })} /></label>
+                                </div>}
+                                <div className="form-group"><label>League</label>
+                                    <select required value={formData.leagueDefinitionId || ''} onChange={e => setFormData({ ...formData, leagueDefinitionId: e.target.value })}>
+                                        <option value="">Choose league</option>{catalog.leagues.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                                    </select>
+                                </div>
+                            </>}
+
                             <div className="form-group">
                                 <label>Season Name</label>
                                 <input

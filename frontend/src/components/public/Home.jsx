@@ -1,6 +1,9 @@
+import { useSeason } from '../../contexts/SeasonContext';
+import SeasonSelector from '../common/SeasonSelector';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { resolveTeamColor } from '../../constants/teamColors';
+import { sortByStandings } from '../../utils/standings';
 import SeasonOverviewCards from '../common/SeasonOverviewCards';
 import WeeklyHighlight from './WeeklyHighlight';
 import bannerImg from '../../assets/images/buzzard-banner.png';
@@ -22,46 +25,47 @@ const fmtAnnDate = (s) => {
 const normalizeAnnouncement = (html) => (html || '').replace(/&nbsp;/g, ' ');
 
 function Home() {
-    const [activeSeason, setActiveSeason] = useState(null);
-    const [teams, setTeams] = useState([]);
-    const [games, setGames] = useState([]);
-    const [announcements, setAnnouncements] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-
+    const { selectedSeason: activeSeason, seasons, selectedSeasonId, setSelectedSeasonId } = useSeason();
+    const [feed, setFeed] = useState(null);
+    const leagueId = activeSeason?.leagueDefinitionId;
+    const [news, setNews] = useState(null);
     useEffect(() => {
-        fetchInitialData();
-    }, []);
-
-    const fetchInitialData = async () => {
-        try {
-            const seasonsRes = await fetch('/api/v1/seasons');
-            if (!seasonsRes.ok) throw new Error('Failed to fetch seasons');
-            const seasons = await seasonsRes.json();
-            const active = seasons.find(s => s.isActive);
-            setActiveSeason(active);
-
-            if (active) {
-                const [teamsRes, gamesRes] = await Promise.all([
-                    fetch(`/api/v1/teams?seasonId=${active.id}`),
-                    fetch(`/games-api/games?seasonId=${active.id}`),
-                ]);
-                if (teamsRes.ok) setTeams(await teamsRes.json());
-                if (gamesRes.ok) setGames(await gamesRes.json());
-            }
-
-            try {
-                const annRes = await fetch('/api/v1/announcements?activeOnly=true');
-                if (annRes.ok) setAnnouncements(await annRes.json());
-            } catch (err) {
-                console.error('Failed to load announcements:', err);
-            }
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
+        const controller = new AbortController();
+        const params = new URLSearchParams({ activeOnly: 'true' });
+        if (leagueId != null) params.set('leagueDefinitionId', leagueId);
+        fetch('/api/v1/announcements?' + params, { signal: controller.signal })
+            .then(async response => {
+                if (!response.ok) throw new Error('Could not load announcements');
+                const rows = await response.json();
+                if (!controller.signal.aborted) setNews({ leagueId, rows });
+            }).catch(() => {
+                if (!controller.signal.aborted) setNews({ leagueId, rows: [], error: true });
+            });
+        return () => controller.abort();
+    }, [leagueId]);
+    const announcements = (news?.rows || []).filter(post =>
+        post.leagueDefinitionId == null || post.leagueDefinitionId === leagueId);
+    useEffect(() => {
+        if (!selectedSeasonId) return;
+        let cancelled = false;
+        async function getList(url) {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error('Unable to load league games');
+            return response.json();
         }
-    };
+        Promise.all([
+            getList(`/api/v1/teams?seasonId=${selectedSeasonId}`),
+            getList(`/games-api/games?seasonId=${selectedSeasonId}`),
+        ]).then(([teams, games]) => {
+            if (!cancelled) setFeed({ id: selectedSeasonId, teams, games });
+        }).catch(() => { if (!cancelled) setFeed({ id: selectedSeasonId, error: true }); });
+        return () => { cancelled = true; };
+    }, [selectedSeasonId]);
+    const current = feed?.id === selectedSeasonId ? feed : null;
+    const teams = current?.teams || [];
+    const games = current?.games || [];
+    const sessionLeagues = seasons.filter(s => s.sessionId === activeSeason?.sessionId)
+        .map(s => s.leagueCode).filter(Boolean).sort().join(' / ');
 
     const teamById = (id) => teams.find(t => t.id === id);
     const teamName = (id) => teamById(id)?.name || 'TBD';
@@ -75,22 +79,15 @@ function Home() {
     // Show the whole week (a full week is 5 games); don't cap at 4.
     const lastWeek = completed.filter(g => g.week === lastWeekNum);
 
-    const now = Date.now();
+    const [now] = useState(() => Date.now());
     const upcoming = [...games]
-        .filter(g => g.status !== 'completed' && parseGameDate(g.gameDate).getTime() >= now)
+        .filter(g => g.status === 'scheduled' && parseGameDate(g.gameDate)?.getTime() >= now)
         .sort((a, b) => parseGameDate(a.gameDate) - parseGameDate(b.gameDate));
     const nextWeekNum = upcoming.length ? upcoming[0].week : null;
     const nextWeek = upcoming.filter(g => g.week === nextWeekNum);
 
-    if (loading) {
-        return <div className="obi-page obi-home"><div className="obi-home-loading">Loading…</div></div>;
-    }
-    if (error) {
-        return <div className="obi-page obi-home"><div className="obi-home-loading obi-neg">Error: {error}</div></div>;
-    }
-
     return (
-        <div className="obi-page obi-home">
+        <div className="obi-page obi-home" aria-busy={(!!selectedSeasonId && !current) || !news || news.leagueId !== leagueId}>
             {/* HERO — banner */}
             <section className="obi-hero">
                 <img src={bannerImg} alt="" className="obi-hero-bg" />
@@ -98,12 +95,11 @@ function Home() {
                 <div className="obi-hero-inner">
                     <div className="obi-hero-badge">
                         <span className="obi-pulse-dot" />
-                        <span>{activeSeason?.name || 'Old Buzzard Hockey League'} · Now Playing</span>
+                        <span>{activeSeason?.sessionName || activeSeason?.name || 'Old Buzzard Hockey League'}{sessionLeagues && ` · ${sessionLeagues}`}</span>
                     </div>
                     <h1 className="obi-hero-title">OLD BIRDS.<br />SHARP TALONS.</h1>
                     <p className="obi-hero-sub">
-                        Adult beer-league hockey at the Sun Prairie Ice Arena. Ten teams, one night a week,
-                        one ugly trophy worth bleeding for.
+                        Adult beer-league hockey at the Sun Prairie Ice Arena.
                     </p>
                     <div className="obi-hero-cta">
                         <Link to="/schedule" className="obi-btn-gold">View Schedule</Link>
@@ -113,13 +109,14 @@ function Home() {
             </section>
 
             {/* ANNOUNCEMENTS */}
-            {announcements.length > 0 && (
+            {(announcements.length > 0 || news?.error) && (
                 <section className="obi-news">
                     <div className="obi-container">
                         <div className="obi-news-head">
-                            <span className="obi-news-pill">League News</span>
+                            <span className="obi-news-pill">OBHL News</span>
                             <span className="obi-news-rule" />
                         </div>
+                        {news?.error && <p role="status">Announcements are temporarily unavailable.</p>}
                         <div className="obi-news-grid">
                             {announcements.map(ann => (
                                 <div key={ann.id} className="obi-news-card">
@@ -128,7 +125,7 @@ function Home() {
                                         className="obi-news-body"
                                         dangerouslySetInnerHTML={{ __html: normalizeAnnouncement(ann.content) }}
                                     />
-                                    <div className="obi-news-date">{fmtAnnDate(ann.startDate || ann.createdAt)}</div>
+                                    <div className="obi-news-date">{ann.leagueDefinitionId == null ? 'OBHL-wide' : activeSeason?.leagueName} · {fmtAnnDate(ann.startDate || ann.createdAt)}</div>
                                 </div>
                             ))}
                         </div>
@@ -145,12 +142,20 @@ function Home() {
                     <div className="obi-container">
                         <div className="obi-glance-head">
                             <div>
-                                <div className="obi-eyebrow">The Season at a Glance</div>
-                                <h2 className="obi-glance-title">{activeSeason.name}</h2>
+                                <div className="obi-eyebrow">{activeSeason.sessionName || activeSeason.name}</div>
+                                <h2 className="obi-glance-title">{activeSeason.leagueName || 'League'} scoreboard</h2>
                             </div>
                             <Link to="/seasons" className="obi-glance-link">Full season details →</Link>
                         </div>
+                        <div className="obi-home-filters"><SeasonSelector seasons={seasons} selectedSeasonId={selectedSeasonId} onChange={setSelectedSeasonId} /></div>
                         <SeasonOverviewCards season={activeSeason} />
+                        {current?.error && <p role="status">League games are unavailable.</p>}
+                        {teams.length > 0 && <div className="obi-home-table">
+                            <div className="obi-week-head"><h3 className="obi-week-title">Team standings</h3><Link className="obi-glance-link" to="/standings">Full standings →</Link></div>
+                            <ol>{sortByStandings(teams).slice(0, 3).map((team, i) => <li key={team.id}>
+                                <span>{i + 1}</span><Link to={`/teams/${team.id}`}>{team.name}</Link><strong>{team.points || 0} pts</strong>
+                            </li>)}</ol>
+                        </div>}
                     </div>
                 </section>
             )}

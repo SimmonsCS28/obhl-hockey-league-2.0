@@ -26,7 +26,8 @@ public interface LeagueClient {
 
     // Announcements
     @GetMapping("/api/v1/announcements")
-    java.util.List<com.obhl.gateway.dto.AnnouncementDTO> getAnnouncements(@org.springframework.web.bind.annotation.RequestParam(value = "activeOnly", required = false, defaultValue = "false") boolean activeOnly);
+    java.util.List<com.obhl.gateway.dto.AnnouncementDTO> getAnnouncements(@org.springframework.web.bind.annotation.RequestParam(value = "activeOnly", required = false, defaultValue = "false") boolean activeOnly,
+            @org.springframework.web.bind.annotation.RequestParam(value = "leagueDefinitionId", required = false) Long leagueDefinitionId);
 
     @PostMapping("/api/v1/announcements")
     com.obhl.gateway.dto.AnnouncementDTO createAnnouncement(@RequestBody com.obhl.gateway.dto.AnnouncementCreateDTO dto);
