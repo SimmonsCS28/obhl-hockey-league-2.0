@@ -1,4 +1,4 @@
-export const leaguePriority = ['B', 'C', 'D'];
+export const leaguePriority = ['B', 'C', 'D', 'D2'];
 
 export function assignedLeagueCodes(memberships) {
     return leaguePriority.filter(code => memberships.some(m => m.leagueCode === code && m.status === 'active'));

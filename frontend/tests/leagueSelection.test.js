@@ -39,16 +39,17 @@ test('defaults within the active session follow B, C, D among assigned active le
     assert.equal(preferredSeason(options, [assigned[0]]).leagueCode, 'D');
 });
 
-test('league choices deduplicate active assignments in B, C, D order', () => {
-    assert.deepEqual(leaguePriority, ['B', 'C', 'D']);
-    const memberships = ['D', 'C', 'D'].map(leagueCode => ({ leagueCode, status: 'active' }));
+test('league choices deduplicate active assignments in B, C, D, D2 order', () => {
+    assert.deepEqual(leaguePriority, ['B', 'C', 'D', 'D2']);
+    const memberships = ['D2', 'D', 'C', 'D'].map(leagueCode => ({ leagueCode, status: 'active' }));
     memberships.push({ leagueCode: 'B', status: 'inactive' });
-    assert.deepEqual(assignedLeagueCodes(memberships), ['C', 'D']);
+    assert.deepEqual(assignedLeagueCodes(memberships), ['C', 'D', 'D2']);
     assert.deepEqual(assignedLeagueCodes([]), []);
 });
 
 test('switching to an empty league yields no competition and switching back retains a shared session', () => {
     assert.equal(seasonForLeague(seasons, 'B', seasons[0], []), null);
+    assert.equal(seasonForLeague(seasons, 'D2', seasons[1], []), null);
     assert.equal(seasonForLeague(seasons, 'D', seasons[0], []), seasons[1]);
     assert.equal(seasonForLeague(seasons, 'C', null, []), seasons[0]);
 });

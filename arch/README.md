@@ -1,6 +1,6 @@
 # Multi-league data model
 
-The local OBHL schema through migration 072 connects each player to a stable identity and each league assignment to a calendar session. The two views below show the competition and membership records used by the multi-league site. For the broader schema through migration 070, see the [December 1 database ERD](https://claude.ai/artifact/3xDgbDARgaEzowPQburzqH).
+The multi-league schema in migrations 071, 072 and 074 connects each player to a stable identity and each league assignment to a calendar session. The two views below show the competition and membership records used by the multi-league site. For the broader schema through migration 070, see the [December 1 database ERD](https://claude.ai/artifact/3xDgbDARgaEzowPQburzqH).
 
 ## Data model ERD
 
@@ -124,7 +124,7 @@ A unique constraint permits one membership per person and competition. Team assi
 | Entity | Meaning and constraints |
 | --- | --- |
 | `calendar_sessions` | Unique code, display name, start/end dates, timezone. Names can be Fall, Winter, Summer or another period; no hardcoded season enum. |
-| `league_definitions` | Stable B/C/D codes. A definition alone does not publish a competition. |
+| `league_definitions` | Stable B/C/D/D2 codes. A definition alone does not publish a competition. |
 | `seasons` | One LEAGUE row per `(session_id, league_definition_id)`. Competition lifecycle stays independent. Tournament seasons retain their separate existing behavior. |
 | `people` | Stable person ID across registrations and years. Optional unique account link; historical participants need not have a login. Normalized email helps initial matching, but is not the durable ID. |
 | `league_memberships` | Unique `(person_id, season_id)`, active/inactive status. A member can have several rows in a session and different rows next session. |
@@ -133,7 +133,7 @@ A unique constraint permits one membership per person and competition. Team assi
 | `players` | Existing registration/roster rows, now linked to a stable person. One row per person/competition. Position remains on the registration, so the same person can be a C forward and D goalie. |
 | `membership_audit` | Initial backfill and subsequent administrator changes, including actor and before/after role/team/status values. |
 
-The old `leagues` table represents legacy season-owned divisions. It is not the new B/C/D catalog and is deliberately retained rather than silently changing its meaning.
+The old `leagues` table represents legacy season-owned divisions. It is not the new league catalog and is deliberately retained rather than silently changing its meaning.
 
 An account receives an array from `GET /api/v1/me/memberships`, for example:
 
@@ -148,9 +148,9 @@ IDs in this example are illustrative. The array is assembled from relational rec
 
 ## Defaults, browsing, and permissions
 
-The public filters show **League** followed by **Session**. Guests and accounts without active memberships see B, C and D. Members initially see their assigned league codes in B → C → D order. **Browse all leagues** expands those choices, and **My leagues** returns to the assigned list. With no saved eligible competition, the default comes from the member’s active assignments in the newest available active session. Browsing another league grants no team or staff permissions.
+The public filters show **League** followed by **Session**. Guests and accounts without active memberships see B, C, D and D2. Members initially see their assigned league codes in B → C → D → D2 order. **Browse all leagues** expands those choices, and **My leagues** returns to the assigned list. With no saved eligible competition, the default comes from the member’s active assignments in the newest available active session. Browsing another league grants no team or staff permissions.
 
-Choosing a league keeps the same session if available. B appears in the full catalog even before it has a competition. Selecting it shows **No sessions** and an empty scoreboard, while OBHL-wide and B-specific announcements remain eligible for the feed. My Week combines schedules and scores when **All my leagues** is checked. The admin session dropdown also provides access to tournaments.
+Choosing a league keeps the same session if available. B and D2 appear in the full catalog even before they have competitions. Selecting an empty league shows **No sessions** and an empty scoreboard. Its feed still includes OBHL-wide announcements and posts for that league. My Week combines schedules and scores when **All my leagues** is checked. The admin session dropdown also provides access to tournaments.
 
 Home combines live OBHL-wide announcements with posts for the selected league in one feed, newest first. The announcement audience references a stable league definition and applies across sessions. A null audience means OBHL-wide. Migration 072 assigns pre-expansion announcements to C, their original audience. Admins can publish or edit either audience.
 
@@ -200,7 +200,7 @@ All six accounts use the local-only password **`LocalHockey!26`**. Their fixture
 
 The seed adds four C and four D clubs with 12 fictional roster players each, plus the test-account registrations; 12 games in each current competition (six completed, six upcoming); and a historical summer team for the rotating player. Existing demo records remain intact. No preseason is included. No individual leaderboard is added.
 
-Run `scripts/local/seed-multi-league.sh` after migrations 071 and 072. It accepts only a Unix Docker endpoint and the specifically labeled local fixture container. It has a transaction guard and an installation marker: rerunning does not duplicate data, reset passwords, or undo membership edits. Do not include this SQL in migration/deployment jobs.
+Run `scripts/local/seed-multi-league.sh` after migrations 071, 072 and 074. It accepts only a Unix Docker endpoint and the specifically labeled local fixture container. It has a transaction guard and an installation marker: rerunning does not duplicate data, reset passwords, or undo membership edits. Do not include this SQL in migration/deployment jobs.
 
 ### Local checks
 
@@ -218,7 +218,7 @@ A second restored database verified that all original columns stayed unchanged f
 
 ### Boundaries before rollout
 
-This is a local multi-league implementation, not deployment approval. The repository still contains legacy direct-service routes and global staff notification/preferences and pay workflows. Those need a dedicated end-to-end authorization/deployment review before exposing a multi-league installation publicly; a UI role selector alone is not a security boundary. The global active-season compatibility endpoint remains for older callers; new functionality must pass a competition ID. Tournament participation and cross-league all-star events are separate from ordinary B/C/D membership.
+This is a local multi-league implementation, not deployment approval. The repository still contains legacy direct-service routes and global staff notification/preferences and pay workflows. Those need a dedicated end-to-end authorization/deployment review before exposing a multi-league installation publicly; a UI role selector alone is not a security boundary. The global active-season compatibility endpoint remains for older callers; new functionality must pass a competition ID. Tournament participation and cross-league all-star events are separate from ordinary league membership.
 
 ## Follow-up decisions and work
 
@@ -229,9 +229,11 @@ This is a local multi-league implementation, not deployment approval. The reposi
 | Commissioner permissions | Decide which league operations a commissioner can manage and who can create shared accounts or reset passwords. |
 | Browsing defaults | Decide whether a signed-in member needs a default league saved across devices. The current preference belongs to the browser. |
 | League content | Scope rules and polls to their audience. Announcements already support both OBHL-wide and league-specific audiences. |
-| Tournaments and expansion | Confirm C League Classic eligibility and whether other leagues can host tournaments. B, C, and D are the current levels. Revisit D2 naming, display order, and pay rates if it is introduced. |
+| Tournaments and expansion | Confirm C League Classic eligibility and whether other leagues can host tournaments. D2 is a distinct league listed after D. Confirm its staffing and pay rates. |
 | Ingestion | Build the repeatable import described below. Confirm staff-role renewal before automating assignments. |
 
 ## Next steps for standardized ingestion
+
+Migration 074 adds the D2 catalog entry. The first registration batch follows the [Fall 2026 import plan](fall-2026-registration-import.md) after the multi-league PR merges.
 
 Use an explicit target session and league, with a dry-run report before writing anything. Normalize source rows, resolve a stable person, then upsert membership, role, registration, team assignment and optional account invitation in that order. Match by stable external IDs when available; report ambiguous emails/names for review. Never infer a referee/goalie role in another league, never reset a known account password, and never deactivate another league during a roster import. Use a source-file digest plus row key for idempotency, one transaction per approved import, and retain an audit report with created/updated/skipped/rejected counts. No ingestion pipeline is introduced in this stage.
