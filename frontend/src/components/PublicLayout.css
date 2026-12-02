@@ -210,6 +210,10 @@
     flex: 1;
 }
 
+.obi-public-main:has([aria-busy="true"]) {
+    min-height: var(--settled-height, 0px);
+}
+
 /* ---------- Footer ---------- */
 .obi-footer {
     background: #070809;

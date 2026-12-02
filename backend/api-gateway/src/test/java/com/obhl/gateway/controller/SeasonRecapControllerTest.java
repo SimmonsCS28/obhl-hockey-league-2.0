@@ -20,6 +20,8 @@ class SeasonRecapControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean SeasonRecapService recaps;
     @MockitoBean JwtUtil jwt;
+    @MockitoBean com.obhl.gateway.service.MembershipService memberships;
+    @MockitoBean com.obhl.gateway.service.LeagueScopeResolver leagueScopes;
     @Test void publicCanReadButCannotGenerate() throws Exception {
         mvc.perform(get("/api/v1/seasons/1/recap")).andExpect(status().isOk());
         verify(recaps).get(1L);

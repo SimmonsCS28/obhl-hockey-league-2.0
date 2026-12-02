@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 public class SeasonService {
 
     private final SeasonRepository seasonRepository;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     /**
      * Passed as the {@code type} request parameter to ask for every season regardless of type.
@@ -45,8 +46,12 @@ public class SeasonService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<SeasonDto.Response> getActiveSeason() {
-        return seasonRepository.findByIsActiveTrue().map(this::toResponse);
+    public Optional<SeasonDto.Response> getActiveSeason(String leagueCode) {
+        List<SeasonDto.Response> active = seasonRepository.findByIsActiveTrueOrderByStartDateDescIdAsc().stream()
+                .map(this::toResponse).filter(s -> leagueCode == null || leagueCode.equals(s.getLeagueCode())).toList();
+        if (active.size() > 1) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT, "Select a league or an explicit competition");
+        return active.stream().findFirst();
     }
 
     @Transactional(readOnly = true)
@@ -80,6 +85,12 @@ public class SeasonService {
         if (dto.getType() != null)
             season.setType(dto.getType());
 
+        if (!Season.TYPE_TOURNAMENT.equals(season.getType())) {
+            if (dto.getSessionId() == null || dto.getLeagueDefinitionId() == null)
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Select a calendar session and league");
+            season.setSessionId(dto.getSessionId());
+            season.setLeagueDefinitionId(dto.getLeagueDefinitionId());
+        }
         return toResponse(seasonRepository.save(season));
     }
 
@@ -113,6 +124,13 @@ public class SeasonService {
     private SeasonDto.Response toResponse(Season season) {
         SeasonDto.Response dto = new SeasonDto.Response();
         dto.setId(season.getId());
+        dto.setSessionId(season.getSessionId());
+        dto.setLeagueDefinitionId(season.getLeagueDefinitionId());
+        if (season.getLeagueDefinitionId() != null) {
+            jdbc.query("SELECT c.name,l.code,l.name FROM league_definitions l LEFT JOIN calendar_sessions c ON c.id=? WHERE l.id=?",
+                rs -> { dto.setSessionName(rs.getString(1)); dto.setLeagueCode(rs.getString(2)); dto.setLeagueName(rs.getString(3)); },
+                season.getSessionId(),season.getLeagueDefinitionId());
+        }
         dto.setName(season.getName());
         dto.setStartDate(season.getStartDate());
         dto.setEndDate(season.getEndDate());

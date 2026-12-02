@@ -44,44 +44,51 @@ public class LeagueRulesController {
     private final RulesSectionRepository sectionRepository;
     private final LeagueRulesRepository leagueRulesRepository;
 
+    private final com.obhl.gateway.service.MembershipService memberships;
+
     /** Public — read the published rules. */
     @GetMapping("/rules")
-    public ResponseEntity<RulesDto.RulesResponse> getRules() {
-        return ResponseEntity.ok(buildResponse());
+    public ResponseEntity<RulesDto.RulesResponse> getRules(@org.springframework.web.bind.annotation.RequestParam(defaultValue="C") String league) {
+        return ResponseEntity.ok(buildResponse(memberships.leagueId(league)));
     }
 
     /** Admin — read for editing (same data; no draft isolation yet). */
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @membershipService.managesLeague(authentication.name,@membershipService.leagueId(#league))")
     @GetMapping("/admin/rules")
-    public ResponseEntity<RulesDto.RulesResponse> getAdminRules() {
-        return ResponseEntity.ok(buildResponse());
+    public ResponseEntity<RulesDto.RulesResponse> getAdminRules(@org.springframework.web.bind.annotation.RequestParam(defaultValue="C") String league) {
+        return ResponseEntity.ok(buildResponse(memberships.leagueId(league)));
     }
 
     /** Admin — replace the full ordered section list. */
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @membershipService.managesLeague(authentication.name,@membershipService.leagueId(#league))")
     @PutMapping("/admin/rules")
     @Transactional
-    public ResponseEntity<RulesDto.RulesResponse> saveRules(@RequestBody RulesDto.SaveRequest req) {
+    public ResponseEntity<RulesDto.RulesResponse> saveRules(@org.springframework.web.bind.annotation.RequestParam(defaultValue="C") String league, @RequestBody RulesDto.SaveRequest req) {
         List<RulesDto.Section> incoming = req.getSections() != null ? req.getSections() : List.of();
-        sectionRepository.deleteAllInBatch();
+        long leagueId = memberships.leagueId(league);
+        sectionRepository.deleteByLeagueDefinitionId(leagueId);
+        sectionRepository.flush();
 
         int order = 0;
         for (RulesDto.Section s : incoming) {
             RulesSection entity = new RulesSection();
+            entity.setLeagueDefinitionId(leagueId);
             entity.setSectionGroup(normalizeGroup(s.getGroup()));
             entity.setTitle(s.getTitle() != null && !s.getTitle().isBlank() ? s.getTitle().trim() : "Untitled Section");
             entity.setContent(s.getContent() != null ? s.getContent() : "");
             entity.setSortOrder(order++);
             sectionRepository.save(entity);
         }
-        return ResponseEntity.ok(buildResponse());
+        return ResponseEntity.ok(buildResponse(memberships.leagueId(league)));
     }
 
     /** Admin — stamp published_at / published_by. */
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @membershipService.managesLeague(authentication.name,@membershipService.leagueId(#league))")
     @PostMapping("/admin/rules/publish")
-    public ResponseEntity<RulesDto.RulesResponse> publish(Authentication auth) {
-        LeagueRules meta = leagueRulesRepository.findFirstByOrderByIdAsc().orElseGet(LeagueRules::new);
+    public ResponseEntity<RulesDto.RulesResponse> publish(@org.springframework.web.bind.annotation.RequestParam(defaultValue="C") String league, Authentication auth) {
+        LeagueRules meta = leagueRulesRepository.findFirstByLeagueDefinitionIdOrderByIdAsc(memberships.leagueId(league)).orElseGet(LeagueRules::new);
+        meta.setLeagueDefinitionId(memberships.leagueId(league));
+        meta.setUpdatedByName(auth.getName());
         meta.setUpdatedAt(LocalDateTime.now());
         if (auth != null && auth.getPrincipal() instanceof User u) {
             meta.setUpdatedById(u.getId() != null ? u.getId().intValue() : null);
@@ -93,19 +100,19 @@ public class LeagueRulesController {
             meta.setContent("");
         }
         leagueRulesRepository.save(meta);
-        return ResponseEntity.ok(buildResponse());
+        return ResponseEntity.ok(buildResponse(memberships.leagueId(league)));
     }
 
     // ---- helpers ----
 
-    private RulesDto.RulesResponse buildResponse() {
-        List<RulesDto.Section> sections = sectionRepository.findAllByOrderBySortOrderAscIdAsc().stream()
+    private RulesDto.RulesResponse buildResponse(long leagueId) {
+        List<RulesDto.Section> sections = sectionRepository.findByLeagueDefinitionIdOrderBySortOrderAscIdAsc(leagueId).stream()
                 .map(s -> new RulesDto.Section(s.getId(), s.getSectionGroup(), s.getTitle(), s.getContent(), s.getSortOrder()))
                 .collect(Collectors.toCollection(ArrayList::new));
 
         String publishedAt = "";
         String publishedBy = "";
-        LeagueRules meta = leagueRulesRepository.findFirstByOrderByIdAsc().orElse(null);
+        LeagueRules meta = leagueRulesRepository.findFirstByLeagueDefinitionIdOrderByIdAsc(leagueId).orElse(null);
         if (meta != null) {
             publishedAt = meta.getUpdatedAt() != null ? meta.getUpdatedAt().toString() : "";
             publishedBy = meta.getUpdatedByName() != null ? meta.getUpdatedByName() : "";

@@ -17,8 +17,9 @@ public interface AnnouncementRepository extends JpaRepository<Announcement, Inte
 
     // Active announcements within their date range
     @Query("SELECT a FROM Announcement a WHERE a.isActive = true " +
+           "AND (a.leagueDefinitionId IS NULL OR a.leagueDefinitionId = :leagueDefinitionId) " +
            "AND (a.startDate IS NULL OR a.startDate <= :today) " +
            "AND (a.endDate IS NULL OR a.endDate >= :today) " +
-           "ORDER BY a.createdAt DESC")
-    List<Announcement> findActiveWithinDateRange(@Param("today") LocalDate today);
+           "ORDER BY a.createdAt DESC, a.id DESC")
+    List<Announcement> findActiveWithinDateRange(@Param("today") LocalDate today, @Param("leagueDefinitionId") Long leagueDefinitionId);
 }

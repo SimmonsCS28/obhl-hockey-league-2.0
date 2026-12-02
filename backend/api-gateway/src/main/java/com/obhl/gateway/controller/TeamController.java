@@ -55,6 +55,7 @@ public class TeamController {
     }
 
     @PutMapping("/{teamId}")
+    @org.springframework.security.access.prepost.PreAuthorize("@membershipService.canManageTeam(authentication.name, #teamId) and (hasAnyRole('ADMIN','LEAGUE_ADMIN') or #updateDto.renameOnly())")
     public ResponseEntity<?> updateTeam(
             @PathVariable Long teamId,
             @RequestBody TeamDto.Update updateDto) {
@@ -90,6 +91,8 @@ public class TeamController {
         try {
             teamService.deleteTeam(teamId);
             return ResponseEntity.noContent().build();
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).build();
         } catch (RuntimeException e) {
             return ResponseEntity.notFound().build();
         }

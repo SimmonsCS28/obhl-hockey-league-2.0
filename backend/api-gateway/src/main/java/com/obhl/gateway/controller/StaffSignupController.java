@@ -1,64 +1,77 @@
 package com.obhl.gateway.controller;
 
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
 import com.obhl.gateway.dto.CreateUserRequest;
-import com.obhl.gateway.dto.UserDTO;
-import com.obhl.gateway.service.UserManagementService;
+import com.obhl.gateway.service.VolunteerService;
 
 import jakarta.validation.Valid;
+
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.security.Principal;
+import java.util.List;
+import java.util.Map;
+
 @RestController
-@RequestMapping("${api.v1.prefix}/users")
+@RequestMapping("${api.v1.prefix}")
 @RequiredArgsConstructor
 public class StaffSignupController {
+    private final VolunteerService volunteers;
 
-    // This endpoint is public/unauthenticated, so it must never allow a caller to grant
-    // themselves a privileged role. ADMIN/GM accounts can only be created by an existing
-    // admin via the authenticated UserController.createUser endpoint.
-    private static final Set<String> ALLOWED_SELF_SIGNUP_ROLES = Set.of("GOALIE", "REF", "SCOREKEEPER");
-
-    private final UserManagementService userManagementService;
-
-    @PostMapping("/signup")
+    @PostMapping("/users/signup")
     public ResponseEntity<?> signup(@Valid @RequestBody CreateUserRequest request) {
-        // Handle roles: prefer 'roles' set, fallback to 'role' string
-        if (request.getRoles() == null || request.getRoles().isEmpty()) {
-            Set<String> roles = new HashSet<>();
-            if (request.getRole() != null && !request.getRole().isBlank()) {
-                roles.add(request.getRole().toUpperCase());
-            }
-            request.setRoles(roles);
-        } else {
-            // Ensure all roles are uppercase
-            Set<String> upperRoles = new HashSet<>();
-            for (String r : request.getRoles()) {
-                upperRoles.add(r.toUpperCase());
-            }
-            request.setRoles(upperRoles);
-        }
-
-        if (!ALLOWED_SELF_SIGNUP_ROLES.containsAll(request.getRoles())) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "Self-signup only allows these roles: " + ALLOWED_SELF_SIGNUP_ROLES));
-        }
-
         try {
-            UserDTO newUser = userManagementService.createUser(request);
-            return ResponseEntity.ok(newUser);
-        } catch (RuntimeException ex) {
-            String msg = ex.getMessage() != null ? ex.getMessage() : "An account with that username or email already exists.";
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", msg));
+            return ResponseEntity.ok(volunteers.signup(request));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", e.getReason()));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(409)
+                    .body(
+                            Map.of(
+                                    "error",
+                                    "Could not create the account. Check the username and email."));
         }
+    }
+
+    @GetMapping("/me/volunteer-requests")
+    public List<VolunteerService.Request> mine(Principal actor) {
+        return volunteers.mine(actor.getName());
+    }
+
+    @PutMapping("/me/volunteer-requests/{code}/{role}")
+    public void request(Principal actor, @PathVariable String code, @PathVariable String role) {
+        volunteers.request(actor.getName(), code, role);
+    }
+
+    @DeleteMapping("/me/volunteer-requests/{code}/{role}")
+    public void withdraw(Principal actor, @PathVariable String code, @PathVariable String role) {
+        volunteers.withdraw(actor.getName(), code, role);
+    }
+
+    @GetMapping("/leagues/{code}/volunteer-requests")
+    @PreAuthorize(
+            "hasRole('ADMIN') or @membershipService.managesLeague(authentication.name,"
+                + " @membershipService.leagueId(#code))")
+    public List<VolunteerService.Request> pending(@PathVariable String code) {
+        return volunteers.pending(code);
+    }
+
+    public record Decision(boolean approve) {}
+
+    @PutMapping("/leagues/{code}/volunteer-requests/{person}/{role}")
+    @PreAuthorize(
+            "hasRole('ADMIN') or @membershipService.managesLeague(authentication.name,"
+                + " @membershipService.leagueId(#code))")
+    public void review(
+            Principal actor,
+            @PathVariable String code,
+            @PathVariable long person,
+            @PathVariable String role,
+            @RequestBody Decision decision) {
+        volunteers.review(code, person, role, decision.approve(), actor.getName());
     }
 }

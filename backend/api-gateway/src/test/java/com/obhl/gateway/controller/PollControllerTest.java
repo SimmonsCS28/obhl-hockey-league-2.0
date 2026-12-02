@@ -23,6 +23,8 @@ class PollControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean PollService polls;
     @MockitoBean JwtUtil jwt;
+    @MockitoBean(name="membershipService") com.obhl.gateway.service.MembershipService memberships;
+    @MockitoBean com.obhl.gateway.service.LeagueScopeResolver leagueScopes;
 
     @Test void anonymousCannotReadOrVote() throws Exception {
         mvc.perform(get("/api/v1/polls")).andExpect(status().isUnauthorized());
@@ -48,6 +50,6 @@ class PollControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"question\":\"Where?\",\"options\":[\"A\",\"B\"]}"))
                 .andExpect(status().isCreated());
         mvc.perform(post("/api/v1/polls/1/close").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
-        verify(polls).create(eq("admin"), any()); verify(polls).close("admin", 1L);
+        verify(polls).create(eq("admin"), any(),eq("C")); verify(polls).close("admin", 1L);
     }
 }

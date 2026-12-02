@@ -10,5 +10,6 @@ import com.obhl.gateway.model.RulesSection;
 @Repository
 public interface RulesSectionRepository extends JpaRepository<RulesSection, Long> {
 
-    List<RulesSection> findAllByOrderBySortOrderAscIdAsc();
+    List<RulesSection> findByLeagueDefinitionIdOrderBySortOrderAscIdAsc(Long leagueId);
+    void deleteByLeagueDefinitionId(Long leagueId);
 }

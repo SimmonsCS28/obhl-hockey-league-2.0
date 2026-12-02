@@ -524,3 +524,11 @@
         padding: 64px 28px 72px;
     }
 }
+
+.obi-home-filters { margin:0 0 18px; }
+.obi-home-table { margin-top:26px; }
+.obi-home-table ol { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:10px; list-style:none; padding:0; }
+.obi-home-table li { display:flex; gap:12px; align-items:center; padding:10px 14px; border-bottom:1px solid #35404b; }
+.obi-home-table li > span { color:var(--obi-text-muted); }
+.obi-home-table li a { color:inherit; text-decoration:none; }
+.obi-home-table li strong { margin-left:auto; white-space:nowrap; color:var(--obi-icy); }

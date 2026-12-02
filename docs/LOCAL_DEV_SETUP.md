@@ -11,7 +11,7 @@ cp .env.example .env
 ```
 
 In `.env`, set `JWT_SECRET` to a random value (for example `openssl rand -base64 48`).
-The services refuse to start without it.
+Set `INTERNAL_SERVICE_KEY` to a separate random value generated with `openssl rand -hex 32`. Compose requires both settings.
 
 Leave `RESEND_API_KEY` blank. With no key, the app logs and skips every email instead of
 sending it. That matters once you import real member data.

@@ -1,6 +1,7 @@
+import useSeasonList from '../common/useSeasonList';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useSeason } from '../../contexts/SeasonContext';
+import { usePublicSeason } from '../../contexts/SeasonContext';
 import SeasonSelector from '../common/SeasonSelector';
 import api from '../../services/api';
 import heroBg from '../../assets/images/buzzard-full.jpg';
@@ -21,48 +22,23 @@ const dotColor = (color) => (color ? (TEAM_COLOR_MAP[color] || color) : '#808080
 
 function StandingsPage() {
     const navigate = useNavigate();
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId, resetToActiveSeason } = useSeason();
-    const [teams, setTeams] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = usePublicSeason();
+    const { rows, loading, error } = useSeasonList('/api/v1/teams', selectedSeasonId);
+    const teams = sortByStandings(rows);
 
     const [view, setView] = useState('standings'); // 'standings' | 'chickenlicks'
-    const [clRows, setClRows] = useState([]);
-    const [clLoading, setClLoading] = useState(false);
-    const [clError, setClError] = useState(null);
-
-    // Always open on the active season (the selection is app-global and otherwise sticks).
-    useEffect(() => { resetToActiveSeason(); }, [resetToActiveSeason]);
-
-    useEffect(() => {
-        if (selectedSeasonId) {
-            fetchTeams(selectedSeasonId);
-        }
-    }, [selectedSeasonId]);
-
+    const [orders, setOrders] = useState(null);
+    const clLoading = !!selectedSeasonId && orders?.seasonId !== selectedSeasonId;
+    const clRows = !selectedSeasonId || clLoading ? [] : orders?.rows || [];
+    const clError = !selectedSeasonId || clLoading ? null : orders?.error;
     useEffect(() => {
         if (view !== 'chickenlicks' || !selectedSeasonId) return;
-        setClLoading(true);
+        let current = true;
         api.getChickenLicksStandings(selectedSeasonId)
-            .then(setClRows)
-            .catch(err => setClError(err.message))
-            .finally(() => setClLoading(false));
+            .then(rows => { if (current) setOrders({ seasonId: selectedSeasonId, rows }); })
+            .catch(err => { if (current) setOrders({ seasonId: selectedSeasonId, error: err.message }); });
+        return () => { current = false; };
     }, [view, selectedSeasonId]);
-
-    const fetchTeams = async (seasonId) => {
-        try {
-            setLoading(true);
-            const response = await fetch(`/api/v1/teams?seasonId=${seasonId}`);
-            if (!response.ok) throw new Error('Failed to fetch teams');
-            const data = await response.json();
-
-            setTeams(sortByStandings(data));
-        } catch (err) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const wins = (t) => (t.wins || 0) + (t.overtimeWins || 0);
     const gamesPlayed = (t) =>
@@ -115,16 +91,14 @@ function StandingsPage() {
                 </div>
             </section>
 
-            <section className="obi-standings-body">
+            <section className="obi-standings-body" aria-busy={view === 'standings' ? loading : clLoading}>
                 <div className="obi-container">
                     <div className="obi-standings-toolbar">
-                        {seasons?.length > 0 && (
-                            <SeasonSelector
-                                seasons={seasons}
-                                selectedSeasonId={selectedSeasonId}
-                                onChange={setSelectedSeasonId}
-                            />
-                        )}
+                        <SeasonSelector
+                            seasons={seasons}
+                            selectedSeasonId={selectedSeasonId}
+                            onChange={setSelectedSeasonId}
+                        />
                         <div className="obi-segmented">
                             <button
                                 type="button"

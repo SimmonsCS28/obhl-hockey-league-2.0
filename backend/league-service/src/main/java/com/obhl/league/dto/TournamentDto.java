@@ -24,6 +24,7 @@ public class TournamentDto {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class Create {
+        private String hostLeagueCode;
         @NotBlank(message = "Tournament name is required")
         @Size(max = 150)
         private String name;

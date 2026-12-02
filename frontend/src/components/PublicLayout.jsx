@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import logo from '../assets/images/buzzard-logo.png';
 import { useAuth } from '../contexts/AuthContext';
@@ -25,6 +25,23 @@ const NAV_LINKS = [
 function PublicLayout() {
     const navigate = useNavigate();
     const location = useLocation();
+    const mainRef = useRef(null);
+    // Reserve the settled page height while a filter is fetching its next set of results.
+    useLayoutEffect(() => {
+        const main = mainRef.current;
+        const measure = () => {
+            if (!main.querySelector('[aria-busy="true"]')) {
+                main.style.setProperty('--settled-height', main.getBoundingClientRect().height + 'px');
+            }
+        };
+        const observer = new ResizeObserver(measure);
+        measure();
+        observer.observe(main);
+        return () => {
+            observer.disconnect();
+            main.style.removeProperty('--settled-height');
+        };
+    }, [location.pathname]);
     const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const { isAuthenticated } = useAuth();
@@ -112,7 +129,7 @@ function PublicLayout() {
                 </div>
             </header>
 
-            <main className="obi-public-main">
+            <main ref={mainRef} className="obi-public-main">
                 <Outlet />
             </main>
 

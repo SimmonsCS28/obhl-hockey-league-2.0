@@ -205,7 +205,7 @@ class PlayerProfileServiceTest {
         PlayerDto newest = row(300L, "marco@example.com", 15L, 1L, "12");
         newest.setHometown("Windsor, ON");
         when(statsClient.getPlayerHistoryByEmail("Marco@Example.com")).thenReturn(List.of(newest));
-        when(leagueClient.getActiveSeason()).thenReturn(Map.of("id", 15L));
+
         when(profileRepository.findByEmailLower("marco@example.com")).thenReturn(Optional.empty());
         when(profileRepository.save(any(PlayerProfile.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -264,7 +264,7 @@ class PlayerProfileServiceTest {
         when(userRepository.findByUsername("marco")).thenReturn(Optional.of(me));
         when(statsClient.getPlayerHistoryByEmail("marco@example.com"))
                 .thenReturn(List.of(row(300L, "marco@example.com", 15L, 1L, "12")));
-        when(leagueClient.getActiveSeason()).thenReturn(Map.of("id", 15L));
+
         when(profileRepository.findByEmailLower("marco@example.com")).thenReturn(Optional.of(new PlayerProfile("marco@example.com")));
 
         PlayerProfileUpdateDTO tooYoung = new PlayerProfileUpdateDTO(LocalDate.now().minusYears(12), null, null, null, null, null);
@@ -283,7 +283,7 @@ class PlayerProfileServiceTest {
         when(userRepository.findByUsername("marco")).thenReturn(Optional.of(me));
         when(statsClient.getPlayerHistoryByEmail("marco@example.com"))
                 .thenReturn(List.of(row(300L, "marco@example.com", 15L, 1L, "12")));
-        when(leagueClient.getActiveSeason()).thenReturn(Map.of("id", 15L));
+
         PlayerProfile existing = new PlayerProfile("marco@example.com");
         existing.setPhotoKey("old.jpg");
         when(profileRepository.findByEmailLower("marco@example.com")).thenReturn(Optional.of(existing));
@@ -324,7 +324,7 @@ class PlayerProfileServiceTest {
         PlayerDto edited = row(300L, "Marco@Example.com", 15L, 1L, "12");
         when(statsClient.getPlayer(300L)).thenReturn(edited);
         when(statsClient.getPlayerHistoryByEmail("Marco@Example.com")).thenReturn(List.of(edited));
-        when(leagueClient.getActiveSeason()).thenReturn(Map.of("id", 15L));
+
         when(userRepository.findByEmailIgnoreCase("Marco@Example.com")).thenReturn(Optional.empty());
         PlayerProfile existing = new PlayerProfile("marco@example.com");
         existing.setUsePhotoAvatar(true);

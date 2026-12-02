@@ -103,6 +103,7 @@
     color: var(--obi-icy);
 }
 
+.announcements-management .form-group select,
 .announcements-management .form-group input[type="text"],
 .announcements-management .form-group input[type="date"] {
     width: 100%;

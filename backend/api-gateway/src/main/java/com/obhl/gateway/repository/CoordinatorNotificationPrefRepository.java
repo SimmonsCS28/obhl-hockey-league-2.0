@@ -11,7 +11,7 @@ import com.obhl.gateway.model.CoordinatorNotificationPref;
 @Repository
 public interface CoordinatorNotificationPrefRepository extends JpaRepository<CoordinatorNotificationPref, Long> {
 
-    Optional<CoordinatorNotificationPref> findByUserIdAndRole(Long userId, String role);
+    Optional<CoordinatorNotificationPref> findByUserIdAndRoleAndLeagueDefinitionId(Long userId, String role,Long leagueId);
 
     /** Every role's preferences for one person — drives the settings panel. */
     List<CoordinatorNotificationPref> findByUserId(Long userId);

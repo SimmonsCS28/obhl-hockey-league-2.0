@@ -12,6 +12,7 @@ import java.time.LocalDate;
 @NoArgsConstructor
 @AllArgsConstructor
 public class AnnouncementCreateDTO {
+    private Long leagueDefinitionId;
     private String title;
     private String content;
     private Integer authorId;

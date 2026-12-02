@@ -582,6 +582,7 @@ export default function PlayerProfileCard({ playerId, onClose }) {
                                             <div key={h.seasonId} className={`obi-pcard-hist-row ${h.isCurrent ? 'is-current' : ''} ${isT ? 'is-tournament' : ''}`}>
                                                 <span className="obi-pcard-hist-bar" />
                                                 <span className="obi-pcard-hist-season">
+                                                    {h.leagueCode && <span className="obi-pcard-hist-tag">{h.leagueCode} League</span>}
                                                     {isT && <span className="obi-pcard-hist-tag">Tournament</span>}
                                                     <span className="obi-pcard-hist-season-name">{h.seasonName}</span>
                                                 </span>

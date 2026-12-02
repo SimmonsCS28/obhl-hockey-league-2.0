@@ -161,8 +161,8 @@ const ScheduleManager = () => {
 
         try {
             // Use GAME_SERVICE_URL directly to bypass API Gateway for file uploads
-            const response = await axios.post(`${GAME_SERVICE_URL}/games/upload-slots`, formData, {
-                headers: { 'Content-Type': 'multipart/form-data' }
+            const response = await axios.post(`${GAME_SERVICE_URL}/games/upload-slots?seasonId=${selectedSeason}`, formData, {
+                headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
             });
             setParsedSlots(response.data);
             // Auto-derive week counts from the file: the last 3 weeks are reserved for

@@ -19,12 +19,12 @@ public class PollController {
     public PollController(PollService polls) { this.polls = polls; }
 
     @GetMapping
-    public List<Poll> list(Authentication auth) { return polls.list(auth.getName()); }
+    public List<Poll> list(Authentication auth,@org.springframework.web.bind.annotation.RequestParam(defaultValue="C") String league) { return polls.list(auth.getName(),league); }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('ADMIN')")
-    public Poll create(Authentication auth, @RequestBody CreatePoll input) { return polls.create(auth.getName(), input); }
+    @PreAuthorize("hasRole('ADMIN') or @membershipService.managesLeague(authentication.name,@membershipService.leagueId(#league))")
+    public Poll create(Authentication auth,@org.springframework.web.bind.annotation.RequestParam(defaultValue="C") String league, @RequestBody CreatePoll input) { return polls.create(auth.getName(), input,league); }
 
     @PutMapping("/{id}/vote")
     public Poll vote(Authentication auth, @PathVariable long id, @RequestBody Vote input) {
@@ -32,7 +32,7 @@ public class PollController {
     }
 
     @PostMapping("/{id}/close")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @membershipService.managesPoll(authentication.name,#id)")
     public Poll close(Authentication auth, @PathVariable long id) { return polls.close(auth.getName(), id); }
 
     @ExceptionHandler(ResponseStatusException.class)

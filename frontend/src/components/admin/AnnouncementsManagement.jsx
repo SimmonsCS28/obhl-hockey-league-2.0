@@ -10,6 +10,14 @@ function AnnouncementsManagement() {
     const [error, setError] = useState(null);
     const [showForm, setShowForm] = useState(false);
 
+    const [leagues, setLeagues] = useState([]);
+    const [audience, setAudience] = useState('');
+    useEffect(() => {
+        api.request('/session-catalog').then(catalog => setLeagues(catalog.leagues))
+            .catch(() => setError('Could not load league audiences.'));
+    }, []);
+    const audienceName = id => id == null ? 'OBHL-wide' : leagues.find(l => l.id === id)?.name || 'League ' + id;
+
     // Form state
     const [currentAnnouncement, setCurrentAnnouncement] = useState(null);
     const [title, setTitle] = useState('');
@@ -56,6 +64,7 @@ function AnnouncementsManagement() {
 
     const handleAddClick = () => {
         setCurrentAnnouncement(null);
+        setAudience('');
         setTitle('');
         setContent('');
         setIsActive(true);
@@ -66,6 +75,7 @@ function AnnouncementsManagement() {
 
     const handleEditClick = (ann) => {
         setCurrentAnnouncement(ann);
+        setAudience(ann.leagueDefinitionId ?? '');
         setTitle(ann.title);
         setContent(ann.content);
         setIsActive(ann.isActive);
@@ -97,6 +107,7 @@ function AnnouncementsManagement() {
                 title,
                 content,
                 isActive,
+                leagueDefinitionId: audience === '' ? null : Number(audience),
                 authorId: null,
                 authorName: 'Admin',
                 startDate: startDate || null,
@@ -173,6 +184,13 @@ function AnnouncementsManagement() {
                     <h3>{currentAnnouncement ? 'Edit Announcement' : 'Create Announcement'}</h3>
                     <form onSubmit={handleSubmit} className="announcement-form">
                         <div className="form-group">
+                            <label htmlFor="announcement-audience">Audience</label>
+                            <select id="announcement-audience" value={audience} onChange={e => setAudience(e.target.value)}>
+                                <option value="">OBHL-wide · all leagues</option>
+                                {leagues.map(league => <option key={league.id} value={league.id}>{league.name}</option>)}
+                            </select>
+                        </div>
+                        <div className="form-group">
                             <label>Title</label>
                             <input
                                 type="text"
@@ -247,6 +265,7 @@ function AnnouncementsManagement() {
                                 <tr>
                                     <th>Status</th>
                                     <th>Title</th>
+                                    <th>Audience</th>
                                     <th>Start Date</th>
                                     <th>End Date</th>
                                     <th>Actions</th>
@@ -265,6 +284,7 @@ function AnnouncementsManagement() {
                                             </button>
                                         </td>
                                         <td><strong>{ann.title}</strong></td>
+                                        <td>{audienceName(ann.leagueDefinitionId)}</td>
                                         <td>{formatDate(ann.startDate)}</td>
                                         <td>{formatDate(ann.endDate)}</td>
                                         <td className="actions-cell">

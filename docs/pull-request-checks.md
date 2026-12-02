@@ -1,6 +1,6 @@
 # Pull request checks
 
-The `CI` workflow runs on PRs targeting main, pushes to main, merge queues, and manual dispatch. `Deploy lint` checks PRs and merge queues separately. These validation workflows do not deploy; the separate production workflow handles merges to main as described in [the deployment guide](deploy-pipeline-setup.md).
+CI and deploy lint run when a PR targeting `main` opens, reopens, receives a new commit, or becomes ready for review. Both workflows also run for the merge queue. CI additionally runs on pushes to `main` and can be started manually. Production deployment has its own workflow. [Deployment guide](deploy-pipeline-setup.md)
 
 CODEOWNERS requests reviews from both `@SimmonsCS28` and `@LewisJor` for ordinary paths. The later owner-only rules override that default: `.github/workflows/`, `.github/CODEOWNERS`, `scripts/deploy/`, and `docs/deploy-pipeline-setup.md` require `@SimmonsCS28`. The PR author cannot approve their own PR; draft review requests wait until ready for review.
 

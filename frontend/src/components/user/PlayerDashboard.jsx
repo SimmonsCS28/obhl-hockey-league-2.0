@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
+import { useSeason } from '../../contexts/SeasonContext';
 import TeamBadge from '../common/TeamBadge';
 import PendingShifts from './PendingShifts';
 import { ordinal, sortByStandings } from '../../utils/standings';
@@ -11,6 +12,7 @@ import './PlayerDashboard.css'; // Will create this next
 const PlayerDashboard = () => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
+    const { selectedSeasonId } = useSeason();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [dashboardData, setDashboardData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -21,7 +23,7 @@ const PlayerDashboard = () => {
     useEffect(() => {
         const fetchDashboard = async () => {
             try {
-                const data = await api.getPlayerDashboard();
+                const data = await api.getPlayerDashboard(selectedSeasonId);
                 setDashboardData(data);
 
                 // Fetch opponent team records for game cards
@@ -92,7 +94,7 @@ const PlayerDashboard = () => {
         };
 
         fetchDashboard();
-    }, [user?.email]); // Depend on user.email to refetch if user changes
+    }, [user?.email, selectedSeasonId]); // Depend on user.email to refetch if user changes
 
     if (loading) return <div className="loading-container">Loading dashboard...</div>;
     if (error) return <div className="error-container">{error}</div>;

@@ -11,7 +11,6 @@ import com.obhl.league.model.Season;
 @Repository
 public interface SeasonRepository extends JpaRepository<Season, Long> {
 
-    Optional<Season> findByName(String name);
 
     List<Season> findByStatus(String status);
 
@@ -19,7 +18,7 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
      * Safe without a type filter: chk_tournament_never_active (migration 046) guarantees a
      * tournament season can never be is_active, so this can only ever return a league season.
      */
-    Optional<Season> findByIsActiveTrue();
+    List<Season> findByIsActiveTrueOrderByStartDateDescIdAsc();
 
     List<Season> findAllByOrderByStartDateDesc();
 

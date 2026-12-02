@@ -73,6 +73,9 @@ public class StaffPayService {
     private UserRepository userRepository;
     @Autowired
     private GameProxyService gameProxyService;
+
+    @Autowired
+    private MembershipService memberships;
     @Autowired
     private TeamService teamService;
     @Autowired
@@ -100,7 +103,7 @@ public class StaffPayService {
 
         Map<Key, StaffPayDto.RateView> out = new LinkedHashMap<>();
         for (String role : List.of(StaffPayRate.ROLE_REF, StaffPayRate.ROLE_SCOREKEEPER)) {
-            for (User u : userRepository.findByRoles_Name(role)) {
+            for (User u : userRepository.findAllById(memberships.eligibleUsers(seasonId,role))) {
                 if (!Boolean.TRUE.equals(u.getIsActive())) {
                     continue;
                 }
@@ -135,7 +138,7 @@ public class StaffPayService {
     }
 
     @Transactional
-    public StaffPayDto.RateView saveRate(Long userId, String role, Integer rateCents, Long adminId) {
+    public StaffPayDto.RateView saveRate(Long userId, String role, Integer rateCents, Long adminId, Long seasonId) {
         String r = normalizeRole(role);
         if (rateCents == null || rateCents < 0) {
             throw new RuntimeException("Rate must be zero or more");
@@ -147,7 +150,7 @@ public class StaffPayService {
         rate.setRateCents(rateCents);
         rate.setUpdatedBy(adminId);
         rateRepository.save(rate);
-        boolean hasRole = u.getRoles() != null && u.getRoles().stream().anyMatch(x -> r.equals(x.getName()));
+        boolean hasRole = memberships.eligibleUsers(seasonId,r).contains(userId);
         return new StaffPayDto.RateView(userId, userName(u), u.getEmail(), r, rateCents, 0, 0, hasRole,
                 Boolean.TRUE.equals(u.getIsActive()));
     }
@@ -586,7 +589,9 @@ public class StaffPayService {
 
     private Map<Key, Credits> credits(Long seasonId) {
         List<GameResponseDTO> games = gameProxyService.getGamesBySeason(seasonId);
-        return StaffPayCalculator.compute(games, LocalDateTime.now(ZoneOffset.UTC));
+        Map<Key, Credits> result = StaffPayCalculator.compute(games, LocalDateTime.now(ZoneOffset.UTC));
+        if (!memberships.usesLocalRefs(seasonId)) result.keySet().removeIf(k -> "REF".equals(k.role()));
+        return result;
     }
 
     private Map<Key, Integer> rateMap() {

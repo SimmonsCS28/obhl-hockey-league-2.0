@@ -40,6 +40,11 @@ public class GameController {
     private final com.obhl.game.service.scoring.TournamentAwardService tournamentAwardService;
     private final com.obhl.game.service.schedule.TournamentBracketService tournamentBracketService;
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<?> invalidGameData() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body("Check that the teams and game belong to the same competition");
+    }
+
     @GetMapping
     public ResponseEntity<List<GameDto.Response>> getGames(
             @RequestParam(required = false) Long seasonId,

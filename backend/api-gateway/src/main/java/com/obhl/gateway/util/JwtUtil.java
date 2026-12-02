@@ -30,16 +30,14 @@ public class JwtUtil {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + jwtExpiration);
 
-        System.out
-                .println("DEBUG: Generating token for user: " + user.getUsername() + " with roles: " + user.getRoles());
         return Jwts.builder()
                 .setSubject(Long.toString(user.getId()))
                 .claim("username", user.getUsername())
                 .claim("email", user.getEmail())
                 .claim("roles", user.getRoles().stream()
                         .map(role -> role.getName())
+                        .filter(role -> role.equals("USER") || role.equals("ADMIN"))
                         .collect(java.util.stream.Collectors.toList()))
-                .claim("teamId", user.getTeamId())
                 .setIssuedAt(now)
                 .setExpiration(expiryDate)
                 .signWith(getSigningKey(), SignatureAlgorithm.HS256)

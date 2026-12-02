@@ -32,12 +32,15 @@ import lombok.NoArgsConstructor;
  */
 @Entity
 @Table(name = "coordinator_notification_prefs",
-        uniqueConstraints = @UniqueConstraint(name = "uq_coord_notify_prefs_user_role",
-                columnNames = { "user_id", "role" }))
+        uniqueConstraints = @UniqueConstraint(name = "uq_coord_notify_league",
+                columnNames = { "user_id", "role", "league_definition_id" }))
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class CoordinatorNotificationPref {
+
+    @Column(name="league_definition_id", nullable=false)
+    private Long leagueDefinitionId;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

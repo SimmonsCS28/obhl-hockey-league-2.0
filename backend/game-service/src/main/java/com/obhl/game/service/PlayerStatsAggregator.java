@@ -26,6 +26,9 @@ public class PlayerStatsAggregator {
     private final GameEventRepository gameEventRepository;
     private final RestTemplate restTemplate;
 
+    @Value("${internal.service.key}")
+    private String internalServiceKey;
+
     @Value("${stats.service.url:http://localhost:8003/api/v1}")
     private String statsServiceUrl;
 
@@ -153,7 +156,9 @@ public class PlayerStatsAggregator {
     private void updatePlayerStats(PlayerStatsUpdateDto stats) {
         try {
             String url = statsServiceUrl + "/stats/players/increment";
-            restTemplate.postForObject(url, stats, Void.class);
+            var headers = new org.springframework.http.HttpHeaders();
+            headers.set("X-Internal-Service-Key", internalServiceKey);
+            restTemplate.postForObject(url, new org.springframework.http.HttpEntity<>(stats,headers), Void.class);
             logger.debug("Updated stats for player {}: G:{} A:{} P:{} PM:{}",
                     stats.getPlayerId(), stats.getGoals(), stats.getAssists(),
                     stats.getPoints(), stats.getPenaltyMinutes());

@@ -55,7 +55,7 @@ public class GoaliePerformanceController {
 
     /** Any goalie's career, by user id (the same key games.goalie1Id/goalie2Id use). */
     @GetMapping("/{userId}/career")
-    public ResponseEntity<GoalieCareerDto> getCareer(@PathVariable Long userId) {
-        return ResponseEntity.ok(goaliePerformanceService.getCareer(userId));
+    public ResponseEntity<GoalieCareerDto> getCareer(@PathVariable Long userId, @RequestParam(required=false) Long seasonId) {
+        return ResponseEntity.ok(goaliePerformanceService.getCareer(userId, seasonId));
     }
 }

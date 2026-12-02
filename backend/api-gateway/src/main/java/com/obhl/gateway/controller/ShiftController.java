@@ -45,6 +45,9 @@ public class ShiftController {
     private ShiftConfirmationService shiftConfirmationService;
 
     @Autowired
+    private com.obhl.gateway.service.MembershipService memberships;
+
+    @Autowired
     private CoordinatorService coordinatorService;
 
     /**
@@ -55,11 +58,15 @@ public class ShiftController {
      * person has confirmed but which hasn't been published yet still appears — and goalies, who never
      * self-sign and so have no open-slot rows, finally see their commitments at all.
      */
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/my-assignments")
     public ResponseEntity<?> getMyAssignments(Authentication authentication) {
         User user = userRepository.findByUsername(authentication.getName())
                 .orElseThrow(() -> new RuntimeException("User not found"));
-        return ResponseEntity.ok(shiftConfirmationService.getMyAssignments(user.getId()));
+        var assignments = shiftConfirmationService.getMyAssignments(user.getId()).stream()
+                .filter(a -> memberships.roles(user.getUsername(),a.getSeasonId()).contains(a.getRole()))
+                .toList();
+        return ResponseEntity.ok(assignments);
     }
 
     /**
@@ -81,6 +88,7 @@ public class ShiftController {
     /**
      * Get all shifts for current user across all roles
      */
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/my-shifts")
     public ResponseEntity<List<ShiftAssignmentDTO>> getMyShifts(Authentication authentication) {
         User user = userRepository.findByUsername(authentication.getName())
@@ -88,21 +96,10 @@ public class ShiftController {
 
         List<ShiftAssignmentDTO> allShifts = new ArrayList<>();
 
-        // Check if user has GOALIE role
-        if (user.getRoles().stream().anyMatch(role -> role.getName().equals("GOALIE"))) {
-            allShifts.addAll(goalieShiftService.getMyAssignments(user.getId()));
-        }
-
-        // Check if user has REF role
-        if (user.getRoles().stream().anyMatch(role -> role.getName().equals("REF"))) {
-            allShifts.addAll(refereeShiftService.getMyAssignments(user.getId()));
-        }
-
-        // Check if user has SCOREKEEPER role
-        if (user.getRoles().stream().anyMatch(role -> role.getName().equals("SCOREKEEPER"))) {
-            allShifts.addAll(scorekeeperShiftService.getMyAssignments(user.getId()));
-        }
-
+        allShifts.addAll(goalieShiftService.getMyAssignments(user.getId()));
+        allShifts.addAll(refereeShiftService.getMyAssignments(user.getId()));
+        allShifts.addAll(scorekeeperShiftService.getMyAssignments(user.getId()));
+        allShifts.removeIf(shift -> !memberships.roles(user.getUsername(),shift.getSeasonId()).contains(shift.getRole()));
         return ResponseEntity.ok(allShifts);
     }
 }

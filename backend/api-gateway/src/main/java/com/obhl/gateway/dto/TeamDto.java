@@ -190,6 +190,13 @@ public class TeamDto {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class Update {
+        public boolean renameOnly() {
+            return name != null && abbreviation == null && seasonId == null && logoUrl == null
+                    && teamColor == null && gmId == null && active == null && points == null
+                    && wins == null && losses == null && ties == null && overtimeWins == null
+                    && overtimeLosses == null && goalsFor == null && goalsAgainst == null;
+        }
+
         @Size(min = 1, max = 100)
         private String name;
 

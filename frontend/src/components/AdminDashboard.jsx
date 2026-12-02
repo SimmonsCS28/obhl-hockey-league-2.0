@@ -1,3 +1,6 @@
+import { VolunteerRequests } from './VolunteerRequests';
+import { useSeason } from '../contexts/SeasonContext';
+import { useAuth } from '../contexts/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import AdminOverview from './admin/AdminOverview';
 import AdminAssignments from './admin/AdminAssignments';
@@ -20,17 +23,20 @@ import TournamentDraft from './admin/tournament/TournamentDraft';
 import TournamentScheduleAdmin from './admin/tournament/TournamentScheduleAdmin';
 
 function AdminDashboard() {
+    const { isAdmin } = useAuth();
+    const { selectedSeason } = useSeason();
     const [searchParams] = useSearchParams();
     const tabFromUrl = searchParams.get('tab');
     // Map legacy tab id to new equivalent; derive directly from URL (no intermediate state)
-    const activeTab = tabFromUrl === 'gameManagement' ? 'livescore' : (tabFromUrl || 'overview');
+    const requested = tabFromUrl === 'gameManagement' ? 'livescore' : (tabFromUrl || 'overview');
 
+    const activeTab = isAdmin || ['teams','assignments','rules','livescore','gamemgmt'].includes(requested) ? requested : 'teams';
     return (
         <AdminLayout activeTab={activeTab}>
             {activeTab === 'overview' && <AdminOverview />}
             {activeTab === 'livescore' && <ScorekeeperContent />}
             {activeTab === 'gamemgmt' && <GameManagementAdmin />}
-            {activeTab === 'assignments' && <AdminAssignments />}
+            {activeTab === 'assignments' && <>{selectedSeason?.leagueCode && <VolunteerRequests key={selectedSeason.leagueCode} league={selectedSeason.leagueCode} review />}<AdminAssignments /></>}
             {activeTab === 'standings' && <AdminStandings />}
             {activeTab === 'teams' && <TeamManagement />}
             {activeTab === 'players' && <PlayerManagement />}

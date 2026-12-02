@@ -25,6 +25,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class RulesSection {
 
+    @jakarta.persistence.Column(name="league_definition_id",nullable=false)
+    private Long leagueDefinitionId;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

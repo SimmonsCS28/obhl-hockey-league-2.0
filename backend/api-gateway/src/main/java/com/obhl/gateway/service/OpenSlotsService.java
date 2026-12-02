@@ -31,6 +31,9 @@ public class OpenSlotsService {
     private ShiftAssignmentRepository assignmentRepository;
 
     @Autowired
+    private MembershipService memberships;
+
+    @Autowired
     private GameProxyService gameProxyService;
 
     @Autowired
@@ -42,6 +45,7 @@ public class OpenSlotsService {
     /** All slots for a self-signup role in a season (optionally one week), tagged OPEN/MINE/TAKEN. */
     public List<OpenSlotDto.OpenSlotView> getOpenSlots(String role, Long seasonId, Integer week, Long currentUserId) {
         String r = normalize(role);
+        if ("REF".equals(r) && !memberships.usesLocalRefs(seasonId)) return List.of();
         List<GameResponseDTO> games = gameProxyService.getGamesBySeason(seasonId);
         if (games == null) {
             games = List.of();
@@ -74,6 +78,8 @@ public class OpenSlotsService {
         if (game == null) {
             throw new RuntimeException("Game not found");
         }
+        if (!memberships.eligibleUsers(game.getSeasonId(),p.role).contains(userId))
+            throw new IllegalArgumentException("This role is required in the game competition");
         Optional<ShiftAssignment> existing = assignmentRepository.findByGameIdAndRoleAndSlot(p.gameId, p.role, p.slot);
         if (existing.isPresent() && !ShiftAssignment.STATUS_DECLINED.equals(existing.get().getStatus())) {
             throw new RuntimeException("That slot is no longer open");

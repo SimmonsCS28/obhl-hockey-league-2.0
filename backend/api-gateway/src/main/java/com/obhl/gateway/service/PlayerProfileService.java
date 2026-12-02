@@ -329,7 +329,7 @@ public class PlayerProfileService {
         OwnerContext ctx = new OwnerContext();
         ctx.user = userRepository.findByEmailIgnoreCase(row.getEmail()).filter(User::getIsActive).orElse(null);
         ctx.rows = rows;
-        ctx.activeSeasonId = activeSeasonId();
+        ctx.activeSeasonId = row.getSeasonId();
         List<PlayerDto> seedRows = rows;
         ctx.profile = profileRepository.findByEmailLower(emailLower).orElseGet(() -> seedFrom(emailLower, seedRows.get(0)));
         return ctx;
@@ -358,7 +358,10 @@ public class PlayerProfileService {
         OwnerContext ctx = new OwnerContext();
         ctx.user = user;
         ctx.rows = rows;
-        ctx.activeSeasonId = activeSeasonId();
+        Map<Long,SeasonInfo> competitions = loadSeasons();
+        ctx.activeSeasonId = rows.stream().map(PlayerDto::getSeasonId)
+                .filter(id -> competitions.containsKey(id) && competitions.get(id).isActive)
+                .findFirst().orElse(null);
         ctx.profile = profileRepository.findByEmailLower(emailLower).orElseGet(() -> seedFrom(emailLower, rows.get(0)));
         return ctx;
     }
@@ -488,6 +491,7 @@ public class PlayerProfileService {
         Long id;
         String name;
         String type;
+        String leagueCode;
         LocalDate startDate;
         boolean isActive;
     }
@@ -507,6 +511,7 @@ public class PlayerProfileService {
                 SeasonInfo info = new SeasonInfo();
                 info.id = ((Number) id).longValue();
                 info.name = s.get("name") == null ? null : String.valueOf(s.get("name"));
+                info.leagueCode = (String) s.get("leagueCode");
                 info.type = s.get("type") == null ? null : String.valueOf(s.get("type"));
                 info.isActive = Boolean.TRUE.equals(s.get("isActive"));
                 Object start = s.get("startDate");
@@ -523,16 +528,6 @@ public class PlayerProfileService {
         } catch (FeignException e) {
             log.warn("league-service failed listing seasons for the profile card: {}", e.getMessage());
             return Map.of();
-        }
-    }
-
-    private Long activeSeasonId() {
-        try {
-            Map<String, Object> active = leagueClient.getActiveSeason();
-            Object id = active == null ? null : active.get("id");
-            return id instanceof Number ? ((Number) id).longValue() : null;
-        } catch (FeignException e) {
-            return null;
         }
     }
 
@@ -554,6 +549,7 @@ public class PlayerProfileService {
             bySeason.put(r.getSeasonId(), new SeasonHistoryEntryDTO(
                     r.getSeasonId(),
                     s == null ? "Season " + r.getSeasonId() : s.name,
+                    s == null ? null : s.leagueCode,
                     s == null ? null : s.type,
                     s == null ? null : s.startDate,
                     s != null && s.isActive,

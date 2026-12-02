@@ -21,7 +21,8 @@ public class CreateUserRequest {
     @Deprecated
     private String role; // DEPRECATED: Use roles set instead
 
-    @jakarta.validation.constraints.NotEmpty(message = "At least one role is required")
+    private String leagueCode;
+
     private java.util.Set<String> roles;
 
     @NotBlank(message = "Password is required")

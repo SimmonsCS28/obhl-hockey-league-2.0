@@ -37,19 +37,21 @@ public class PlayerDashboardController {
     private final TeamService teamService;
     private final UserRepository userRepository;
     private final PlayerProfileService profileService;
+    private final com.obhl.gateway.service.MembershipService memberships;
 
     public PlayerDashboardController(StatsClient statsClient, LeagueClient leagueClient, GameClient gameClient,
-            TeamService teamService, UserRepository userRepository, PlayerProfileService profileService) {
+            TeamService teamService, UserRepository userRepository, PlayerProfileService profileService, com.obhl.gateway.service.MembershipService memberships) {
         this.statsClient = statsClient;
         this.leagueClient = leagueClient;
         this.gameClient = gameClient;
         this.teamService = teamService;
         this.userRepository = userRepository;
         this.profileService = profileService;
+        this.memberships = memberships;
     }
 
     @GetMapping
-    public ResponseEntity<PlayerDashboardDTO> getDashboard(@AuthenticationPrincipal Object principal) {
+    public ResponseEntity<PlayerDashboardDTO> getDashboard(@AuthenticationPrincipal Object principal, @org.springframework.web.bind.annotation.RequestParam Long seasonId) {
         log.info("DEBUG: getDashboard called. Principal: {}", principal);
         if (principal != null) {
             log.info("DEBUG: Principal type: {}", principal.getClass().getName());
@@ -81,21 +83,12 @@ public class PlayerDashboardController {
         String email = userEntity.getEmail();
         log.info("DEBUG: Resolved email from user record: {}", email);
 
-        // 1. Get Active Season
-        Map<String, Object> activeSeason;
-        try {
-            activeSeason = leagueClient.getActiveSeason();
-        } catch (Exception e) {
-            log.error("Failed to fetch active season", e);
-            return ResponseEntity.notFound().build();
-        }
-
-        Long seasonId = ((Number) activeSeason.get("id")).longValue();
-
-        // 2. Get Player by Email & Season
+        // Stable identity preserves registration ownership when an account email changes.
         PlayerDto player;
         try {
-            player = statsClient.getPlayerByEmailAndSeason(email, seasonId);
+            var playerId=memberships.playerForAccount(username,seasonId);
+            if(playerId.isEmpty()) return ResponseEntity.ok(new PlayerDashboardDTO());
+            player = statsClient.getPlayer(playerId.get());
         } catch (Exception e) {
             log.warn("Player not found for email {} and season {}", email, seasonId);
             return ResponseEntity.ok(new PlayerDashboardDTO());

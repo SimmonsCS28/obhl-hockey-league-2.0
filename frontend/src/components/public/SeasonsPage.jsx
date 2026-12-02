@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSeason } from '../../contexts/SeasonContext';
+import { usePublicSeason } from '../../contexts/SeasonContext';
 import { computeSeasonStats, seasonStatusMeta } from '../../utils/seasonStats';
 import SeasonSelector from '../common/SeasonSelector';
 import SeasonOverviewCards from '../common/SeasonOverviewCards';
@@ -8,9 +8,7 @@ import SeasonRecap from './SeasonRecap';
 import './SeasonsPage.css';
 
 function SeasonsPage() {
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId, resetToActiveSeason, loadingSeasons } = useSeason();
-    // Always open on the active season (the selection is app-global and otherwise sticks).
-    useEffect(() => { resetToActiveSeason(); }, [resetToActiveSeason]);
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId, loadingSeasons, leagueCode } = usePublicSeason();
     // Stats are tagged with the season they were computed for, so a season switch shows
     // nothing (not stale numbers) until the new fetch lands — and we never setState
     // synchronously in the effect body.
@@ -44,7 +42,7 @@ function SeasonsPage() {
 
     // Only surface stats that belong to the currently-selected season.
     const stats = statsState.seasonId === selectedSeasonId ? statsState.stats : null;
-    const isEmpty = !seasons || seasons.length === 0;
+    const count = seasons.filter(s => s.leagueCode === leagueCode).length;
     const st = selectedSeason ? seasonStatusMeta(selectedSeason.status) : null;
 
     return (
@@ -60,25 +58,9 @@ function SeasonsPage() {
             </section>
 
             <section className="obi-seasons-body">
-                {loadingSeasons ? <p className="obi-container recap-state" role="status">Loading seasons…</p> : isEmpty ? (
+                {loadingSeasons ? <p className="obi-container recap-state" role="status">Loading seasons…</p> : (
                     <div className="obi-container">
-                        <div className="obi-seasons-empty">
-                            <div className="obi-seasons-empty-icon" aria-hidden="true">
-                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                                    <rect x="3" y="4" width="18" height="18" rx="2"></rect>
-                                    <path d="M16 2v4M8 2v4M3 10h18"></path>
-                                </svg>
-                            </div>
-                            <h2 className="obi-seasons-empty-title">No Seasons Yet</h2>
-                            <p className="obi-seasons-empty-text">
-                                There aren't any seasons on record right now. Once the league sets up its first
-                                campaign, it'll show up here with dates and details.
-                            </p>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="obi-container">
-                        {/* Sticky toolbar — season picker + count */}
+                        {/* League and session filters */}
                         <div className="obi-seasons-toolbar">
                             <SeasonSelector
                                 seasons={seasons}
@@ -86,12 +68,13 @@ function SeasonsPage() {
                                 onChange={setSelectedSeasonId}
                             />
                             <span className="obi-seasons-count">
-                                <b>{seasons.length}</b> season{seasons.length === 1 ? '' : 's'} on record
+                                <b>{count}</b> session{count === 1 ? '' : 's'} on record
                             </span>
                         </div>
 
+                        {!selectedSeason && <p>No sessions for {leagueCode} League yet.</p>}
                         {selectedSeason && (
-                            <div className="obi-seasons-panel">
+                            <div className="obi-seasons-panel" aria-busy={selectedSeason.status !== 'completed' && statsState.seasonId !== selectedSeasonId}>
                                 <div className="obi-seasons-panel-head">
                                     <div>
                                         <div className={`obi-seasons-status-eyebrow is-${st.mod}`}>{st.eyebrow}</div>
