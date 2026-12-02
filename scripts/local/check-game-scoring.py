@@ -51,7 +51,6 @@ def main():
         expect(roles(commissioner), admin, 'PUT', ['LEAGUE_ADMIN'])
         expect(roles(scorer), admin, 'PUT', ['SCOREKEEPER'])
         expect(path + '/finalize', referee, 'POST', payload, 403)
-        expect(path + '/revert-to-scheduled', token, 'POST', status=403)
         expect(f"/games/{c_game['id']}/finalize", manager, 'POST', payload, 403)
         assert expect(path + '/scoring-access', manager)['canScore']
         assert expect(path + '/scoring-access', admin)['canScore']
@@ -67,6 +66,10 @@ def main():
         assert after[away][1] == before[away][1] + 1
         expect(path + '/unfinalize', token, 'POST')
         assert standings() == before
+        expect(path + '/start', token, 'POST')
+        expect(path + '/revert-to-scheduled', token, 'POST', status=403)
+        expect(path + '/revert-to-scheduled', manager, 'POST')
+        assert expect(path)['status'] == 'scheduled'
 
         assign(scorer['user']['id'])
         assigned = True
