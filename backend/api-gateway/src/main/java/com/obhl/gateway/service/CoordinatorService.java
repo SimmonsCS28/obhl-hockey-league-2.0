@@ -355,9 +355,7 @@ public class CoordinatorService {
      */
     public List<CoordinatorDto.StaffTeamView> getStaffTeams(Long seasonId, String role) {
         String r = normalizeRole(role);
-        List<User> staff = userRepository.findAll().stream()
-                .filter(u -> memberships.eligibleUsers(seasonId,r).contains(u.getId()))
-                .collect(Collectors.toList());
+        List<User> staff = userRepository.findAllById(memberships.eligibleUsers(seasonId,r));
 
         Map<String, PlayerDto> byEmail = new java.util.HashMap<>();
         try {
@@ -516,6 +514,9 @@ public class CoordinatorService {
             gameProxyService.updateGameStaff(gameId, Map.of(slotColumn(r, s), -1L));
             return null;
         }
+
+        if (!memberships.eligibleUsers(game.getSeasonId(),r).contains(userId))
+            throw new IllegalArgumentException("Choose a member of this competition's staff pool");
 
         ShiftAssignment a = existing.orElseGet(ShiftAssignment::new);
         a.setGameId(gameId);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import api from '../services/api';
+import api, { request } from '../services/api';
 import { leagueRules, rulesForGame } from './livescore/gameRules';
 import ChocolateMilkPicker from './livescore/ChocolateMilkPicker';
 import './LiveScoreEntry.css';
@@ -28,7 +28,7 @@ function LiveScoreEntry(props) {
         onNavigate,
         onNavigateCancel,
         embedded = false,
-        readOnly = false,
+        readOnly: publicView = false,
         // Defaults to the league's three-by-twenty model, so all four existing call sites behave
         // exactly as before. Tournament callers pass rulesForGame(game, tournament).
         rules: rulesProp = null
@@ -38,13 +38,22 @@ function LiveScoreEntry(props) {
     const location = useLocation();
     const { user } = useAuth();
 
-    // Check if user is admin for editable scores
-    // Check if user is admin or scorekeeper for editable scores
-    const isAdmin = !readOnly && (user?.role === 'ADMIN' ||
-        user?.roles?.some(r => ['admin', 'scorekeeper'].includes(r.toLowerCase())));
-
-    // State for game data (loaded from prop or route param)
     const [game, setGame] = useState(propGame || null);
+    const accessGameId = String(propGame?.id ?? gameId ?? '');
+    const accessUserId = user?.id;
+    const [scoringGrant, setScoringGrant] = useState(null);
+    useEffect(() => {
+        if (publicView || !accessGameId || !accessUserId) return;
+        let current = true;
+        const verify = () => request(`/games/${accessGameId}/scoring-access`).then(({canScore}) => {
+            if (current) setScoringGrant(canScore ? { gameId:accessGameId, userId:accessUserId } : null);
+        }).catch(() => { if (current) setScoringGrant(null); });
+        verify();
+        window.addEventListener('focus', verify);
+        return () => { current = false; window.removeEventListener('focus', verify); };
+    }, [publicView, accessGameId, accessUserId]);
+    const readOnly = publicView || scoringGrant?.gameId !== accessGameId || scoringGrant?.userId !== accessUserId;
+    const isAdmin = !readOnly;
 
     // Derived from the loaded game so a tournament game gets its own period model even when the
     // caller did not pass one — the scorekeeper opens these by URL, not only from a tournament page.

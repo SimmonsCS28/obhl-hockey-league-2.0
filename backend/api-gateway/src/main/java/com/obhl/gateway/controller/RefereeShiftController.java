@@ -32,6 +32,9 @@ public class RefereeShiftController {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private com.obhl.gateway.service.MembershipService memberships;
+
     /**
      * Get available games needing referees
      */
@@ -70,11 +73,12 @@ public class RefereeShiftController {
     /**
      * Get my assigned games
      */
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/my-assignments")
     public ResponseEntity<List<ShiftAssignmentDTO>> getMyAssignments(Authentication authentication) {
         User user = userRepository.findByUsername(authentication.getName())
                 .orElseThrow(() -> new RuntimeException("User not found"));
         List<ShiftAssignmentDTO> assignments = refereeShiftService.getMyAssignments(user.getId());
-        return ResponseEntity.ok(assignments);
+        return ResponseEntity.ok(assignments.stream().filter(a -> memberships.roles(user.getUsername(),a.getSeasonId()).contains(a.getRole())).toList());
     }
 }

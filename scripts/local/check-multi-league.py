@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HTTP regression checks against the explicitly local fictional fixture. No tokens are printed."""
-import json, urllib.request, urllib.error
-BASE='http://127.0.0.1:18000/api/v1'
+import json, os, urllib.request, urllib.error
+BASE=f"http://127.0.0.1:{int(os.environ.get('OBHL_LOCAL_GATEWAY_PORT', '18000'))}/api/v1"
 def call(path, token=None, scope=None, method='GET', data=None):
     headers={'Content-Type':'application/json'}
     if token: headers['Authorization']='Bearer '+token
@@ -80,7 +80,7 @@ def main():
     assert status==403,('D coordinator should be forbidden despite C hint',status)
     status,_=call('/users',tokens['demo.multi'],c)
     assert status==403,('D staff cannot access C user directory',status)
-    status,users=call('/users?role=REF',tokens['demo.multi'],d)
+    status,users=call(f'/users?seasonId={d}&role=REF',tokens['demo.multi'],d)
     assert status==200 and len(users)==1 and users[0]['username']=='demo.multi',('D directory',status,users)
     status,coordinator=call('/me/memberships',tokens['demo.coordinator'])
     original=next(m for m in coordinator if m['seasonId']==c)

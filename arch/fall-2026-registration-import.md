@@ -1,6 +1,6 @@
 # Fall 2026 registration import
 
-After the multi-league PR merges, use the six private Fall 2026 exports to provision one profile per person and assign each registration to the right league within Fall. The existing C League upgrade uses migrations 071 and 072. Migration 074 adds D2 to the catalog. Importing real people is a separate operation from applying these migrations.
+After the multi-league PR merges, use the six private Fall 2026 exports to provision one profile per person and assign each registration to the right league within Fall. The existing C League upgrade uses migrations 071 and 072. Migration 074 adds D2 to the catalog. Migrations 075 and 076 establish standing league appointments, stable contact updates, league content and saved preferences. Importing real people is a separate operation from applying these migrations.
 
 ## Reconciliation baseline
 

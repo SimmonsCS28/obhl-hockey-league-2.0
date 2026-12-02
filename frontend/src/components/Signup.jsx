@@ -1,3 +1,4 @@
+import { useSeason } from '../contexts/SeasonContext';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as api from '../services/api';
@@ -12,6 +13,8 @@ const ROLE_OPTIONS = [
 
 const Signup = () => {
     const navigate = useNavigate();
+    const { catalog } = useSeason();
+    const [league, setLeague] = useState('C');
     const [formData, setFormData] = useState({
         username: '',
         firstName: '',
@@ -59,9 +62,6 @@ const Signup = () => {
             return setError('Passwords do not match');
         }
 
-        if (formData.roles.length === 0) {
-            return setError('Please select at least one role');
-        }
 
         if (!formData.securityQuestion || !formData.securityAnswer) {
             return setError('Please complete the security question section');
@@ -75,31 +75,14 @@ const Signup = () => {
                 lastName: formData.lastName,
                 email: formData.email,
                 roles: formData.roles,
+                leagueCode: league,
                 password: formData.password,
                 securityQuestion: formData.securityQuestion,
                 securityAnswer: formData.securityAnswer
             });
             navigate('/', { state: { message: 'Account created successfully! Please log in.' } });
         } catch (err) {
-            // api.js uses fetch and throws Error(responseBodyText)
-            // so err.message is the raw JSON string from the server
-            let raw = '';
-            try {
-                const parsed = JSON.parse(err.message);
-                raw = parsed?.error || '';
-            } catch {
-                raw = '';
-            }
-
-            if (raw.toLowerCase().includes('email already exists')) {
-                const email = raw.split(':').slice(1).join(':').trim();
-                setError(`An account with the email address ${email} already exists. Please contact the site administrator at csimmons@sunprairieice.com for help.`);
-            } else if (raw.toLowerCase().includes('username already exists')) {
-                const username = raw.split(':').slice(1).join(':').trim();
-                setError(`An account with the username "${username}" already exists. Please contact the site administrator at csimmons@sunprairieice.com for help.`);
-            } else {
-                setError('Failed to create account. Please try again.');
-            }
+            setError(err.message || 'Failed to create account. Please try again.');
         } finally {
             setLoading(false);
         }
@@ -174,10 +157,14 @@ const Signup = () => {
                     </div>
 
                     <div className="auth-form-group">
-                        <label className="auth-label">I am a...</label>
-                        <p className="auth-hint">Select all that apply, or none</p>
+                        <label className="auth-label" htmlFor="volunteerLeague">Volunteer league</label>
+                        <select id="volunteerLeague" className="auth-input" value={league} onChange={e => {
+                            setLeague(e.target.value);
+                            if (e.target.value === 'B') setFormData(prev => ({ ...prev, roles: prev.roles.filter(r => r !== 'REF') }));
+                        }}>{catalog.map(l => <option key={l.code} value={l.code}>{l.code}</option>)}</select>
+                        <p className="auth-hint">Optional. Your league commissioner reviews volunteer requests.</p>
                         <div className="role-chip-group">
-                            {ROLE_OPTIONS.map(({ value, label }) => {
+                            {ROLE_OPTIONS.filter(r => league !== 'B' || r.value !== 'REF').map(({ value, label }) => {
                                 const active = formData.roles.includes(value);
                                 return (
                                     <label key={value} className={`role-chip${active ? ' is-active' : ''}`}>

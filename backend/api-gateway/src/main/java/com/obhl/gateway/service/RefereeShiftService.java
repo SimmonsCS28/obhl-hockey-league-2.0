@@ -10,6 +10,8 @@ import com.obhl.gateway.dto.ShiftAssignmentDTO;
 
 @Service
 public class RefereeShiftService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private MembershipService memberships;
 
     @Autowired
     private GameProxyService gameProxyService;
@@ -21,6 +23,7 @@ public class RefereeShiftService {
      * Get available games needing referees
      */
     public List<ShiftAssignmentDTO> getAvailableGames(Long seasonId) {
+        if (!memberships.usesLocalRefs(seasonId)) return List.of();
         return mapToShiftAssignment(gameProxyService.getAvailableRefereeGames(seasonId));
     }
 
@@ -29,6 +32,9 @@ public class RefereeShiftService {
      */
     @Transactional
     public void signUpForShift(Long gameId, Long userId) {
+        if (!memberships.usesLocalRefs(memberships.seasonForGame(gameId)))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "Referees for this league are scheduled externally");
         gameProxyService.assignReferee(gameId, userId);
     }
 

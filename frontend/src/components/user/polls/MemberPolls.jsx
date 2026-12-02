@@ -1,3 +1,4 @@
+import { useSeason } from '../../../contexts/SeasonContext';
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { request } from '../../../services/api';
@@ -6,21 +7,27 @@ import './MemberPolls.css';
 const when = (value) => new Date(value).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export default function MemberPolls() {
-    const { isAdmin } = useAuth();
+    const { selectedSeason } = useSeason();
+    return selectedSeason?.leagueCode ? <LeaguePolls key={selectedSeason.leagueCode} league={selectedSeason.leagueCode} /> : null;
+}
+
+function LeaguePolls({ league }) {
+    const { isAdmin: globalAdmin, user } = useAuth();
+    const isAdmin = globalAdmin || user?.roles?.includes('LEAGUE_ADMIN');
     const [polls, setPolls] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [creating, setCreating] = useState(false);
     const load = useCallback(async (signal) => {
         try {
-            const data = await request('/polls', { signal });
+            const data = await request(`/polls?league=${encodeURIComponent(league)}`, { signal });
             if (!signal?.aborted) { setPolls(data); setError(''); }
         } catch (e) {
             if (!signal?.aborted) setError(e.message || 'Polls could not be loaded.');
         } finally {
             if (!signal?.aborted) setLoading(false);
         }
-    }, []);
+    }, [league]);
     useEffect(() => {
         const controller = new AbortController();
         load(controller.signal);
@@ -39,7 +46,7 @@ export default function MemberPolls() {
                 {isAdmin && <button className="huddle-button" onClick={() => setCreating(v => !v)} aria-expanded={creating}>
                     {creating ? 'Cancel new poll' : '+ Create a poll'}</button>}
             </div>
-            {creating && <CreatePoll onCreated={poll => { setPolls(current => [poll, ...current]); setCreating(false); }} />}
+            {creating && <CreatePoll league={league} onCreated={poll => { setPolls(current => [poll, ...current]); setCreating(false); }} />}
             <p className="huddle-note">Members only · One vote per account · Change your vote until voting closes</p>
             {error && <div className="huddle-error" role="alert">{error} <button onClick={() => load()}>Try again</button></div>}
             {loading ? <p role="status">Getting the latest polls…</p> : <>
@@ -112,7 +119,7 @@ function PollCard({ poll, isAdmin, onUpdate, onRefresh }) {
     </article>;
 }
 
-function CreatePoll({ onCreated }) {
+function CreatePoll({ league, onCreated }) {
     const [question, setQuestion] = useState('');
     const [description, setDescription] = useState('');
     const [choices, setChoices] = useState(['', '']);
@@ -122,7 +129,7 @@ function CreatePoll({ onCreated }) {
     const submit = async (event) => {
         event.preventDefault(); setBusy(true); setError('');
         try {
-            const poll = await request('/polls', { method: 'POST', body: JSON.stringify({ question, description,
+            const poll = await request(`/polls?league=${encodeURIComponent(league)}`, { method: 'POST', body: JSON.stringify({ question, description,
                 options: choices, closesAt: closesAt ? new Date(closesAt).toISOString() : null }) });
             onCreated(poll);
         } catch (e) { setError(e.message || 'Could not create this poll.'); }

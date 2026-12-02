@@ -52,10 +52,10 @@ public class StaffPayController {
     }
 
     @PutMapping("/rates")
-    public ResponseEntity<?> saveRate(@RequestBody StaffPayDto.SaveRateRequest req, Authentication auth) {
+    public ResponseEntity<?> saveRate(@RequestParam Long seasonId, @RequestBody StaffPayDto.SaveRateRequest req, Authentication auth) {
         try {
             return ResponseEntity.ok(staffPayService.saveRate(req.getUserId(), req.getRole(), req.getRateCents(),
-                    currentUserId(auth)));
+                    currentUserId(auth),seasonId));
         } catch (RuntimeException e) {
             return badRequest(e);
         }

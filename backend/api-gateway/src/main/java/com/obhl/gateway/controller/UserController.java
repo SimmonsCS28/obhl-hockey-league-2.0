@@ -43,7 +43,7 @@ public class UserController {
      * Get all active users, optionally filtered by role
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE', 'GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','LEAGUE_ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE', 'GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR')")
     public ResponseEntity<List<UserDTO>> getAllUsers(@RequestParam(required = false) String role, jakarta.servlet.http.HttpServletRequest request, org.springframework.security.core.Authentication auth) {
         List<UserDTO> users=userManagementService.getAllUsers();
         boolean admin=auth.getAuthorities().stream().anyMatch(r -> r.getAuthority().equals("ROLE_ADMIN"));
@@ -75,7 +75,7 @@ public class UserController {
      * Get user by ID
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE')")
+    @PreAuthorize("hasAnyRole('ADMIN','LEAGUE_ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE')")
     public ResponseEntity<UserDTO> getUserById(@PathVariable Long id) {
         UserDTO user = userManagementService.getUserById(id);
         return ResponseEntity.ok(user);
@@ -157,8 +157,8 @@ public class UserController {
      */
     @PostMapping("/import-goalies/preview")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<GoalieImportPreviewDTO> previewGoalieImport(@RequestBody List<GoalieImportDTO> goalieDtos) {
-        return ResponseEntity.ok(userManagementService.previewGoalieImport(goalieDtos));
+    public ResponseEntity<GoalieImportPreviewDTO> previewGoalieImport(@RequestParam Long seasonId, @RequestBody List<GoalieImportDTO> goalieDtos) {
+        return ResponseEntity.ok(userManagementService.previewGoalieImport(goalieDtos,seasonId));
     }
 
     /**
@@ -169,7 +169,7 @@ public class UserController {
      */
     @PostMapping("/goalie-roster/sync")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<GoalieRosterSyncDTO> syncGoalieRoster(@RequestParam(required = false) Long seasonId) {
+    public ResponseEntity<GoalieRosterSyncDTO> syncGoalieRoster(@RequestParam Long seasonId) {
         return ResponseEntity.ok(userManagementService.syncSeasonGoalieRoster(seasonId));
     }
 
@@ -178,7 +178,7 @@ public class UserController {
      */
     @PostMapping("/import-goalies")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<GoalieImportResultDTO> importGoalies(@RequestBody List<GoalieImportDTO> goalieDtos) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(userManagementService.importGoalies(goalieDtos));
+    public ResponseEntity<GoalieImportResultDTO> importGoalies(@RequestParam Long seasonId, @RequestBody List<GoalieImportDTO> goalieDtos) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(userManagementService.importGoalies(goalieDtos,seasonId));
     }
 }

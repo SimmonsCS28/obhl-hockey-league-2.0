@@ -14,8 +14,7 @@ public interface LeagueClient {
     @PostMapping("/api/v1/seasons")
     Map<String, Object> createSeason(@RequestBody Map<String, Object> season);
 
-    @GetMapping("/api/v1/seasons/active")
-    Map<String, Object> getActiveSeason();
+
 
     /** type = LEAGUE (league-service's default), TOURNAMENT, or ALL. */
     @GetMapping("/api/v1/seasons")

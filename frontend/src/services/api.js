@@ -29,7 +29,6 @@ export const request = async (url, options = {}) => {
 
     const headers = {
         ...getAuthHeaders(),
-        ...(requestSeasonId ? { 'X-League-Season-Id': String(requestSeasonId) } : {}),
         'Content-Type': 'application/json',
         ...options.headers
     };
@@ -467,7 +466,7 @@ const api = {
 
     // User Management
     async getUsers(params = {}) {
-        const queryString = new URLSearchParams(params).toString();
+        const queryString = new URLSearchParams(requestSeasonId ? { seasonId:requestSeasonId, ...params } : params).toString();
         return request(`/users${queryString ? `?${queryString}` : ''}`);
     },
 
@@ -568,18 +567,18 @@ const api = {
     },
 
     async getCoordinatorAvailability(role) {
-        return request(`/coordinator/availability?role=${role}`);
+        return request(`/coordinator/availability?seasonId=${requestSeasonId}&role=${role}`);
     },
 
     // This coordinator's own notification settings: one card per role they hold, plus which roles
     // nobody holds (an admin with no coordinator role gets an empty roles list, which is a real state).
     async getNotificationSettings() {
-        return request('/coordinator/notification-settings');
+        return request(`/coordinator/notification-settings?seasonId=${requestSeasonId}`);
     },
 
     // Saves one role at a time; returns the whole settings payload so the panel restates truth.
     async saveNotificationSettings(prefs) {
-        return request('/coordinator/notification-settings', {
+        return request(`/coordinator/notification-settings?seasonId=${requestSeasonId}`, {
             method: 'POST',
             body: JSON.stringify(prefs),
         });
@@ -821,14 +820,14 @@ const api = {
     },
 
     async previewGoalieImport(goalies) {
-        return request('/users/import-goalies/preview', {
+        return request(`/users/import-goalies/preview?seasonId=${requestSeasonId}`, {
             method: 'POST',
             body: JSON.stringify(goalies)
         });
     },
 
     async importGoalies(goalies) {
-        return request('/users/import-goalies', {
+        return request(`/users/import-goalies?seasonId=${requestSeasonId}`, {
             method: 'POST',
             body: JSON.stringify(goalies)
         });
@@ -957,26 +956,26 @@ const api = {
     // LEAGUE RULES API
     // ============================================
     // Public: { sections:[{id,group,title,content,order}], publishedAt, publishedBy }
-    async getRules() {
-        return request('/rules');
+    async getRules(league = "C") {
+        return request(`/rules?league=${encodeURIComponent(league)}`);
     },
 
     // Admin editing view (same shape as getRules)
-    async getAdminRules() {
-        return request('/admin/rules');
+    async getAdminRules(league = "C") {
+        return request(`/admin/rules?league=${encodeURIComponent(league)}`);
     },
 
     // Admin: replace the full ordered section list
-    async saveRules(sections) {
-        return request('/admin/rules', {
+    async saveRules(sections, league = "C") {
+        return request(`/admin/rules?league=${encodeURIComponent(league)}`, {
             method: 'PUT',
             body: JSON.stringify({ sections })
         });
     },
 
     // Admin: stamp published_at / published_by
-    async publishRules() {
-        return request('/admin/rules/publish', { method: 'POST' });
+    async publishRules(league = "C") {
+        return request(`/admin/rules/publish?league=${encodeURIComponent(league)}`, { method: 'POST' });
     },
 
     // ============================================
@@ -1081,7 +1080,7 @@ const api = {
         return request(`/admin/staff-pay/rates${seasonId ? `?seasonId=${seasonId}` : ''}`);
     },
     async saveStaffPayRate({ userId, role, rateCents }) {
-        return request('/admin/staff-pay/rates', {
+        return request(`/admin/staff-pay/rates?seasonId=${requestSeasonId}`, {
             method: 'PUT',
             body: JSON.stringify({ userId, role, rateCents })
         });

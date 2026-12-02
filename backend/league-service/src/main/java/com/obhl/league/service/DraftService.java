@@ -96,7 +96,7 @@ public class DraftService {
                 throw new IllegalArgumentException("Create and select a session + league before finalizing a draft.");
             }
 
-            // Retire earlier sessions of this league only. Parallel leagues and overlapping sessions remain independent.
+            // Retire earlier sessions of this league only. An overlapping prior season of the same league also retires.
             List<Season> existingSeasons = seasonRepository.findByType(Season.TYPE_LEAGUE);
             for (Season existingSeason : existingSeasons) {
                 if (retires(existingSeason, season)) {
@@ -265,7 +265,7 @@ public class DraftService {
     static boolean retires(Season previous, Season selected) {
         return Season.TYPE_LEAGUE.equals(previous.getType()) && selected.getLeagueDefinitionId()!=null
             && selected.getLeagueDefinitionId().equals(previous.getLeagueDefinitionId())
-            && !previous.getId().equals(selected.getId()) && previous.getEndDate().isBefore(selected.getStartDate());
+            && !previous.getId().equals(selected.getId()) && !previous.getStartDate().isAfter(selected.getStartDate());
     }
 
     /**

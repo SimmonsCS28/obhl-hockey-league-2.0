@@ -107,6 +107,8 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/tournaments/**").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/tournaments/**").hasRole("ADMIN")
                         .requestMatchers("/api/league/**").hasRole("ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/teams").hasAnyRole("ADMIN","LEAGUE_ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/teams/*").hasAnyRole("ADMIN","LEAGUE_ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/v1/seasons", "/api/v1/seasons/**", "/api/v1/teams", "/api/v1/teams/**", "/api/v1/players", "/api/v1/players/**").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/seasons/**", "/api/v1/players/**").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/seasons/**", "/api/v1/players/**").hasRole("ADMIN")

@@ -136,7 +136,7 @@ const router = createBrowserRouter([
   {
     path: "/scorekeeper",
     element: (
-      <ProtectedRoute requiredRoles={['SCOREKEEPER']}>
+      <ProtectedRoute requiredRoles={['SCOREKEEPER','LEAGUE_ADMIN','ADMIN']}>
         <ScorekeeperLayout />
       </ProtectedRoute>
     ),
@@ -225,7 +225,7 @@ const router = createBrowserRouter([
   {
     path: "/admin",
     element: (
-      <ProtectedRoute requiredRoles={['ADMIN']}>
+      <ProtectedRoute requiredRoles={['ADMIN','LEAGUE_ADMIN']}>
         <AdminDashboard />
       </ProtectedRoute>
     )
@@ -233,7 +233,7 @@ const router = createBrowserRouter([
   {
     path: "/admin/schedule",
     element: (
-      <ProtectedRoute requiredRoles={['ADMIN']}>
+      <ProtectedRoute requiredRoles={['ADMIN','LEAGUE_ADMIN']}>
         <AdminLayout>
           <ScheduleManager />
         </AdminLayout>
@@ -243,7 +243,7 @@ const router = createBrowserRouter([
   {
     path: "/admin/teams/:teamId",
     element: (
-      <ProtectedRoute requiredRoles={['ADMIN']}>
+      <ProtectedRoute requiredRoles={['ADMIN','LEAGUE_ADMIN']}>
         <AdminLayout activeTab="teams">
           <TeamDetails onBack={() => window.history.back()} />
         </AdminLayout>
@@ -255,7 +255,7 @@ const router = createBrowserRouter([
   {
     path: "/coordinator",
     element: (
-      <ProtectedRoute requiredRoles={['GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR', 'ADMIN']}>
+      <ProtectedRoute requiredRoles={['GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR', 'LEAGUE_ADMIN','ADMIN']}>
         <CoordinatorDashboard />
       </ProtectedRoute>
     )

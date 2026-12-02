@@ -35,7 +35,7 @@ function UserPill() {
                 </span>
             </button>
             {isCoord && <button className={`obi-pill-link${onCoordinator ? ' is-active' : ''}`} onClick={() => navigate('/coordinator')}>Coordinator</button>}
-            {isAdmin && <button className={`obi-pill-link${onAdmin ? ' is-active' : ''}`} onClick={() => navigate('/admin')}>Admin</button>}
+            {(isAdmin || user?.roles?.includes("LEAGUE_ADMIN")) && <button className={`obi-pill-link${onAdmin ? ' is-active' : ''}`} onClick={() => navigate('/admin')}>Admin</button>}
             <button className="obi-pill-link obi-pill-link--logout" onClick={handleLogout}>Log Out</button>
         </div>
     );

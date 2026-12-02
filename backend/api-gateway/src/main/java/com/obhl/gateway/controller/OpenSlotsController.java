@@ -22,7 +22,7 @@ import com.obhl.gateway.service.OpenSlotsService;
  */
 @RestController
 @RequestMapping("/api/v1")
-@PreAuthorize("hasAnyRole('REF', 'SCOREKEEPER', 'REF_COORDINATOR', 'GOALIE_COORDINATOR', 'SCOREKEEPER_COORDINATOR', 'ADMIN')")
+@PreAuthorize("hasAnyRole('REF', 'SCOREKEEPER', 'REF_COORDINATOR', 'GOALIE_COORDINATOR', 'SCOREKEEPER_COORDINATOR', 'ADMIN','LEAGUE_ADMIN')")
 public class OpenSlotsController {
 
     @Autowired

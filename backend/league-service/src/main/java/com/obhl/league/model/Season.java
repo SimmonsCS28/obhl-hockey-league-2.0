@@ -28,7 +28,7 @@ public class Season {
     @Column(name = "league_definition_id")
     private Long leagueDefinitionId;
 
-    @Column(nullable = false, unique = true, length = 100)
+    @Column(nullable = false, length = 100)
     private String name;
 
     @Column(name = "start_date", nullable = false)

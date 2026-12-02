@@ -26,5 +26,5 @@ class LeagueScopeResolverTest {
  }
  @Test void unscopedRequestDoesNotInheritAnyLeague() { assertNull(resolver.resolve(new MockHttpServletRequest("GET","/api/v1/me/memberships"),null)); }
  @Test void explicitSeasonIsUsedForLists() { var req=new MockHttpServletRequest("GET","/api/v1/coordinator/assignments");req.setParameter("seasonId","3");assertEquals(3L,resolver.resolve(req,null)); }
- @Test void malformedHintFailsClosed() { var req=new MockHttpServletRequest();req.addHeader("X-League-Season-Id","abc");assertThrows(IllegalArgumentException.class,()->resolver.resolve(req,null)); }
+ @Test void browserHintNeverGrantsAuthority() { var req=new MockHttpServletRequest();req.addHeader("X-League-Season-Id","abc");assertNull(resolver.resolve(req,null)); }
 }

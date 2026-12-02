@@ -1,6 +1,6 @@
 # Multi-league data model
 
-The multi-league schema in migrations 071, 072 and 074 connects each player to a stable identity and each league assignment to a calendar session. The two views below show the competition and membership records used by the multi-league site. For the broader schema through migration 070, see the [December 1 database ERD](https://claude.ai/artifact/3xDgbDARgaEzowPQburzqH).
+The multi-league schema through migration 077 connects each player to a stable identity and each league assignment to a calendar session. The two views below show the competition and membership records used by the multi-league site. For the broader schema through migration 070, see the [December 1 database ERD](https://claude.ai/artifact/3xDgbDARgaEzowPQburzqH).
 
 ## Data model ERD
 
@@ -13,11 +13,16 @@ erDiagram
     league_definitions |o--o{ seasons : offers
     calendar_sessions |o--o{ seasons : groups
     league_definitions |o--o{ announcements : targets
-    seasons ||..o{ teams : fields
+    seasons ||--o{ teams : fields
     seasons ||--o{ games : schedules
     teams ||--o{ games : hosts
     teams ||--o{ games : visits
     seasons ||--o| season_recaps : summarizes
+    league_definitions ||--o{ member_polls : publishes
+    league_definitions ||--o{ league_rules : governs
+    league_definitions ||--o{ rules_sections : organizes
+    league_definitions ||--o{ coordinator_notification_prefs : scopes
+    league_definitions |o--o{ users : preferred_by
 
     league_definitions {
         bigint id PK
@@ -47,7 +52,7 @@ erDiagram
     }
     teams {
         bigint id PK
-        bigint season_id
+        bigint season_id FK
     }
     games {
         bigint id PK
@@ -60,7 +65,7 @@ erDiagram
     }
 ```
 
-Both catalog links are required for a `LEAGUE` season. A unique index permits one such competition per league and session. Tournament rows can omit those links. The existing `teams.season_id` and `players.season_id` relationships appear as dotted lines in these diagrams because the local schema has no foreign key on either column. [Competition migration](../database/migrations/071_multi_league_sessions.sql) · [Announcement migration](../database/migrations/072_announcement_audience.sql)
+Both catalog links are required for a `LEAGUE` season. A unique index permits one such competition per league and session. Each tournament season uses its host league’s staff pool. Its calendar session is optional. Both teams in a game must belong to the game's competition. The season links on teams and players are foreign keys. [Competition migration](../database/migrations/071_multi_league_sessions.sql) · [Staff and identity migration](../database/migrations/075_league_staff_and_identity.sql)
 
 ### People, memberships, and team assignments
 
@@ -69,6 +74,15 @@ A person who skates in C and officiates in D has two memberships for that winter
 ```mermaid
 erDiagram
     users |o--o| people : links
+    people ||--o{ league_roles : holds
+    league_definitions ||--o{ league_roles : appoints
+    people ||--o{ league_volunteer_requests : submits
+    league_definitions ||--o{ league_volunteer_requests : reviews
+    league_roles {
+        bigint person_id PK, FK
+        bigint league_definition_id PK, FK
+        text role_code PK
+    }
     people ||--o{ league_memberships : holds
     seasons ||--o{ league_memberships : scopes
     league_memberships ||--o{ membership_roles : grants
@@ -77,7 +91,7 @@ erDiagram
     league_memberships ||--o{ membership_audit : records
     users |o--o{ membership_audit : authorizes
     people ||--o{ players : registers
-    seasons |o..o{ players : includes
+    seasons |o--o{ players : includes
     teams |o--o{ players : rosters
     people |o--o{ player_profiles : links
 
@@ -109,7 +123,7 @@ erDiagram
     players {
         bigint id PK
         bigint person_id FK
-        bigint season_id
+        bigint season_id FK
         bigint team_id FK
         varchar position
     }
@@ -128,6 +142,7 @@ A unique constraint permits one membership per person and competition. Team assi
 | `seasons` | One LEAGUE row per `(session_id, league_definition_id)`. Competition lifecycle stays independent. Tournament seasons retain their separate existing behavior. |
 | `people` | Stable person ID across registrations and years. Optional unique account link; historical participants need not have a login. Normalized email helps initial matching, but is not the durable ID. |
 | `league_memberships` | Unique `(person_id, season_id)`, active/inactive status. A member can have several rows in a session and different rows next session. |
+| `league_roles` | Ongoing goalie, referee, scorekeeper, coordinator and commissioner appointments. They apply to future competitions and tournaments hosted by the same league. An inactive membership suspends access in that competition. |
 | `membership_roles` | PLAYER, GOALIE, REF, SCOREKEEPER, GM and the three coordinator roles, each scoped to a membership. ADMIN remains an account-wide role. REFEREE is normalized to REF. |
 | `membership_teams` | PLAYER/GM team assignments; database trigger requires the same competition as the membership. |
 | `players` | Existing registration/roster rows, now linked to a stable person. One row per person/competition. Position remains on the registration, so the same person can be a C forward and D goalie. |
@@ -154,9 +169,11 @@ Choosing a league keeps the same session if available. B and D2 appear in the fu
 
 Home combines live OBHL-wide announcements with posts for the selected league in one feed, newest first. The announcement audience references a stable league definition and applies across sessions. A null audience means OBHL-wide. Migration 072 assigns pre-expansion announcements to C, their original audience. Admins can publish or edit either audience.
 
-Home, schedule, players, teams, standings, seasons/recaps, and the member dashboard use the selected competition ID. The member dashboard requests that ID explicitly instead of asking for a single global active season, and resolves the registration through the stable person/account link rather than matching the current account email. Both C and D can remain active. Draft finalization retires only earlier, nonoverlapping sessions of the same league.
+Home, schedule, players, teams, standings, seasons/recaps, and the member dashboard use the selected competition ID. The member dashboard requests that ID explicitly instead of asking for a single global active season, and resolves the registration through the stable person/account link rather than matching the current account email. Both C and D can remain active. Draft finalization retires only older sessions of the same league, including overlapping sessions.
 
-The gateway reads current membership permissions from PostgreSQL on each authenticated request; old JWT staff-role claims do not grant access. Resource IDs and explicit query/body scope determine authorization. A browser scope header is only a fallback for otherwise unscoped requests. A forged C header cannot authorize a D game or D coordinator request. Conflicting resource/body scopes are rejected. Stats-service resolves scope independently for its privileged-field checks. An inactive membership immediately loses its roles without waiting for a token to expire.
+The gateway reads effective permissions from PostgreSQL for each authenticated request. Resource IDs determine the competition for existing games, teams and shifts. Collection operations use their explicit league or competition. Conflicting scopes return an error. The public League and Session dropdowns have independent state from the staff workspace. Members can save their preferred league in Account Settings. Stats-service checks current permissions for privileged fields. Game writes pass through the authorized gateway with a backend credential.
+
+Commissioners manage their league’s teams, games, rules, polls and staffing. Global admins administer accounts, grant commissioner appointments and publish OBHL-wide announcements. A GM’s team authority follows the competition roster. B referees are scheduled and paid externally. Tournaments inherit eligibility from their host league and staff are still assigned to each game individually. Official scores, events, and game finalization require a current SCOREKEEPER role and a confirmed, published assignment to that exact game. The host LEAGUE_ADMIN and the global ADMIN can score without an assignment. Referee appointments confer officiating duties only.
 
 Administrators manage memberships from the user editor. Account role controls are limited to USER/ADMIN; staff roles are assigned in the league membership editor. Creating a league competition requires a calendar session and league, with a new-session option in Season Management. The API supports:
 
@@ -187,7 +204,7 @@ No production database has been changed. Before a production rollout, use a curr
 
 The current isolated demo runs at **http://127.0.0.1:5177**. Its database container is `obhl-multileague-postgres` on loopback port 55432; services use 18000–18003. The existing local stack remains separate.
 
-All six accounts use the local-only password **`LocalHockey!26`**. Their fixture email addresses use the reserved `example.test` domain.
+All fixture accounts use the local-only password **`LocalHockey!26`**. Their fixture email addresses use the reserved `example.test` domain.
 
 | Username | Test scenario |
 | --- | --- |
@@ -196,11 +213,13 @@ All six accounts use the local-only password **`LocalHockey!26`**. Their fixture
 | `demo.multi` | Winter C player; Winter D player, goalie and referee. |
 | `demo.rotate` | Summer C player, Winter D player; one stable person across sessions. |
 | `demo.coordinator` | Winter C scorekeeper coordinator and player; Winter D player only. |
+| `demo.scorekeeper` | D scorekeeper with one published game. Other games open read-only. |
+| `demo.commissioner` | D commissioner who can score D games and approve D volunteers under Assignments. |
 | `demo.admin` | Global administrator; can edit session/league memberships. |
 
 The seed adds four C and four D clubs with 12 fictional roster players each, plus the test-account registrations; 12 games in each current competition (six completed, six upcoming); and a historical summer team for the rotating player. Existing demo records remain intact. No preseason is included. No individual leaderboard is added.
 
-Run `scripts/local/seed-multi-league.sh` after migrations 071, 072 and 074. It accepts only a Unix Docker endpoint and the specifically labeled local fixture container. It has a transaction guard and an installation marker: rerunning does not duplicate data, reset passwords, or undo membership edits. Do not include this SQL in migration/deployment jobs.
+Run `scripts/local/seed-multi-league.sh` after applying the numbered migrations through 077. It accepts only a Unix Docker endpoint and the specifically labeled local fixture container. It has a transaction guard and an installation marker: rerunning does not duplicate data, reset passwords, or undo membership edits. Do not include this SQL in migration/deployment jobs.
 
 ### Local checks
 
@@ -210,27 +229,17 @@ Run `scripts/local/seed-multi-league.sh` after migrations 071, 072 and 074. It a
 - Frontend: `npm test`, `npm run lint`, `npm run build`.
 - Backend services: `./gradlew test bootJar`. The API gateway deployment `.dockerignore` excludes tests, so a Docker build reporting `test NO-SOURCE` is not a test run. Copy or mount test sources into the test runner explicitly.
 
-### Verified results (local, December 2, 2026)
+### Original fixture checks (before the review changes)
 
 185 backend tests (gateway 121, league 11, game 49, stats 4) and 19 frontend tests passed. Frontend lint passed with the existing 14 warnings; the production frontend build passed. PostgreSQL checks rejected cross-league associations, duplicate memberships and case-variant account takeover. HTTP checks covered the six accounts, scoped dashboards/rosters/schedules, forbidden cross-league access, and immediate role revocation/restoration using an existing token.
 
 A second restored database verified that all original columns stayed unchanged for 3 seasons, 6 teams, 188 registrations, 7 games, 174 player-stat records, 8 goalie-stat records, 1 recap, 4 accounts and 5 account-role records. Reapplying the migration preserved a deliberately revoked role. Browser checks covered the D default, C/D switching, D-only staff controls, D schedule and roster, and summer history. Switching between C and D preserves the dashboard filters and refreshes the available staff actions. The announcement feed keeps the shared OBHL notice and switches the league-specific post. [Watch the 15-second demo](../docs/demos/multi-league-filters.mp4)
 
-### Boundaries before rollout
+### Rollout and outstanding work
 
-This is a local multi-league implementation, not deployment approval. The repository still contains legacy direct-service routes and global staff notification/preferences and pay workflows. Those need a dedicated end-to-end authorization/deployment review before exposing a multi-league installation publicly; a UI role selector alone is not a security boundary. The global active-season compatibility endpoint remains for older callers; new functionality must pass a competition ID. Tournament participation and cross-league all-star events are separate from ordinary league membership.
+Rehearse the upgrade on a recent C database restore. The operator must confirm the intended teams for historical records that cross competition boundaries. Logins and contact addresses stay outside the reconciliation report. [Upgrade and verification steps](../docs/multi-league-rollout.md)
 
-## Follow-up decisions and work
-
-| Topic | Follow-up |
-| --- | --- |
-| Staff roles and notifications | Decide which staff assignments renew each session and which carry forward. Scope coordinator notifications to the relevant league. |
-| B League staffing | Define how scheduling and pay should handle externally managed referees. Confirm who schedules and pays B goalies and scorekeepers. |
-| Commissioner permissions | Decide which league operations a commissioner can manage and who can create shared accounts or reset passwords. |
-| Browsing defaults | Decide whether a signed-in member needs a default league saved across devices. The current preference belongs to the browser. |
-| League content | Scope rules and polls to their audience. Announcements already support both OBHL-wide and league-specific audiences. |
-| Tournaments and expansion | Confirm C League Classic eligibility and whether other leagues can host tournaments. D2 is a distinct league listed after D. Confirm its staffing and pay rates. |
-| Ingestion | Build the repeatable import described below. Confirm staff-role renewal before automating assignments. |
+Before importing Fall registrations, reconcile customer identities and team mappings, confirm D2 staffing and pay rates, and verify the dry run against league totals. Public volunteer requests require approval from the commissioner of the requested league or a global admin. Approval creates a standing appointment. A pending request grants no scoring or shift access. The import grants a roster role for the specific session. Ongoing staff appointments require a separate source.
 
 ## Next steps for standardized ingestion
 

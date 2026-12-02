@@ -26,19 +26,19 @@ class PollServiceTest {
     @Test void rejectsDuplicateAndBlankOptionsBeforeWriting() {
         for (List<String> choices : List.of(List.of("A", " a "), List.of("A", " "), Arrays.asList("A", null), List.of("Only one"))) {
             var ex = assertThrows(ResponseStatusException.class, () -> service.create("member",
-                    new PollService.CreatePoll("Question", "", choices, null)));
+                    new PollService.CreatePoll("Question", "", choices, null), "C"));
             assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         }
         verifyNoInteractions(db);
     }
     @Test void rejectsInvalidQuestionAndPastDeadline() {
-        assertThrows(ResponseStatusException.class, () -> service.create("member", new PollService.CreatePoll(" ", "", List.of("A", "B"), null)));
-        assertThrows(ResponseStatusException.class, () -> service.create("member", new PollService.CreatePoll("Q", "", List.of("A", "B"), Instant.EPOCH)));
+        assertThrows(ResponseStatusException.class, () -> service.create("member", new PollService.CreatePoll(" ", "", List.of("A", "B"), null), "C"));
+        assertThrows(ResponseStatusException.class, () -> service.create("member", new PollService.CreatePoll("Q", "", List.of("A", "B"), Instant.EPOCH), "C"));
         verifyNoInteractions(db);
     }
     @Test void inactiveAccountCannotReadOrVote() {
         member.setIsActive(false);
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> service.list("member")).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> service.list("member","C")).getStatusCode());
         assertThrows(ResponseStatusException.class, () -> service.vote("member", 1, new PollService.Vote(1L)));
         verifyNoInteractions(db);
     }

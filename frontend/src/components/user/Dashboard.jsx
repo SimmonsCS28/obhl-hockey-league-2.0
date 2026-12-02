@@ -581,7 +581,7 @@ function MemberDashboard() {
                                                         first, destructive always last. */}
                                                     {s.cls === 'confirmed' && drop === 'idle' && (
                                                         <div className="dash-drop-row">
-                                                            {activeRole === 'SCOREKEEPER' && a.gameId && (
+                                                            {activeRole === 'SCOREKEEPER' && a.published && a.gameId && (
                                                                 <button className="dash-btn dash-btn--gold" onClick={() => navigate(`/scorekeeper/game/${a.gameId}`)}>Score Game →</button>
                                                             )}
                                                             <button className="dash-drop-btn" onClick={() => setDrop(a.id, 'confirm')}>

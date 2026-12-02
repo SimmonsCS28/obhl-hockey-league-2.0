@@ -33,6 +33,7 @@ public class GMController {
      * When seasonId is provided only players from that season are returned,
      * preventing cross-season roster bleed.
      */
+    @PreAuthorize("hasAnyRole('ADMIN','GM')")
     @GetMapping("/team/{teamId}/roster")
     public ResponseEntity<List<Player>> getTeamRoster(
             @PathVariable Long teamId,
@@ -46,6 +47,7 @@ public class GMController {
     /**
      * Update player jersey number (GM can only update their team's players)
      */
+    @PreAuthorize("hasAnyRole('ADMIN','GM')")
     @PatchMapping("/players/{playerId}/jersey")
     public ResponseEntity<?> updateJerseyNumber(
             @PathVariable Long playerId,

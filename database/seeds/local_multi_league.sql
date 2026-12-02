@@ -5,7 +5,7 @@ DO $$ BEGIN
  IF current_setting('obhl.local_fixture',true) IS DISTINCT FROM 'multi-league' THEN
   RAISE EXCEPTION 'Use the guarded local seed script';
  END IF;
- IF NOT EXISTS(SELECT FROM obhl_schema_changes WHERE version='071') THEN RAISE EXCEPTION 'Apply migration 071 first'; END IF;
+ IF NOT EXISTS(SELECT FROM obhl_schema_changes WHERE version='077') THEN RAISE EXCEPTION 'Apply migrations through 077 first'; END IF;
 END $$;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 DO $$
@@ -91,4 +91,29 @@ FROM (VALUES
 LEFT JOIN league_definitions league ON league.code = item.code
 WHERE (item.code IS NULL OR league.id IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM announcements a WHERE a.title = item.title AND a.author_name = 'OBHL demo');
+-- Install the scoring examples once, including on a previously seeded local fixture.
+DO $$
+DECLARE competition bigint; league bigint; fixture_game bigint; account record; uid bigint; pid bigint;
+BEGIN
+    SELECT s.id,s.league_definition_id INTO STRICT competition,league FROM seasons s
+    JOIN calendar_sessions c ON c.id=s.session_id JOIN league_definitions l ON l.id=s.league_definition_id
+    WHERE c.code='local-multi-league-fixture-v1' AND l.code='D';
+    FOR account IN SELECT * FROM (VALUES ('demo.scorekeeper','SCOREKEEPER'),('demo.commissioner','LEAGUE_ADMIN')) AS r(username,role_code) LOOP
+        INSERT INTO users(username,email,password_hash,role,is_active,first_name,last_name,must_change_password)
+        VALUES(account.username,account.username||'@example.test',crypt('LocalHockey!26',gen_salt('bf')),'USER',true,'Demo',split_part(account.username,'.',2),false)
+        ON CONFLICT DO NOTHING RETURNING id INTO uid;
+        IF uid IS NULL THEN CONTINUE; END IF;
+        INSERT INTO user_roles(user_id,role_id) SELECT uid,id FROM roles WHERE name='USER';
+        SELECT id INTO STRICT pid FROM people WHERE user_id=uid;
+        INSERT INTO league_roles VALUES(pid,league,account.role_code);
+        IF account.role_code='SCOREKEEPER' THEN
+            SELECT g.id INTO STRICT fixture_game FROM games g WHERE g.season_id=competition AND g.status='scheduled'
+              AND g.scorekeeper_id IS NULL AND NOT EXISTS (SELECT FROM shift_assignments a WHERE a.game_id=g.id AND a.role='SCOREKEEPER')
+              ORDER BY g.game_date,g.id LIMIT 1;
+            INSERT INTO shift_assignments(game_id,season_id,role,slot,user_id,status,published,created_at,updated_at,responded_at)
+              VALUES(fixture_game,competition,'SCOREKEEPER',1,uid,'CONFIRMED',true,now(),now(),now());
+            UPDATE games SET scorekeeper_id=uid WHERE id=fixture_game;
+        END IF;
+    END LOOP;
+END $$;
 COMMIT;

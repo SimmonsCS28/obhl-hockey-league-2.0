@@ -46,8 +46,12 @@ public class SeasonService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<SeasonDto.Response> getActiveSeason() {
-        return seasonRepository.findFirstByIsActiveTrueOrderByStartDateDescIdAsc().map(this::toResponse);
+    public Optional<SeasonDto.Response> getActiveSeason(String leagueCode) {
+        List<SeasonDto.Response> active = seasonRepository.findByIsActiveTrueOrderByStartDateDescIdAsc().stream()
+                .map(this::toResponse).filter(s -> leagueCode == null || leagueCode.equals(s.getLeagueCode())).toList();
+        if (active.size() > 1) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT, "Select a league or an explicit competition");
+        return active.stream().findFirst();
     }
 
     @Transactional(readOnly = true)
@@ -122,8 +126,8 @@ public class SeasonService {
         dto.setId(season.getId());
         dto.setSessionId(season.getSessionId());
         dto.setLeagueDefinitionId(season.getLeagueDefinitionId());
-        if (season.getSessionId() != null) {
-            jdbc.query("SELECT c.name,l.code,l.name FROM calendar_sessions c,league_definitions l WHERE c.id=? AND l.id=?",
+        if (season.getLeagueDefinitionId() != null) {
+            jdbc.query("SELECT c.name,l.code,l.name FROM league_definitions l LEFT JOIN calendar_sessions c ON c.id=? WHERE l.id=?",
                 rs -> { dto.setSessionName(rs.getString(1)); dto.setLeagueCode(rs.getString(2)); dto.setLeagueName(rs.getString(3)); },
                 season.getSessionId(),season.getLeagueDefinitionId());
         }

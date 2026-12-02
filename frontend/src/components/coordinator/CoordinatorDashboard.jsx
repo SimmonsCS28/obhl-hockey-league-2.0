@@ -12,14 +12,15 @@ import UserPill from '../common/UserPill';
 import './Coordinator.css';
 
 function CoordinatorDashboard() {
-    const { hasRole, isAdmin } = useAuth();
-    const { selectedSeasonId } = useSeason();
+    const { hasRole, isAdmin: globalAdmin } = useAuth();
+    const { selectedSeasonId, selectedSeason } = useSeason();
+    const isAdmin = globalAdmin || hasRole("LEAGUE_ADMIN");
     // null until SeasonContext has resolved the active season. Don't fall back to a hardcoded id:
     // on a hard refresh that fired a load for an old season which could land after the real one.
     const seasonId = selectedSeasonId;
 
     const canGoalie = isAdmin || hasRole('GOALIE_COORDINATOR');
-    const canRef = isAdmin || hasRole('REF_COORDINATOR');
+    const canRef = selectedSeason?.leagueCode !== 'B' && (isAdmin || hasRole('REF_COORDINATOR'));
     const canScorekeeper = isAdmin || hasRole('SCOREKEEPER_COORDINATOR');
 
     const roleTabs = [];

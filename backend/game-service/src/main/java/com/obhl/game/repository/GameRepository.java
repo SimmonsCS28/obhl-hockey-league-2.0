@@ -11,6 +11,10 @@ import com.obhl.game.model.Game;
 @Repository
 public interface GameRepository extends JpaRepository<Game, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("SELECT g FROM Game g WHERE g.id = :id")
+    java.util.Optional<Game> lockForScoring(@org.springframework.data.repository.query.Param("id") Long id);
+
     List<Game> findBySeasonId(Long seasonId);
 
     List<Game> findBySeasonIdOrderByGameDate(Long seasonId);
