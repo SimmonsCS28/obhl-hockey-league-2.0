@@ -85,3 +85,12 @@ docs/handoffs/design_bundles/obhl_redesign/
 
 # Uploaded highlight media (local dev; prod uses the highlight_media docker volume)
 backend/api-gateway/media/
+
+# Sensitive data: never commit credentials, DB dumps or member exports
+*.dump
+*backup*.sql
+prod_*.sql
+*CREDENTIALS*.md
+login.json
+gmhash.txt
+*RegistrationReport*.csv
