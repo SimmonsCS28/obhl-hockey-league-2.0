@@ -5,10 +5,10 @@ const seasons = [
   { id: 12, leagueCode: 'D', sessionId: 1, sessionName: 'Winter 2026–27', status: 'active' },
   { id: 13, leagueCode: 'C', sessionId: 2, sessionName: 'Summer 2026', status: 'completed' },
 ];
-const teams = ['North Stars', 'Ice Cats', 'Owls', 'Comets'].map((name, id) => ({
+const teams = ['North Stars', 'Ice Cats', 'Owls', 'Comets', 'Foxes'].map((name, id) => ({
   id,
   name,
-  teamColor: ['Gold', 'Lt. Blu', '#a3dfc0', '#ff947b'][id],
+  teamColor: ['Gold', 'Lt. Blu', '#a3dfc0', '#ff947b', 'Purple'][id],
   wins: 6 - id,
   losses: 1 + id,
   points: 12 - 2 * id,
@@ -20,6 +20,26 @@ function evening(days, hour, minute = 0) {
   return date.toISOString();
 }
 const games = [
+  {
+    id: 5,
+    seasonId: 12,
+    awayTeamId: 4,
+    homeTeamId: 2,
+    gameDate: evening(6, 2),
+    status: 'scheduled',
+    rink: 'North rink',
+  },
+  {
+    id: 6,
+    seasonId: 12,
+    awayTeamId: 3,
+    homeTeamId: 4,
+    gameDate: evening(-6, 3),
+    status: 'completed',
+    awayScore: 1,
+    homeScore: 3,
+    rink: 'South rink',
+  },
   {
     id: 1,
     seasonId: 11,
@@ -90,11 +110,16 @@ const players = [
   [3, 19, 19, 'Cam', 'Lake'],
   [3, 25, 25, 'Kit', 'Dale'],
   [3, 33, 33, 'Ren', 'Hill'],
-  [0, 101, 9, 'Alex', 'Morgan'],
+  [0, 101, 9, 'Alex', 'Morgan', 100],
   [0, 102, 22, 'Quinn', 'Stone'],
   [1, 103, 9, 'Casey', 'Fox'],
   [1, 104, 30, 'Jamie', 'Pine'],
-].map(([teamId, id, jerseyNumber, firstName, lastName]) => ({
+  [1, 105, 16, 'Jamie', 'Ellis', 101],
+  [4, 106, 31, 'Alex', 'Morgan', 100],
+  [4, 107, 15, 'Jamie', 'Ellis', 101],
+  [4, 108, 5, 'Robin', 'Wells'],
+].map(([teamId, id, jerseyNumber, firstName, lastName, userId]) => ({
+  userId,
   teamId,
   id,
   jerseyNumber,

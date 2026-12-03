@@ -4,6 +4,7 @@
   "private": true,
   "main": "index.js",
   "scripts": {
+    "deploy:demo": "npm test && node export-demo.cjs && npx --yes eas-cli@latest deploy --alias demo --environment preview --export-dir dist/preview --no-source-maps",
     "start": "expo start",
     "ios": "expo start --ios",
     "android": "expo start --android",

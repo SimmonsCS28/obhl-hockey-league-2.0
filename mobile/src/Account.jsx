@@ -142,7 +142,8 @@ export function Account({ navigation }) {
                 <View style={s.card}>
                   <Text style={s.heading}>Alex Morgan</Text>
                   <Text style={s.body}>
-                    Play in C and cover goalie shifts in D. See both leagues in one schedule.
+                    Play for the C North Stars and D Foxes. See both teams and a D goalie shift in one
+                    schedule.
                   </Text>
                   <Button
                     title="Try member demo"
@@ -153,8 +154,8 @@ export function Account({ navigation }) {
                 <View style={s.card}>
                   <Text style={s.heading}>Jamie Ellis</Text>
                   <Text style={s.body}>
-                    Work the Owls vs Comets game as the assigned D League scorekeeper. Practice stays on
-                    this device.
+                    Play for the C Ice Cats and D Foxes. Practice scoring a separate Owls vs Comets game
+                    on this device.
                   </Text>
                   <Button
                     title="Try scorekeeper demo"

@@ -6,8 +6,8 @@ Home is the public league overview. My OBHL is the signed-in member overview. Th
 
 Open the [shared phone demo](https://oldbuzzardleague--demo.expo.app/account) in Safari or Chrome. Anyone with the link can open it. Both accounts use fictional data and need no password. Use **Account → Sign out** to switch.
 
-- **Try member demo** opens Alex’s C League team and D League goalie schedule.
-- **Try scorekeeper demo** opens Jamie’s assigned D League game. Tap **Practice scorekeeping** to start a game, take over in the second period or correct a final. Tap a goal immediately and add names later. Review, finalize, reopen or reset the practice sheet. Changes stay on the device.
+- **Try member demo** opens Alex’s North Stars (C) and Foxes (D) schedules, plus a D goalie shift.
+- **Try scorekeeper demo** opens Jamie’s Ice Cats (C) and Foxes (D) schedules, plus a separate D scorekeeping shift. Tap **Practice scorekeeping** to start a game, take over in the second period or correct a final. Tap a goal immediately and add names later. Review, finalize, reopen or reset the practice sheet. Changes stay on the device.
 
 For a local copy, use Node 24 from the repository root.
 
@@ -24,7 +24,7 @@ Choose how to open the demo.
 
 Once OBHL opens, use the fictional member account to explore the app.
 
-1. Tap **Sign in → Try member demo**. You land on **My OBHL**. Alex’s D goalie shift comes first, followed by the C team standing, the latest team result and notices from both leagues.
+1. Tap **Sign in → Try member demo**. You land on **My OBHL**. Alex’s D goalie shift comes first, followed by both team standings, the latest team result and notices from both leagues.
 2. Filter **My OBHL** to D, then open **My Week · Full schedule**. The schedule inherits D. Back restores the personal overview. Home keeps its own public league selection.
 3. Open **Standings**, tap a team, then a game. A game has the same detail screen from every entry point.
 4. Under League, choose **Browse all leagues → B**. The league-wide notice remains visible with an empty schedule.
@@ -34,9 +34,15 @@ Once OBHL opens, use the fictional member account to explore the app.
 Run these commands in `mobile/` after signing in to Expo with access to [oldbuzzardleague](https://expo.dev/accounts/oldbuzzardleague/projects/obhl-phone). The web alias stays the same after each deployment. Already installed native builds need a new install to pick up changes.
 
 ```sh
-npm test
-EXPO_NO_DOTENV=1 EXPO_PUBLIC_OBHL_DEMO=1 npx expo export -p web --output-dir dist/preview
-npx eas-cli@latest deploy --alias demo --environment preview --export-dir dist/preview --no-source-maps
+# First setup on a new computer, using your own organization login
+npm ci
+npx eas-cli@latest login
+npx eas-cli@latest project:info
+
+# Test, export fictional data and update the shared browser link
+npm run deploy:demo
+
+# Build new install files when needed
 npx eas-cli@latest build --profile preview --platform all
 ```
 

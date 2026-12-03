@@ -1,5 +1,6 @@
 import { assignedLeagueCodes, preferredSeason } from '../../frontend/src/utils/leagueSelection.js';
 import { parseGameDate } from '../../frontend/src/utils/gameTime.js';
+import { demo } from './demo.mjs';
 import { byDate, competition, request } from './hockey.mjs';
 
 export function defaultSeason(seasons, member) {
@@ -114,26 +115,16 @@ export async function loadMember(base, session, signal) {
         read('/shifts/my-assignments').catch(() => null),
       ])
     : [
-        [
-          {
-            seasonId: 11,
-            sessionId: 1,
-            sessionName: 'Winter 2026–27',
-            leagueCode: 'C',
-            teamIds: [0],
-            roles: ['PLAYER'],
-            status: 'active',
-          },
-          {
-            seasonId: 12,
-            sessionId: 1,
-            sessionName: 'Winter 2026–27',
-            leagueCode: 'D',
-            teamIds: [],
-            roles: [duty],
-            status: 'active',
-          },
-        ],
+        demo.seasons
+          .filter((season) => season.status === 'active')
+          .map(({ id: seasonId, sessionId, sessionName, leagueCode, status }) => {
+            const teamIds = demo.players
+              .filter((p) => p.userId === session.id && p.seasonId === seasonId)
+              .map((p) => p.teamId);
+            const roles = teamIds.length ? ['PLAYER'] : [];
+            if (seasonId === 12) roles.push(duty);
+            return { seasonId, sessionId, sessionName, leagueCode, status, teamIds, roles };
+          }),
         { leagueCode: session.preferred },
         [{ gameId: 2, seasonId: 12, role: duty, status: 'CONFIRMED' }],
       ];

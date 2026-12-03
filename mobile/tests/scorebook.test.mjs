@@ -70,8 +70,15 @@ test('rink clock accepts short keypad input and enforces the league period limit
 test('the two demo accounts share a game but only the assigned scorekeeper has scoring tools', async () => {
   const alex = await loadMember(null, { id: 100 });
   const jamie = await loadMember(null, { id: 101 });
-  const game = jamie.games.find((g) => g.seasonId === 12);
-  assert.equal(alex.games.find((g) => g.seasonId === 12).id, game.id);
+  assert.deepEqual(
+    jamie.teams.map((t) => [t.leagueCode, t.name]),
+    [
+      ['C', 'Ice Cats'],
+      ['D', 'Foxes'],
+    ],
+  );
+  const game = jamie.games.find((g) => g.id === 2);
+  assert.equal(alex.games.find((g) => g.duty === 'goalie').id, game.id);
   assert.equal(game.duty, 'scorekeeper');
   assert.equal(canPractice(alex, 12), false);
   assert.equal(canPractice(jamie, 12), true);

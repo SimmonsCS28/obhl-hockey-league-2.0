@@ -30,7 +30,7 @@ test('C and D share a winter session but use different game IDs and teams', asyn
     ['Upcoming', 'Final scores'],
   );
   assert.equal(groups[1].data[0].homeScore, 1);
-  const [game] = (await competition(null, d.id)).games;
+  const game = nextGame((await competition(null, d.id)).games);
   assert.equal(game.home, 'Comets');
   assert.equal(fmtGameTime('2026-12-06T03:15:00'), '9:15 PM');
 });
@@ -160,8 +160,13 @@ test('member overview shows the roster team rank and the result from that teamâ€
   const member = await loadMember(null, { id: 100 });
   assert.deepEqual(
     member.teams.map((t) => [t.name, t.rank, t.leagueCode]),
-    [['North Stars', 1, 'C']],
+    [
+      ['North Stars', 1, 'C'],
+      ['Foxes', 3, 'D'],
+    ],
   );
+  assert.equal(member.games.find((g) => g.id === 6).outcome, 'Win');
+  assert.equal(member.games.find((g) => g.id === 5).duty, 'player');
   assert.equal(member.games.find((g) => g.id === 4).outcome, 'Loss');
   assert.equal(member.games.find((g) => g.id === 2).outcome, undefined);
 });
