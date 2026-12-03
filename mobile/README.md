@@ -9,10 +9,15 @@ From the repository root, use Node 24.
 ```sh
 cd mobile
 npm ci
-npm start
 ```
 
-Scan the QR code on the same Wi-Fi with iPhone Camera or the Android Expo Go scanner. Use an Expo Go release compatible with the SDK in [package.json](package.json). For a browser preview run `npm run preview`. [Expo device setup](https://docs.expo.dev/get-started/start-developing/)
+Choose how to open the demo.
+
+- **Expo Go on iPhone.** Run `npx expo login` in `mobile/` and finish in the browser. Open Expo Go, tap the profile icon and sign in with the same Expo account. Run `npm start` and scan the QR code with Camera on the same Wi-Fi. If Metro is already running, rescan after signing in. [Expo Go sign-in help](https://docs.expo.dev/troubleshooting/expo-go-sign-in-required/)
+- **Expo Go on Android.** Run `npm start` and scan the QR code in Expo Go on the same Wi-Fi. Use an Expo Go release compatible with the SDK in [package.json](package.json). [Expo device setup](https://docs.expo.dev/get-started/start-developing/)
+- **Browser without an Expo account.** Run `npm run preview` for a local desktop preview. For a phone on the same Wi-Fi, run `npx expo start --web --lan` and open the computer’s LAN address and displayed port in the phone browser using HTTP.
+
+Once OBHL opens, use the fictional member account to explore the app.
 
 1. Tap **Sign in → Try demo member**. You land on **My OBHL**. Alex’s D goalie shift comes first, followed by the C team standing, the latest team result and notices from both leagues.
 2. Filter **My OBHL** to D, then open **My Week · Full schedule**. The schedule inherits D. Back restores the personal overview. Home keeps its own public league selection.
