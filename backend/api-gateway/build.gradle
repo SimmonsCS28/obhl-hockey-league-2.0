@@ -75,7 +75,7 @@ dependencies {
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
 	
 	// API Documentation
-	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.2.0'
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.1'
 	
 	// Testing
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
