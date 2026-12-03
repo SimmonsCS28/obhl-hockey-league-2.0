@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { catalog, gamesFor, noticesFor, sections } from '../hockey.mjs';
+import { catalog, competition, noticesFor, sections } from '../src/hockey.mjs';
 import { preferredSeason, seasonForLeague } from '../../frontend/src/utils/leagueSelection.js';
 import { fmtGameTime } from '../../frontend/src/utils/gameTime.js';
+import {
+  defaultSeason,
+  loadMember,
+  nextGame,
+  personalGames,
+  sessionKey,
+  simultaneousGames,
+} from '../src/member.mjs';
+import { gameById } from '../src/hockey.mjs';
 
 test('C and D share a winter session but use different game IDs and teams', async () => {
   const { leagues, seasons } = await catalog();
@@ -15,21 +24,21 @@ test('C and D share a winter session but use different game IDs and teams', asyn
   assert.equal(c.leagueCode, 'C');
   assert.equal(c.sessionId, d.sessionId);
   assert.notEqual(c.id, d.id);
-  const groups = sections(await gamesFor(null, c.id));
+  const groups = sections((await competition(null, c.id)).games);
   assert.deepEqual(
     groups.map((g) => g.title),
     ['Upcoming', 'Final scores'],
   );
   assert.equal(groups[1].data[0].homeScore, 1);
-  const [game] = await gamesFor(null, d.id);
+  const [game] = (await competition(null, d.id)).games;
   assert.equal(game.home, 'Comets');
-  assert.equal(fmtGameTime(game.gameDate), '9:15 PM');
+  assert.equal(fmtGameTime('2026-12-06T03:15:00'), '9:15 PM');
 });
 
 test('empty B retains the league-wide feed and makes no game request', async () => {
   const { seasons } = await catalog();
   assert.equal(seasonForLeague(seasons, 'B', null, []), null);
-  assert.deepEqual(await gamesFor('unused', undefined), []);
+  assert.deepEqual(await competition('unused', undefined), { games: [], teams: [] });
   assert.deepEqual(
     (await noticesFor(null, 1)).map((n) => n.id),
     [1],
@@ -54,5 +63,95 @@ test('gateway feed keeps readable text and excludes another league', async (t) =
 
 test('a failed live request stays visible as an error instead of switching to demo data', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 503 }));
-  await assert.rejects(gamesFor('https://example.org/api/v1', 11), /503/);
+  await assert.rejects(competition('https://example.org/api/v1', 11), /503/);
+});
+
+test('D goalie game opens by stable ID while C remains the preferred feed', async () => {
+  const member = await loadMember(null, { id: 100, preferred: 'C' });
+  const { seasons } = await catalog();
+  const next = nextGame(member.games);
+  assert.equal(next.duty, 'goalie');
+  assert.equal(next.leagueCode, 'D');
+  assert.equal((await gameById(null, next.id)).home, 'Comets');
+  assert.equal(defaultSeason(seasons, member).leagueCode, 'C');
+  assert.equal(defaultSeason(seasons, { ...member, preferred: 'D' }).leagueCode, 'D');
+  assert.notEqual(sessionKey({ sessionId: 0, id: 1 }), sessionKey({ sessionId: 0, id: 2 }));
+});
+
+test('two simultaneous games remain distinct, while player and staff duties on one game combine', () => {
+  const first = {
+    id: 1,
+    seasonId: 12,
+    homeTeamId: 7,
+    status: 'scheduled',
+    gameDate: '2026-12-10T01:00:00',
+  };
+  const other = { ...first, id: 2, seasonId: 13, gameDate: '2026-12-10T01:00:00Z' };
+  const games = [first, other, { ...other, id: 3, status: 'cancelled' }];
+  assert.deepEqual(simultaneousGames(games, first), [other]);
+  const mine = personalGames(
+    games,
+    { seasonId: 12, leagueCode: 'D', teamIds: [7] },
+    [{ seasonId: 12, gameId: 1, role: 'REF', status: 'CONFIRMED' }],
+    100,
+  );
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].duty, 'ref · player');
+});
+
+test('a live game remains first after puck drop and old scheduled games are skipped', () => {
+  const games = [
+    { status: 'scheduled', gameDate: '2021-01-01' },
+    { status: 'in_progress', id: 9 },
+    { status: 'scheduled', id: 10, gameDate: '2030-01-01' },
+  ];
+  assert.equal(nextGame(games, Date.UTC(2026, 0)).id, 9);
+  assert.equal(
+    nextGame(
+      games.filter((g) => g.id !== 9),
+      Date.UTC(2026, 0),
+    ).id,
+    10,
+  );
+});
+
+test('staff-only schedule survives a failed league and an unpublished assignment', async (t) => {
+  const data = {
+    '/auth/profile': { username: 'test' },
+    '/me/league-preference': { leagueCode: 'D' },
+    '/me/memberships': [12, 13].map((seasonId, i) => ({
+      seasonId,
+      status: 'active',
+      leagueCode: i ? 'C' : 'D',
+      roles: ['GOALIE'],
+      teamIds: [],
+    })),
+    '/shifts/my-assignments': [
+      { seasonId: 12, gameId: 3, role: 'GOALIE', status: 'CONFIRMED', published: false },
+    ],
+    '/games?seasonId=12': [{ seasonId: 12, id: 3, status: 'scheduled' }],
+    '/teams?seasonId=12': [],
+  };
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    url.replace('gateway', '') in data
+      ? Response.json(data[url.replace('gateway', '')])
+      : new Response('', { status: 503 }),
+  );
+  const member = await loadMember('gateway', { id: 42, token: 'fixture' });
+  assert.deepEqual(member.missing, ['C']);
+  assert.equal(member.games[0].duty, 'goalie');
+});
+
+test('only a denied profile check expires the account', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 403 }));
+  await assert.rejects(loadMember('gateway', { id: 1 }), { expired: true });
+});
+
+test('announcement links have readable labels and retain web destinations', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json([{ content: '<a href="https://example.org/rink">Rink map</a>' }]),
+  );
+  assert.deepEqual((await noticesFor('gateway', 1))[0].links, [
+    { label: 'Rink map', url: 'https://example.org/rink' },
+  ]);
 });

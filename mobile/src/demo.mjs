@@ -5,25 +5,39 @@ const seasons = [
   { id: 12, leagueCode: 'D', sessionId: 1, sessionName: 'Winter 2026–27', status: 'active' },
   { id: 13, leagueCode: 'C', sessionId: 2, sessionName: 'Summer 2026', status: 'completed' },
 ];
-const teams = ['North Stars', 'Ice Cats', 'Owls', 'Comets'].map((name, id) => ({ id, name }));
+const teams = ['North Stars', 'Ice Cats', 'Owls', 'Comets'].map((name, id) => ({
+  id,
+  name,
+  wins: 6 - id,
+  losses: 1 + id,
+  points: 12 - 2 * id,
+}));
+function evening(days, hour, minute = 0) {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  date.setUTCHours(hour, minute, 0, 0);
+  return date.toISOString();
+}
 const games = [
   {
     id: 1,
     seasonId: 11,
     awayTeamId: 0,
     homeTeamId: 1,
-    gameDate: '2026-12-06T02:00:00',
+    gameDate: evening(4, 2),
     status: 'scheduled',
-    venue: 'North rink',
+    venue: 'Sun Prairie Ice Arena',
+    rink: 'North rink',
   },
   {
     id: 2,
     seasonId: 12,
     awayTeamId: 2,
     homeTeamId: 3,
-    gameDate: '2026-12-06T03:15:00',
+    gameDate: evening(2, 3, 15),
     status: 'scheduled',
-    venue: 'South rink',
+    venue: 'Sun Prairie Ice Arena',
+    rink: 'South rink',
   },
   {
     id: 3,
@@ -40,7 +54,7 @@ const games = [
     seasonId: 11,
     awayTeamId: 1,
     homeTeamId: 0,
-    gameDate: '2026-11-29T02:00:00',
+    gameDate: evening(-4, 2),
     status: 'completed',
     awayScore: 2,
     homeScore: 1,

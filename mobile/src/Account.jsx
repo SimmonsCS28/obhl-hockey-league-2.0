@@ -1,0 +1,200 @@
+import React, { useContext, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { assignedLeagueCodes } from '../../frontend/src/utils/leagueSelection';
+import { LeagueContext } from './state';
+import { base } from './session';
+import { request } from './hockey.mjs';
+import { Button, Picker, s } from './ui';
+
+function Field({ label, secret = false, ...props }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={s.body}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        style={s.field}
+        secureTextEntry={secret}
+        autoCapitalize="none"
+        autoCorrect={false}
+        {...props}
+      />
+    </View>
+  );
+}
+export function Account({ navigation }) {
+  const { session, member, login, logout, prefer, warning, refresh } = useContext(LeagueContext);
+  const [username, setUsername] = useState(''),
+    [password, setPassword] = useState(''),
+    [pending, setPending] = useState(null);
+  const [next, setNext] = useState(''),
+    [confirm, setConfirm] = useState(''),
+    [question, setQuestion] = useState(''),
+    [answer, setAnswer] = useState('');
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  async function run(action) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+    } catch (e) {
+      setError(e.message || 'Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function signIn() {
+    if (!base) {
+      await login({ id: 100, preferred: 'C' });
+      navigation.goBack();
+      return;
+    }
+    let result = pending;
+    if (!result) {
+      try {
+        result = await request(base, '/auth/login', {
+          method: 'POST',
+          body: { usernameOrEmail: username.trim(), password },
+        });
+      } catch (e) {
+        throw new Error(
+          e.status
+            ? 'Check your sign-in details and try again.'
+            : 'Unable to reach OBHL. Check your connection.',
+        );
+      }
+      if (result.mustChangePassword) {
+        setPending(result);
+        return;
+      }
+    } else {
+      if (next.length < 8 || next !== confirm)
+        throw new Error('Enter matching passwords of at least eight characters.');
+      if (!result.hasSecurityQuestion && (!question.trim() || !answer.trim()))
+        throw new Error('Enter a recovery question and answer.');
+      await request(base, '/auth/change-password', {
+        method: 'POST',
+        token: result.token,
+        body: {
+          oldPassword: password,
+          newPassword: next,
+          ...(!result.hasSecurityQuestion && {
+            securityQuestion: question.trim(),
+            securityAnswer: answer.trim(),
+          }),
+        },
+      });
+    }
+    await login({ id: result.user.id, token: result.token });
+    navigation.goBack();
+  }
+  const codes = assignedLeagueCodes(member?.memberships || []);
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
+        {!!warning && <Text style={s.detail}>{warning}</Text>}
+        {session ? (
+          <>
+            <Text style={s.title}>{member?.username || 'My account'}</Text>
+            {member ? (
+              <>
+                <Picker
+                  label="Preferred league"
+                  value={member.preferred || 'Automatic'}
+                  items={[
+                    { id: 'auto', name: 'Automatic' },
+                    ...codes.map((code) => ({ id: code, name: code })),
+                  ]}
+                  choose={(item) => run(() => prefer(item.id === 'auto' ? null : item.id))}
+                />
+                <Text style={s.detail}>Sets the league you see first on Home, Games and Standings.</Text>
+                {member.memberships.map((m) => (
+                  <View key={m.seasonId} style={s.card}>
+                    <Text style={s.label}>{m.leagueCode} League</Text>
+                    <Text style={s.body}>{m.sessionName}</Text>
+                    <Text style={s.detail}>{m.roles.join(' · ') || 'Member'}</Text>
+                  </View>
+                ))}
+              </>
+            ) : (
+              <Button title="Refresh account" onPress={refresh} />
+            )}
+            <Button
+              title="Sign out"
+              secondary
+              disabled={busy}
+              onPress={() =>
+                run(async () => {
+                  await logout();
+                  navigation.goBack();
+                })
+              }
+            />
+          </>
+        ) : (
+          <>
+            <Text style={s.title}>{pending ? 'Set your password' : 'My OBHL'}</Text>
+            {!base ? (
+              <Text style={s.body}>
+                Try Alex’s C team schedule and D goalie shifts with a fictional account.
+              </Text>
+            ) : pending ? (
+              <>
+                <Field
+                  label="New password"
+                  value={next}
+                  onChangeText={setNext}
+                  secret
+                  autoComplete="new-password"
+                />
+                <Field label="Confirm new password" value={confirm} onChangeText={setConfirm} secret />
+                {!pending.hasSecurityQuestion && (
+                  <>
+                    <Field label="Recovery question" value={question} onChangeText={setQuestion} />
+                    <Field label="Answer" value={answer} onChangeText={setAnswer} secret />
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <Field
+                  label="Username or email"
+                  value={username}
+                  onChangeText={setUsername}
+                  autoComplete="username"
+                />
+                <Field
+                  label="Password"
+                  value={password}
+                  onChangeText={setPassword}
+                  secret
+                  autoComplete="current-password"
+                  onSubmitEditing={() => run(signIn)}
+                />
+              </>
+            )}
+            <Button
+              disabled={busy}
+              title={
+                busy
+                  ? 'Please wait…'
+                  : !base
+                    ? 'Try demo member'
+                    : pending
+                      ? 'Save and continue'
+                      : 'Sign in'
+              }
+              onPress={() => run(signIn)}
+            />
+          </>
+        )}
+        {!!error && (
+          <Text accessibilityRole="alert" style={s.body}>
+            {error}
+          </Text>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}

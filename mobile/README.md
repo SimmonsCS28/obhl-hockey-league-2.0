@@ -1,10 +1,10 @@
-# OBHL phone preview
+# OBHL for iPhone and Android
 
-A React Native / Expo starter for iPhone and Android. **Home** shows league news and game highlights. **Games** lists the schedule and final scores. Both use League → Session selectors and pull-to-refresh. The preview is read-only. [Architecture, member flows and release plan](../arch/phone-app.md)
+The Expo member beta shares the website’s gateway, accounts and league rules. [Phone architecture and UI review](../arch/phone-app.md)
 
-## Try it on a phone
+## Try the demo
 
-From this worktree, use Node 24 and keep the phone and computer on the same Wi-Fi.
+From the repository root, use Node 24.
 
 ```sh
 cd mobile
@@ -12,21 +12,27 @@ npm ci
 npm start
 ```
 
-Scan the terminal QR code with the iPhone Camera or the Android Expo Go scanner. Use an Expo Go version compatible with the SDK in [package.json](package.json), or a matching development build. [Expo device instructions](https://docs.expo.dev/get-started/start-developing/)
+Scan the QR code on the same Wi-Fi with iPhone Camera or the Android Expo Go scanner. Use an Expo Go release compatible with the SDK in [package.json](package.json). For a browser preview run `npm run preview`. [Expo device setup](https://docs.expo.dev/get-started/start-developing/)
 
-The **DEMO** label means the app uses fictional games and notices bundled with the app. Switch C to D in Winter. The arena notice stays and the team notice changes. Pick B to see the empty schedule, then C → Summer for a final score.
+1. Tap **Sign in → Try demo member**. Alex’s D goalie game appears above the C feed. Open it, then go back. C stays selected.
+2. Open **My Week**, filter to D and open a game. Back restores the filter. Switch to Games for public schedules.
+3. Open **Standings**, tap a team, then a game. A game has the same detail screen from every entry point.
+4. Under League, choose **Browse all leagues → B**. The league-wide notice remains visible with an empty schedule.
 
-## Connect to the multi-league gateway
+## Use the local gateway
 
-Set `EXPO_PUBLIC_API_BASE_URL` in an ignored `mobile/.env.local` to a reachable gateway URL ending in `/api/v1`. Restart Metro and reload. For the local review stack, an iOS simulator can use `http://127.0.0.1:19000/api/v1`. Android Emulator uses `10.0.2.2` for the host. On a physical phone use a reachable HTTPS development gateway. Loopback on a phone refers to the phone itself. Public Expo settings are bundled with the app.
+Set `EXPO_PUBLIC_API_BASE_URL` in ignored `mobile/.env.local` to a reachable gateway ending in `/api/v1`. Restart Metro and reload. Remove the setting to return to the fictional demo. A failed gateway request shows a retry action.
 
-The preview loads public data whenever that URL is set. A failed request shows Retry. Remove the setting and restart Metro to restore the demo. Sign-in, personal schedules, push and game edits are planned.
+The local review stack uses port 19000. The iOS simulator can use `http://127.0.0.1:19000/api/v1`. Android Emulator uses `10.0.2.2` for its host. On a physical phone use a reachable HTTPS development gateway. The browser preview needs same-origin forwarding or an allowed gateway origin. Only put public configuration in Expo variables.
 
-## Local checks
+Use [fictional fixture accounts](../arch/README.md#local-fictional-fixture-and-accounts) for local tests. Try `demo.multi` and `demo.scorekeeper`. Account changes such as a preferred league or first-login password update write to the configured gateway.
 
-```sh
-npm test
-npm run bundle
-```
+## Structure and checks
 
-The tests cover league changes, empty leagues, Central time, scores, announcement text and request failures. The export produces iOS and Android JavaScript bundles under ignored `dist/`. Keep the sibling `frontend/src/utils` directory available to Metro. It provides the same selection and time helpers the website uses.
+- `src/App.jsx` owns navigation, account state and public selection. `screens.jsx`, `Account.jsx` and `ui.jsx` contain phone views.
+- `hockey.mjs` and `member.mjs` handle gateway data and schedule rules. `state.js` handles refresh and `session.js` handles device storage. `demo.mjs` supplies the offline example.
+- Metro reads pure utilities and the league logo from the sibling frontend. Run builds from a checkout of the monorepo.
+- `npm test` runs the phone tests. `npm run bundle` exports both native JavaScript bundles. The Phone app CI job runs both after a clean install.
+- Installed builds handle `obhl://game/428` and the preview, live and recap path variants. Substitute a real game ID. Expo Go uses its own development URL. Verify the registered scheme with an installed development build.
+
+Push alerts, shift responses, scoring and store signing remain future work.
