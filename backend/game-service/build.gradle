@@ -36,7 +36,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	
 	// Spring Cloud
-	implementation 'org.springframework.cloud:spring-cloud-starter-openfeign:4.3.3'
+	implementation 'org.springframework.cloud:spring-cloud-starter-openfeign:5.1.0'
 	implementation 'io.github.openfeign:feign-httpclient:13.18'
 	
 	// Database
