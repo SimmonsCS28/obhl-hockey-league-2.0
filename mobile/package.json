@@ -1,0 +1,20 @@
+{
+  "name": "obhl-phone",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo start --ios",
+    "android": "expo start --android",
+    "test": "node --test tests/*.test.mjs",
+    "bundle": "expo export --platform ios && expo export --platform android --output-dir dist/android"
+  },
+  "dependencies": {
+    "expo": "~58.1.1",
+    "htmlparser2": "^10.0.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1"
+  }
+}
