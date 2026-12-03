@@ -10,7 +10,7 @@ The gateway owns membership, permissions and writes. The phone uses ordinary mem
 
 ## Routes and return behavior
 
-A native stack sits above four persistent tabs. The tabs retain scroll position. Home, Games and Standings share a public selection. My Week keeps a personal session and league filter. Opening a detail pushes an ID onto the stack. A cold game link starts with Home underneath so Back has a destination.
+A native stack sits above four persistent tabs. The tabs retain scroll position. Home, Games and Standings share a public selection. Sign-in opens My OBHL. Its personal filters carry into My Week and stay independent of public browsing. Opening a detail pushes an ID onto the stack. A cold game link starts with Home underneath so Back has a destination.
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,8 @@ flowchart LR
 
 | Destination | Route | Behavior |
 | --- | --- | --- |
-| Home | `/` | Lead with the next personal game across leagues. Offer a direct shortcut for every other game with the same puck drop. Show OBHL and selected-league news. |
+| Home | `/` | Browse the league overview, games, results and OBHL plus selected-league news. |
+| My OBHL | `/me` | Show the member’s next game, simultaneous commitments, team ranks, latest result and notices across their selected memberships. Show each OBHL-wide notice once. |
 | Games | `/games` | Browse League → Session, live games, upcoming games, results and schedule changes. Empty leagues retain their announcement audience. |
 | Standings | `/standings` | Use the website’s team ranking. Tap a team to see its schedule. |
 | My Week | `/week` | Combine team games and staff work. Default to all assigned leagues in the session. A person working and playing one game gets one card. |

@@ -58,8 +58,9 @@ function announcementContent(html) {
 }
 
 export async function noticesFor(base, leagueId, signal) {
+  const audience = leagueId == null ? '' : '&leagueDefinitionId=' + leagueId;
   const rows = base
-    ? await get(base, '/announcements?activeOnly=true&leagueDefinitionId=' + leagueId, signal)
+    ? await get(base, '/announcements?activeOnly=true' + audience, signal)
     : demo.notices;
   return rows
     .filter((row) => row.leagueDefinitionId == null || row.leagueDefinitionId === leagueId)
@@ -67,6 +68,23 @@ export async function noticesFor(base, leagueId, signal) {
       ...row,
       ...announcementContent(row.content),
     }));
+}
+
+// Each league response contains the same OBHL-wide posts.
+export async function memberNotices(base, audience, signal) {
+  const ids = audience ? audience.split(',').map(Number) : [null];
+  const feeds = await Promise.allSettled(ids.map((id) => noticesFor(base, id, signal)));
+  if (feeds.every((feed) => feed.status === 'rejected')) throw new Error('Announcements unavailable');
+  const unique = new Map();
+  for (const feed of feeds) {
+    for (const notice of feed.value || []) unique.set(notice.id, notice);
+  }
+  return {
+    rows: [...unique.values()].sort((a, b) =>
+      String(b.startDate || b.createdAt || '').localeCompare(String(a.startDate || a.createdAt || '')),
+    ),
+    partial: feeds.some((feed) => feed.status === 'rejected'),
+  };
 }
 
 function namedGame(game, names) {

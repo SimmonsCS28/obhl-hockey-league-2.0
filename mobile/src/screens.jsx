@@ -14,7 +14,7 @@ import {
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import Icon from '@expo/vector-icons/Ionicons';
 import { assignedLeagueCodes, seasonForLeague } from '../../frontend/src/utils/leagueSelection';
-import { competition, gameById, sections } from './hockey.mjs';
+import { competition, gameById, memberNotices, sections } from './hockey.mjs';
 import { nextGame, sessionKey, simultaneousGames } from './member.mjs';
 import { LeagueContext, useFeed } from './state';
 import { Button, GameCard, Picker, s, mint, when } from './ui';
@@ -119,68 +119,20 @@ function MemberStatus() {
     </>
   );
 }
-export function Home({ navigation }) {
-  const { session, member, league, season, board, news } = useContext(LeagueContext);
-  const personal = nextGame(member?.games || []);
-  const simultaneous = simultaneousGames(member?.games || [], personal);
-  const games = board.data?.games || [];
-  const next = nextGame(games);
-  const live = games.filter(
-    (g) => g.status === 'in_progress' && g.id !== personal?.id && g.id !== next?.id,
-  );
-  const last = games.filter((g) => g.status === 'completed').at(-1);
+function Announcements({ news, rows }) {
+  const { data } = useContext(LeagueContext);
+  const leagues = data?.leagues || [];
   return (
-    <Page refreshing={board.refreshing || news.refreshing}>
-      {session && (
-        <>
-          <MemberStatus />
-          {personal && (
-            <>
-              <Text style={s.title}>
-                {personal.status === 'in_progress' ? 'Your live game' : 'Your next game'}
-              </Text>
-              <GameCard game={personal} featured />
-              {simultaneous.map((other) => (
-                <Pressable
-                  key={other.id}
-                  accessibilityRole="button"
-                  style={[s.card, s.row]}
-                  onPress={() => navigation.navigate('Game', { id: String(other.id) })}
-                >
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={[s.label, { color: '#ffd395' }]}>
-                      Same start time · {other.leagueCode} League
-                    </Text>
-                    <Text style={s.body}>
-                      {other.away} at {other.home}
-                    </Text>
-                    <Text style={s.detail}>{[other.venue, other.rink].filter(Boolean).join(' · ')}</Text>
-                  </View>
-                  <Icon name="chevron-forward" size={20} color={mint} />
-                </Pressable>
-              ))}
-            </>
-          )}
-        </>
-      )}
-      <Text style={personal ? s.heading : s.title}>Around the league</Text>
-      <Filters />
-      <Status feed={board} label="Games" />
-      {next && next.id !== personal?.id && !simultaneous.some((g) => g.id === next.id) && (
-        <GameCard game={{ ...next, leagueCode: league?.code }} featured={!personal} />
-      )}
-      {live.map((game) => (
-        <GameCard key={game.id} game={{ ...game, leagueCode: league.code }} />
-      ))}
-      {league && !season && <Text style={s.detail}>No sessions for {league.code} League yet.</Text>}
-      {season && board.data && !next && !last && <Text style={s.detail}>No upcoming games.</Text>}
+    <>
       <Text style={s.heading}>Announcements</Text>
       <Status feed={news} label="Announcements" />
-      {news.data?.length === 0 && <Text style={s.detail}>No current announcements.</Text>}
-      {news.data?.map((n) => (
+      {rows?.length === 0 && <Text style={s.detail}>No current announcements.</Text>}
+      {rows?.map((n) => (
         <View key={n.id} style={s.card}>
           <Text style={s.label}>
-            {n.leagueDefinitionId == null ? 'OBHL-wide' : league.code + ' League'}
+            {n.leagueDefinitionId == null
+              ? 'OBHL-wide'
+              : leagues.find((l) => l.id === n.leagueDefinitionId)?.code + ' League'}
           </Text>
           <Text style={s.heading}>{n.title}</Text>
           <Text style={s.body}>{n.text}</Text>
@@ -198,6 +150,28 @@ export function Home({ navigation }) {
           ))}
         </View>
       ))}
+    </>
+  );
+}
+
+export function Home() {
+  const { league, season, board, news } = useContext(LeagueContext);
+  const games = board.data?.games || [];
+  const next = nextGame(games);
+  const live = games.filter((g) => g.status === 'in_progress' && g.id !== next?.id);
+  const last = games.filter((g) => g.status === 'completed').at(-1);
+  return (
+    <Page refreshing={board.refreshing || news.refreshing}>
+      <Text style={s.title}>Around the league</Text>
+      <Filters />
+      <Status feed={board} label="Games" />
+      {next && <GameCard game={{ ...next, leagueCode: league?.code }} featured />}
+      {live.map((game) => (
+        <GameCard key={game.id} game={{ ...game, leagueCode: league.code }} />
+      ))}
+      {league && !season && <Text style={s.detail}>No sessions for {league.code} League yet.</Text>}
+      {season && board.data && !next && !last && <Text style={s.detail}>No upcoming games.</Text>}
+      <Announcements news={news} rows={news.data} />
       {last && (
         <>
           <Text style={s.heading}>Latest result</Text>
@@ -205,6 +179,77 @@ export function Home({ navigation }) {
         </>
       )}
     </Page>
+  );
+}
+
+function PersonalOverview({ games, scoped, selected, code }) {
+  const navigation = useNavigation();
+  const { member, data, revision } = useContext(LeagueContext);
+  const codes = assignedLeagueCodes(scoped);
+  const audience = (data?.leagues || [])
+    .filter((l) => codes.includes(l.code))
+    .map((l) => l.id)
+    .join(',');
+  const news = useFeed(memberNotices, audience, revision, Boolean(data));
+  const personal = nextGame(games);
+  const simultaneous = simultaneousGames(games, personal);
+  const last = games.filter((g) => g.status === 'completed').at(-1);
+  const teams = (member.teams || []).filter((team) => scoped.some((m) => m.seasonId === team.seasonId));
+  return (
+    <>
+      {personal ? (
+        <>
+          <Text style={s.heading}>
+            {personal.status === 'in_progress' ? 'Your live game' : 'Your next game'}
+          </Text>
+          <GameCard game={personal} featured />
+          {simultaneous.map((other) => (
+            <Pressable
+              key={other.id}
+              accessibilityRole="button"
+              style={[s.card, s.row]}
+              onPress={() => navigation.navigate('Game', { id: String(other.id) })}
+            >
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={[s.label, { color: '#ffd395' }]}>
+                  Same start time · {other.leagueCode} League
+                </Text>
+                <Text style={s.body}>
+                  {other.away} at {other.home}
+                </Text>
+                <Text style={s.detail}>{[other.venue, other.rink].filter(Boolean).join(' · ')}</Text>
+              </View>
+              <Icon name="chevron-forward" size={20} color={mint} />
+            </Pressable>
+          ))}
+        </>
+      ) : (
+        <Text style={s.detail}>
+          {scoped.length ? 'No upcoming games or shifts.' : 'No active league assignments.'}
+        </Text>
+      )}
+      <Button
+        title="My Week · Full schedule"
+        secondary
+        onPress={() => navigation.navigate('Week', { selected, code })}
+      />
+      {teams.length > 0 && (
+        <Text style={s.heading}>{teams.length === 1 ? 'Your team' : 'Your teams'}</Text>
+      )}
+      {teams.map((team) => (
+        <TeamRow key={team.id} team={team} rank={team.rank} seasonId={team.seasonId} />
+      ))}
+      {last && (
+        <>
+          <Text style={s.heading}>
+            {last.outcome ? 'Latest result · ' + last.outcome : 'Latest result'}
+          </Text>
+          <GameCard game={last} />
+        </>
+      )}
+      <Announcements news={news} rows={news.data?.rows} />
+      {news.data?.partial && <Text style={s.detail}>Some league announcements could not refresh.</Text>}
+    </>
   );
 }
 export function Games() {
@@ -232,8 +277,9 @@ function TeamRow({ team, rank, seasonId }) {
       style={[s.card, s.row]}
       onPress={() => navigation.navigate('Team', { seasonId: String(seasonId), id: String(team.id) })}
     >
-      <Text style={s.label}>{rank}</Text>
+      <Text style={s.label}>#{rank}</Text>
       <View style={{ flex: 1 }}>
+        {team.leagueCode && <Text style={s.label}>{team.leagueCode} League</Text>}
         <Text style={[s.body, { fontWeight: '700' }]}>{team.name}</Text>
         <Text style={s.detail}>
           {(team.wins || 0) + (team.overtimeWins || 0)} W ·{' '}
@@ -259,19 +305,25 @@ export function Standings() {
     </Page>
   );
 }
-export function Week({ navigation }) {
+export function Member() {
   const { session } = useContext(LeagueContext);
-  return <MemberWeek key={session?.id ?? 'guest'} navigation={navigation} />;
+  return <MemberSchedule key={session?.id ?? 'guest'} overview />;
 }
 
-function MemberWeek({ navigation }) {
+export function Week({ route }) {
+  const { session } = useContext(LeagueContext);
+  return <MemberSchedule key={session?.id ?? 'guest'} initialFilter={route.params} />;
+}
+
+function MemberSchedule({ overview = false, initialFilter }) {
+  const navigation = useNavigation();
   const { session, member, data } = useContext(LeagueContext);
-  const [selected, setSelected] = useState(null),
-    [code, setCode] = useState('All');
+  const [selected, setSelected] = useState(initialFilter?.selected ?? null);
+  const [code, setCode] = useState(initialFilter?.code ?? 'All');
   if (!session)
     return (
       <Page>
-        <Text style={s.title}>My Week</Text>
+        <Text style={s.title}>My OBHL</Text>
         <Text style={s.body}>See your teams, scores and shifts across leagues.</Text>
         <Button title="Sign in" onPress={() => navigation.navigate('Account')} />
       </Page>
@@ -303,7 +355,12 @@ function MemberWeek({ navigation }) {
     ) || [];
   return (
     <Page>
-      <Text style={s.title}>My Week</Text>
+      {overview && (
+        <>
+          <Text style={s.label}>My OBHL</Text>
+          <Text style={s.title}>{member?.username}</Text>
+        </>
+      )}
       <MemberStatus />
       {current && (
         <View style={[s.row, { flexWrap: 'wrap', alignItems: 'stretch' }]}>
@@ -324,16 +381,24 @@ function MemberWeek({ navigation }) {
           />
         </View>
       )}
-      {member && (
-        <Groups
-          games={games}
-          empty={
-            memberships.length
-              ? 'No games or shifts in this selection.'
-              : 'No active league assignments.'
-          }
-        />
-      )}
+      {member &&
+        (overview ? (
+          <PersonalOverview
+            games={games}
+            scoped={scoped.filter((m) => active === 'All' || m.leagueCode === active)}
+            selected={current?.id}
+            code={active}
+          />
+        ) : (
+          <Groups
+            games={games}
+            empty={
+              memberships.length
+                ? 'No games or shifts in this selection.'
+                : 'No active league assignments.'
+            }
+          />
+        ))}
     </Page>
   );
 }

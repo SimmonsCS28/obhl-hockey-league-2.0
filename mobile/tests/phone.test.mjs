@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { catalog, competition, noticesFor, sections } from '../src/hockey.mjs';
+import { catalog, competition, memberNotices, noticesFor, sections } from '../src/hockey.mjs';
 import { preferredSeason, seasonForLeague } from '../../frontend/src/utils/leagueSelection.js';
 import { fmtGameTime } from '../../frontend/src/utils/gameTime.js';
 import {
@@ -154,4 +154,41 @@ test('announcement links have readable labels and retain web destinations', asyn
   assert.deepEqual((await noticesFor('gateway', 1))[0].links, [
     { label: 'Rink map', url: 'https://example.org/rink' },
   ]);
+});
+
+test('member overview shows the roster team rank and the result from that team’s side', async () => {
+  const member = await loadMember(null, { id: 100 });
+  assert.deepEqual(
+    member.teams.map((t) => [t.name, t.rank, t.leagueCode]),
+    [['North Stars', 1, 'C']],
+  );
+  assert.equal(member.games.find((g) => g.id === 4).outcome, 'Loss');
+  assert.equal(member.games.find((g) => g.id === 2).outcome, undefined);
+});
+
+test('personal news merges assigned leagues once and respects a single-league or empty filter', async () => {
+  for (const [audience, expected] of [
+    ['2,3', [1, 2, 3]],
+    ['3', [1, 3]],
+    ['', [1]],
+  ]) {
+    const feed = await memberNotices(null, audience);
+    assert.equal(feed.partial, false);
+    assert.deepEqual(
+      feed.rows.map((row) => row.id),
+      expected,
+    );
+  }
+});
+
+test('a single unavailable league still leaves the other member notices readable', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    url.endsWith('=2') ? Response.json([{ id: 1 }]) : new Response('', { status: 503 }),
+  );
+  const feed = await memberNotices('gateway', '2,3');
+  assert.equal(feed.partial, true);
+  assert.deepEqual(
+    feed.rows.map((row) => row.id),
+    [1],
+  );
 });

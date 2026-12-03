@@ -1,6 +1,6 @@
 # OBHL for iPhone and Android
 
-The Expo member beta shares the website’s gateway, accounts and league rules. [Phone architecture and UI review](../arch/phone-app.md)
+Home is the public league overview. My OBHL is the signed-in member overview. The Expo member beta shares the website’s gateway, accounts and league rules. [Phone architecture and UI review](../arch/phone-app.md)
 
 ## Try the demo
 
@@ -14,8 +14,8 @@ npm start
 
 Scan the QR code on the same Wi-Fi with iPhone Camera or the Android Expo Go scanner. Use an Expo Go release compatible with the SDK in [package.json](package.json). For a browser preview run `npm run preview`. [Expo device setup](https://docs.expo.dev/get-started/start-developing/)
 
-1. Tap **Sign in → Try demo member**. Alex’s D goalie game appears above the C feed. Open it, then go back. C stays selected.
-2. Open **My Week**, filter to D and open a game. Back restores the filter. Switch to Games for public schedules.
+1. Tap **Sign in → Try demo member**. You land on **My OBHL**. Alex’s D goalie shift comes first, followed by the C team standing, the latest team result and notices from both leagues.
+2. Filter **My OBHL** to D, then open **My Week · Full schedule**. The schedule inherits D. Back restores the personal overview. Home keeps its own public league selection.
 3. Open **Standings**, tap a team, then a game. A game has the same detail screen from every entry point.
 4. Under League, choose **Browse all leagues → B**. The league-wide notice remains visible with an empty schedule.
 

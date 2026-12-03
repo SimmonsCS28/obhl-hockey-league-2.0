@@ -11,12 +11,12 @@ import { defaultSeason, loadMember } from './member.mjs';
 import { base, restore, saveSession, readWeek, saveWeek, clearWeek } from './session';
 import { dark, ice, mint, s } from './ui';
 import { Account } from './Account';
-import { Home, Games, Standings, Week, Game, Team } from './screens';
+import { Home, Games, Standings, Member, Week, Game, Team } from './screens';
 import { LeagueContext, useFeed } from './state';
 
 const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
-const icons = { Home: 'home', Games: 'calendar', Standings: 'podium', 'My Week': 'person' };
+const icons = { Home: 'home', Games: 'calendar', Standings: 'podium', 'My OBHL': 'person' };
 const theme = {
   ...DarkTheme,
   colors: {
@@ -35,8 +35,9 @@ const linking = {
     screens: {
       League: {
         path: '',
-        screens: { Home: '', Games: 'games', Standings: 'standings', 'My Week': 'week' },
+        screens: { Home: '', Games: 'games', Standings: 'standings', 'My OBHL': 'me' },
       },
+      Week: 'week',
       Game: { path: 'game/:id', alias: ['game/:id/preview', 'game/:id/live', 'game/:id/recap'] },
       Team: 'team/:seasonId/:id',
       Account: 'account',
@@ -68,10 +69,12 @@ function Header({ navigation }) {
   );
 }
 function League() {
+  const { session } = useContext(LeagueContext);
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   return (
     <Tabs.Navigator
+      initialRouteName={session ? 'My OBHL' : 'Home'}
       backBehavior="history"
       screenOptions={({ route }) => ({
         header: (props) => <Header {...props} />,
@@ -100,7 +103,7 @@ function League() {
       <Tabs.Screen name="Home" component={Home} />
       <Tabs.Screen name="Games" component={Games} />
       <Tabs.Screen name="Standings" component={Standings} />
-      <Tabs.Screen name="My Week" component={Week} />
+      <Tabs.Screen name="My OBHL" component={Member} />
     </Tabs.Navigator>
   );
 }
@@ -243,6 +246,7 @@ export default function App() {
               }}
             >
               <Stack.Screen name="League" component={League} options={{ headerShown: false }} />
+              <Stack.Screen name="Week" component={Week} options={{ title: 'My Week' }} />
               <Stack.Screen name="Game" component={Game} options={{ title: 'Game details' }} />
               <Stack.Screen name="Team" component={Team} options={{ title: 'Team schedule' }} />
               <Stack.Screen name="Account" component={Account} />

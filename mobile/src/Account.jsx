@@ -47,7 +47,7 @@ export function Account({ navigation }) {
   async function signIn() {
     if (!base) {
       await login({ id: 100, preferred: 'C' });
-      navigation.goBack();
+      navigation.popTo('League', { screen: 'My OBHL' });
       return;
     }
     let result = pending;
@@ -87,7 +87,7 @@ export function Account({ navigation }) {
       });
     }
     await login({ id: result.user.id, token: result.token });
-    navigation.goBack();
+    navigation.popTo('League', { screen: 'My OBHL' });
   }
   const codes = assignedLeagueCodes(member?.memberships || []);
   return (

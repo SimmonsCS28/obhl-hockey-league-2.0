@@ -64,8 +64,16 @@ export function personalGames(games, membership, shifts, userId) {
     }
     if (!roles.size) return [];
     const { id, seasonId, away, home, venue, rink, gameDate, status, homeScore, awayScore } = game;
+    const homeTeam = membership.teamIds?.includes(game.homeTeamId);
+    const awayTeam = membership.teamIds?.includes(game.awayTeamId);
+    let outcome;
+    if (status === 'completed' && homeTeam !== awayTeam && homeScore != null && awayScore != null) {
+      const margin = homeTeam ? homeScore - awayScore : awayScore - homeScore;
+      outcome = margin > 0 ? 'Win' : margin < 0 ? 'Loss' : 'Tie';
+    }
     return [
       {
+        outcome,
         id,
         seasonId,
         away,
@@ -126,14 +134,35 @@ export async function loadMember(base, session, signal) {
   const memberships = rows.filter((m) => m.status === 'active');
   const results = await Promise.allSettled(
     memberships.map(async (m) => {
-      const { games } = await competition(base, m.seasonId, signal);
+      const { games, teams } = await competition(base, m.seasonId, signal);
       // Imported registrations can predate an explicit membership-to-team link.
       let teamIds = m.teamIds;
       if (base && !teamIds?.length && m.roles.includes('PLAYER')) {
         const dashboard = await read('/user/dashboard?seasonId=' + m.seasonId);
         if (dashboard.team) teamIds = [dashboard.team.id];
       }
-      return personalGames(games, { ...m, teamIds }, shifts || [], session.id);
+      return {
+        games: personalGames(games, { ...m, teamIds }, shifts || [], session.id),
+        teams: teams.flatMap((team, index) =>
+          teamIds?.includes(team.id)
+            ? [
+                {
+                  id: team.id,
+                  name: team.name,
+                  seasonId: m.seasonId,
+                  leagueCode: m.leagueCode,
+                  rank: index + 1,
+                  points: team.points,
+                  wins: team.wins,
+                  losses: team.losses,
+                  overtimeWins: team.overtimeWins,
+                  overtimeLosses: team.overtimeLosses,
+                  ties: team.ties,
+                },
+              ]
+            : [],
+        ),
+      };
     }),
   );
   const missing = memberships
@@ -144,7 +173,8 @@ export async function loadMember(base, session, signal) {
     username: profile.username,
     memberships,
     preferred: preference.leagueCode,
-    games: results.flatMap((r) => r.value || []).sort(byDate),
+    games: results.flatMap((r) => r.value?.games || []).sort(byDate),
+    teams: results.flatMap((r) => r.value?.teams || []),
     missing,
     updated: Date.now(),
   };
