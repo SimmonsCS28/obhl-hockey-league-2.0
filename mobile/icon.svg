@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#10151b"/>
+  <g transform="translate(512 512) rotate(-9)">
+    <path d="M-290 -188H290" stroke="#f34d55" stroke-width="30"/>
+    <path d="M-290 188H290" stroke="#a5dec1" stroke-width="30"/>
+    <text y="103" text-anchor="middle" font-family="Impact, sans-serif" font-size="260" fill="#fff" textLength="580" lengthAdjust="spacingAndGlyphs">OBHL</text>
+  </g>
+</svg>

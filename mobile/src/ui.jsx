@@ -1,8 +1,18 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
+import { resolveTeamColor } from '../../frontend/src/constants/teamColors.js';
+import { rinkLabel } from './hockey.mjs';
 import { fmtGameDateTime } from '../../frontend/src/utils/gameTime';
 
 export const mint = '#a3dfc0',
@@ -148,6 +158,27 @@ export function when(game) {
   });
   return value ? value + ' CT' : 'Time pending';
 }
+export function Jersey({ color }) {
+  const fill = resolveTeamColor(color);
+  return (
+    <View
+      accessible={false}
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: ice,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Icon name="shirt" size={24} color={fill} />
+      <View style={{ position: 'absolute' }}>
+        <Icon name="shirt-outline" size={24} color={dark} />
+      </View>
+    </View>
+  );
+}
 export function GameCard({ game, featured = false, detail = false }) {
   const navigation = useNavigation();
   const live = game.status === 'in_progress',
@@ -174,6 +205,7 @@ export function GameCard({ game, featured = false, detail = false }) {
       {['away', 'home'].map((side) => (
         <View key={side} style={s.row}>
           <Text style={[s.detail, { minWidth: 44 }]}>{side === 'away' ? 'Away' : 'Home'}</Text>
+          <Jersey color={game[side + 'TeamColor']} />
           <Text style={[s.body, { flex: 1, fontWeight: '700', fontSize: 18 }]}>{game[side]}</Text>
           {(live || final) && (
             <Text style={[s.body, { fontWeight: '900', fontSize: 20 }]}>
@@ -182,9 +214,7 @@ export function GameCard({ game, featured = false, detail = false }) {
           )}
         </View>
       ))}
-      <Text style={s.detail}>
-        {[game.venue, game.rink].filter(Boolean).join(' · ') || 'Rink pending'}
-      </Text>
+      <Text style={s.detail}>{rinkLabel(game.rink)}</Text>
     </>
   );
   if (detail) return <View style={s.card}>{content}</View>;

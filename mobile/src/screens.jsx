@@ -14,10 +14,20 @@ import {
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import Icon from '@expo/vector-icons/Ionicons';
 import { assignedLeagueCodes, seasonForLeague } from '../../frontend/src/utils/leagueSelection';
-import { competition, gameById, memberNotices, sections } from './hockey.mjs';
+import {
+  arenaAddress,
+  directions,
+  rinkLabel,
+  competition,
+  gameById,
+  memberNotices,
+  sections,
+} from './hockey.mjs';
 import { nextGame, sessionKey, simultaneousGames } from './member.mjs';
+import { base } from './session';
 import { LeagueContext, useFeed } from './state';
-import { Button, GameCard, Picker, s, mint, when } from './ui';
+import { canPractice } from './scorebook.mjs';
+import { Jersey, Button, GameCard, Picker, s, mint, when } from './ui';
 
 function Page({ children, refreshing = false }) {
   const { refresh, warning } = useContext(LeagueContext);
@@ -203,6 +213,7 @@ function PersonalOverview({ games, scoped, selected, code }) {
             {personal.status === 'in_progress' ? 'Your live game' : 'Your next game'}
           </Text>
           <GameCard game={personal} featured />
+          {canPractice(member, personal.seasonId) && <ScoreButton game={personal} />}
           {simultaneous.map((other) => (
             <Pressable
               key={other.id}
@@ -217,7 +228,7 @@ function PersonalOverview({ games, scoped, selected, code }) {
                 <Text style={s.body}>
                   {other.away} at {other.home}
                 </Text>
-                <Text style={s.detail}>{[other.venue, other.rink].filter(Boolean).join(' · ')}</Text>
+                <Text style={s.detail}>{rinkLabel(other.rink)}</Text>
               </View>
               <Icon name="chevron-forward" size={20} color={mint} />
             </Pressable>
@@ -252,11 +263,14 @@ function PersonalOverview({ games, scoped, selected, code }) {
     </>
   );
 }
-export function Games() {
-  const { board, season } = useContext(LeagueContext);
+export function Games({ navigation }) {
+  const { board, season, member } = useContext(LeagueContext);
   return (
     <Page refreshing={board.refreshing}>
       <Text style={s.title}>Games</Text>
+      {!base && season?.id === 12 && canPractice(member, 12) && (
+        <Button title="Try scorekeeping" secondary onPress={() => navigation.navigate('Practice')} />
+      )}
       <Filters />
       <Status feed={board} label="Games" />
       {board.data && (
@@ -278,6 +292,7 @@ function TeamRow({ team, rank, seasonId }) {
       onPress={() => navigation.navigate('Team', { seasonId: String(seasonId), id: String(team.id) })}
     >
       <Text style={s.label}>#{rank}</Text>
+      <Jersey color={team.teamColor} />
       <View style={{ flex: 1 }}>
         {team.leagueCode && <Text style={s.label}>{team.leagueCode} League</Text>}
         <Text style={[s.body, { fontWeight: '700' }]}>{team.name}</Text>
@@ -402,6 +417,19 @@ function MemberSchedule({ overview = false, initialFilter }) {
     </Page>
   );
 }
+function ScoreButton({ game }) {
+  const navigation = useNavigation();
+  return (
+    <Button
+      title="Practice scorekeeping"
+      onPress={() =>
+        !base && game.id === 2
+          ? navigation.navigate('Practice')
+          : navigation.navigate('GamePractice', { id: String(game.id) })
+      }
+    />
+  );
+}
 export function Game({ route, navigation }) {
   const { data, revision, member } = useContext(LeagueContext);
   const [tick, setTick] = useState(0);
@@ -421,15 +449,7 @@ export function Game({ route, navigation }) {
   async function share() {
     const url = Platform.OS === 'web' ? window.location.href : 'obhl://game/' + game.id;
     const message =
-      game.away +
-      ' at ' +
-      game.home +
-      ' · ' +
-      when(game) +
-      ' · ' +
-      [game.venue, game.rink].filter(Boolean).join(' ') +
-      '\n' +
-      url;
+      game.away + ' at ' + game.home + ' · ' + when(game) + ' · ' + rinkLabel(game.rink) + '\n' + url;
     try {
       await Share.share({ message });
     } catch {
@@ -447,17 +467,16 @@ export function Game({ route, navigation }) {
             featured
             game={{ ...game, leagueCode: season?.leagueCode || game.leagueCode }}
           />
-          {!!game.venue && (
-            <Button
-              title="Find rink in Maps"
-              onPress={() =>
-                Linking.openURL(
-                  'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(game.venue),
-                ).catch(() => setMapError(true))
-              }
-            />
+          <Button
+            title="Directions to Sun Prairie Ice Arena"
+            onPress={() => Linking.openURL(directions(Platform.OS)).catch(() => setMapError(true))}
+          />
+          {mapError && (
+            <Text selectable style={s.detail}>
+              Search Maps for {arenaAddress}.
+            </Text>
           )}
-          {mapError && <Text style={s.detail}>Maps unavailable. Search for {game.venue}.</Text>}
+          {canPractice(member, game.seasonId) && <ScoreButton game={game} />}
           <Button title="Share game" secondary onPress={share} />
           {!!shareText && (
             <Text selectable style={s.body}>
@@ -501,7 +520,10 @@ export function Team({ route }) {
           <Text style={s.label}>
             {season?.leagueCode} League · {season?.sessionName || season?.name}
           </Text>
-          <Text style={s.title}>{team.name}</Text>
+          <View style={s.row}>
+            <Jersey color={team.teamColor} />
+            <Text style={[s.title, { flex: 1 }]}>{team.name}</Text>
+          </View>
           <Groups
             games={feed.data.games.filter((g) => [g.homeTeamId, g.awayTeamId].includes(id))}
             empty="No games scheduled."

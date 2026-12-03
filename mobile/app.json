@@ -10,12 +10,23 @@
     ],
     "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "org.oldbuzzardleague.obhl.preview"
     },
     "plugins": [
       "expo-secure-store",
       "expo-font"
     ],
-    "scheme": "obhl"
+    "scheme": "obhl",
+    "extra": {
+      "eas": {
+        "projectId": "dbfb26d1-b286-4aa6-86f6-91c3b7591fee"
+      }
+    },
+    "owner": "oldbuzzardleague",
+    "icon": "./icon.png",
+    "android": {
+      "package": "org.oldbuzzardleague.obhl.preview"
+    }
   }
 }

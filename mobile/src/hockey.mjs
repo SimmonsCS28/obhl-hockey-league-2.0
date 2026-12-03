@@ -2,7 +2,22 @@ import { DomUtils, parseDocument } from 'htmlparser2';
 import { leaguePriority } from '../../frontend/src/utils/leagueSelection.js';
 import { sortByStandings } from '../../frontend/src/utils/standings.js';
 import { parseGameDate } from '../../frontend/src/utils/gameTime.js';
+import { resolveTeamColor } from '../../frontend/src/constants/teamColors.js';
 import { demo } from './demo.mjs';
+
+export const arena = 'Sun Prairie Ice Arena';
+export const arenaAddress = '838 Grove Street, Sun Prairie, WI 53590';
+
+export function rinkLabel(rink) {
+  return rink && rink !== arena ? arena + ' · ' + rink : arena;
+}
+
+export function directions(platform) {
+  const destination = encodeURIComponent(arena + ', ' + arenaAddress);
+  return platform === 'ios'
+    ? 'https://maps.apple.com/?daddr=' + destination
+    : 'https://www.google.com/maps/dir/?api=1&destination=' + destination;
+}
 
 export async function request(base, path, { signal, token, method, body } = {}) {
   const response = await fetch(base + path, {
@@ -87,11 +102,15 @@ export async function memberNotices(base, audience, signal) {
   };
 }
 
-function namedGame(game, names) {
+function namedGame(game, teams) {
+  const away = teams.get(game.awayTeamId);
+  const home = teams.get(game.homeTeamId);
   return {
     ...game,
-    away: names.get(game.awayTeamId) || game.awayTeamName || 'To be decided',
-    home: names.get(game.homeTeamId) || game.homeTeamName || 'To be decided',
+    awayTeamColor: resolveTeamColor(away?.teamColor || game.awayTeamColor),
+    homeTeamColor: resolveTeamColor(home?.teamColor || game.homeTeamColor),
+    away: away?.name || game.awayTeamName || 'To be decided',
+    home: home?.name || game.homeTeamName || 'To be decided',
   };
 }
 
@@ -103,12 +122,12 @@ export async function competition(base, seasonId, signal) {
         get(base, '/teams?seasonId=' + seasonId, signal),
       ])
     : [demo.games, demo.teams.filter((t) => (seasonId === 12 ? t.id >= 2 : t.id < 2))];
-  const names = new Map(teams.map((t) => [t.id, t.name]));
+  const byId = new Map(teams.map((t) => [t.id, t]));
   return {
     teams: sortByStandings(teams),
     games: games
       .filter((g) => g.seasonId === seasonId)
-      .map((g) => namedGame(g, names))
+      .map((g) => namedGame(g, byId))
       .sort(byDate),
   };
 }
@@ -124,7 +143,7 @@ export async function gameById(base, id, signal) {
     : demo.games.find((g) => g.id === Number(id));
   if (!game) throw new Error('Game unavailable');
   const teams = base ? await get(base, '/teams?seasonId=' + game.seasonId, signal) : demo.teams;
-  return namedGame(game, new Map(teams.map((t) => [t.id, t.name])));
+  return namedGame(game, new Map(teams.map((t) => [t.id, t])));
 }
 
 export function sections(games) {

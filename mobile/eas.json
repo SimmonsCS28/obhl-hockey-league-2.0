@@ -1,0 +1,17 @@
+{
+  "cli": { "appVersionSource": "local" },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "environment": "preview",
+      "node": "24.21.0",
+      "env": { "EXPO_PUBLIC_OBHL_DEMO": "1" },
+      "ios": { "simulator": true, "buildConfiguration": "Release" },
+      "android": { "buildType": "apk" }
+    },
+    "iphone": {
+      "extends": "preview",
+      "ios": { "simulator": false }
+    }
+  }
+}

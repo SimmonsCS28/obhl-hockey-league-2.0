@@ -78,6 +78,8 @@ export function personalGames(games, membership, shifts, userId) {
         seasonId,
         away,
         home,
+        awayTeamColor: game.awayTeamColor,
+        homeTeamColor: game.homeTeamColor,
         venue,
         rink,
         gameDate,
@@ -94,9 +96,13 @@ export function personalGames(games, membership, shifts, userId) {
 export async function loadMember(base, session, signal) {
   const read = (path) => request(base, path, { token: session.token, signal });
   // A denied staff action should never end a valid account session.
+  const scoring = !base && session.id === 101;
+  const duty = scoring ? 'SCOREKEEPER' : 'GOALIE';
   let profile;
   try {
-    profile = base ? await read('/auth/profile') : { username: 'Alex Morgan' };
+    profile = base
+      ? await read('/auth/profile')
+      : { username: scoring ? 'Jamie Ellis' : 'Alex Morgan' };
   } catch (error) {
     error.expired = [401, 403].includes(error.status);
     throw error;
@@ -124,12 +130,12 @@ export async function loadMember(base, session, signal) {
             sessionName: 'Winter 2026–27',
             leagueCode: 'D',
             teamIds: [],
-            roles: ['GOALIE'],
+            roles: [duty],
             status: 'active',
           },
         ],
         { leagueCode: session.preferred },
-        [{ gameId: 2, seasonId: 12, role: 'GOALIE', status: 'CONFIRMED' }],
+        [{ gameId: 2, seasonId: 12, role: duty, status: 'CONFIRMED' }],
       ];
   const memberships = rows.filter((m) => m.status === 'active');
   const results = await Promise.allSettled(
@@ -149,6 +155,7 @@ export async function loadMember(base, session, signal) {
                 {
                   id: team.id,
                   name: team.name,
+                  teamColor: team.teamColor,
                   seasonId: m.seasonId,
                   leagueCode: m.leagueCode,
                   rank: index + 1,
@@ -171,6 +178,7 @@ export async function loadMember(base, session, signal) {
   if (!shifts) missing.push('staff assignments');
   return {
     username: profile.username,
+    admin: profile.role === 'ADMIN' || profile.roles?.includes('ADMIN') || false,
     memberships,
     preferred: preference.leagueCode,
     games: results.flatMap((r) => r.value?.games || []).sort(byDate),

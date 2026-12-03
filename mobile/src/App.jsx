@@ -10,6 +10,7 @@ import { catalog, competition, noticesFor, request } from './hockey.mjs';
 import { defaultSeason, loadMember } from './member.mjs';
 import { base, restore, saveSession, readWeek, saveWeek, clearWeek } from './session';
 import { dark, ice, mint, s } from './ui';
+import { Practice, Scorebook } from './Practice';
 import { Account } from './Account';
 import { Home, Games, Standings, Member, Week, Game, Team } from './screens';
 import { LeagueContext, useFeed } from './state';
@@ -37,6 +38,8 @@ const linking = {
         path: '',
         screens: { Home: '', Games: 'games', Standings: 'standings', 'My OBHL': 'me' },
       },
+      ...(!base && { Practice: 'practice', Scorebook: 'practice/:scenario' }),
+      GamePractice: 'game/:id/practice',
       Week: 'week',
       Game: { path: 'game/:id', alias: ['game/:id/preview', 'game/:id/live', 'game/:id/recap'] },
       Team: 'team/:seasonId/:id',
@@ -247,6 +250,25 @@ export default function App() {
             >
               <Stack.Screen name="League" component={League} options={{ headerShown: false }} />
               <Stack.Screen name="Week" component={Week} options={{ title: 'My Week' }} />
+              {!base && (
+                <Stack.Group>
+                  <Stack.Screen
+                    name="Practice"
+                    component={Practice}
+                    options={{ title: 'Scorekeeping demos' }}
+                  />
+                  <Stack.Screen
+                    name="Scorebook"
+                    component={Scorebook}
+                    options={{ title: 'Practice game' }}
+                  />
+                </Stack.Group>
+              )}
+              <Stack.Screen
+                name="GamePractice"
+                component={Scorebook}
+                options={{ title: 'Practice game' }}
+              />
               <Stack.Screen name="Game" component={Game} options={{ title: 'Game details' }} />
               <Stack.Screen name="Team" component={Team} options={{ title: 'Team schedule' }} />
               <Stack.Screen name="Account" component={Account} />

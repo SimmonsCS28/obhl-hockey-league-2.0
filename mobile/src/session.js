@@ -2,7 +2,10 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const base = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/+$/, '');
+export const base =
+  process.env.EXPO_PUBLIC_OBHL_DEMO === '1'
+    ? undefined
+    : process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/+$/, '');
 const key = 'obhl.session';
 const device = deviceStorage();
 
@@ -30,5 +33,6 @@ export function saveSession(session) {
 
 const cacheKey = (session) => 'obhl.week.' + base + '.' + session.id;
 export const readWeek = async (session) => JSON.parse(await AsyncStorage.getItem(cacheKey(session)));
-export const saveWeek = (session, week) => AsyncStorage.setItem(cacheKey(session), JSON.stringify(week));
+export const saveWeek = (session, week) =>
+  AsyncStorage.setItem(cacheKey(session), JSON.stringify(week));
 export const clearWeek = (session) => AsyncStorage.removeItem(cacheKey(session));

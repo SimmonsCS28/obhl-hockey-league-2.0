@@ -21,6 +21,7 @@ flowchart LR
     T --> G["Game by ID"]
     G --> T
     L["Shared game link"] --> G
+    G --> P["Practice with team rosters"]
     G --> D["Rink directions"]
     G --> X["Share time, teams, venue and link"]
 ```
@@ -34,9 +35,19 @@ flowchart LR
 | My Week | `/week` | Combine team games and staff work. Default to all assigned leagues in the session. A person working and playing one game gets one card. |
 | Team | `/team/:seasonId/:id` | Resolve the team inside its competition independently of the current feed. |
 | Game | `/game/:id` | Use the same screen from any tab or shared link. Preview, live and recap suffixes also resolve here. |
+| Practice | `/practice`, `/practice/:scenario` | Three fictional scorekeeping exercises in demo mode. |
+| Game practice | `/game/:id/practice` | Start a separate practice sheet using the game’s two team rosters. |
 | Account | `/account` | Sign in, finish required password setup, view memberships, save a preferred league or sign out. |
 
 Installed builds use the `obhl://` scheme. A share includes readable game details so teammates can see the time and rink even without the app. Public HTTPS links that automatically open an installed app require future Apple and Android domain association.
+
+## Game night
+
+Game cards and shared messages keep the ice sheet when available. Directions always use [Sun Prairie Ice Arena](https://sunprairieice.com/about-us/facility/map-directions/) at 838 Grove Street, Sun Prairie, WI 53590. Native iPhone opens Apple Maps. Android and the browser use Google Maps.
+
+The public demo offers a member and an assigned scorekeeper. All three exercises use fictional Owls and Comets rosters. With the gateway connected, eligible scorekeepers and commissioners can practice from a game in their competition. Global admins can practice across competitions. The assignment determines which shifts appear on My OBHL. A fill-in can open another eligible game through Games.
+
+Practice reads each side’s active season roster from `/players?teamId=…&seasonId=…`. It uses the website’s team colors and period rules. Plays reference player IDs so teammates with the same number remain distinct. The roster is a season list and may differ from game-night attendance or substitutes. A connected practice starts at 0–0 and stores its own event history by gateway, user and game on the device. It never changes official scores, player stats or standings. Use **Start over** to clear a sheet. Official scoring will need game-specific eligibility, lineup reconciliation and server authorization on every write.
 
 ## Data and connectivity
 

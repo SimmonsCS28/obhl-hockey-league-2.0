@@ -8,6 +8,7 @@ const seasons = [
 const teams = ['North Stars', 'Ice Cats', 'Owls', 'Comets'].map((name, id) => ({
   id,
   name,
+  teamColor: ['Gold', 'Lt. Blu', '#a3dfc0', '#ff947b'][id],
   wins: 6 - id,
   losses: 1 + id,
   points: 12 - 2 * id,
@@ -75,4 +76,30 @@ const notices = [
     content: 'Meet your captain by the south rink.',
   },
 ];
-export const demo = { leagues, seasons, teams, games, notices };
+// Keep the same player IDs when a jersey changes. These names are fictional.
+const players = [
+  [2, 4, 4, 'Sam', 'Reed'],
+  [2, 7, 7, 'Jo', 'Lane'],
+  [2, 12, 12, 'Ari', 'Bell'],
+  [2, 18, 18, 'Drew', 'Park'],
+  [2, 23, 23, 'Vic', 'Snow'],
+  [2, 44, 44, 'Lee', 'West'],
+  [3, 2, 2, 'Jay', 'Cole'],
+  [3, 8, 8, 'Eli', 'Ford'],
+  [3, 14, 14, 'Max', 'Gray'],
+  [3, 19, 19, 'Cam', 'Lake'],
+  [3, 25, 25, 'Kit', 'Dale'],
+  [3, 33, 33, 'Ren', 'Hill'],
+  [0, 101, 9, 'Alex', 'Morgan'],
+  [0, 102, 22, 'Quinn', 'Stone'],
+  [1, 103, 9, 'Casey', 'Fox'],
+  [1, 104, 30, 'Jamie', 'Pine'],
+].map(([teamId, id, jerseyNumber, firstName, lastName]) => ({
+  teamId,
+  id,
+  jerseyNumber,
+  firstName,
+  lastName,
+  seasonId: teamId < 2 ? 11 : 12,
+}));
+export const demo = { leagues, seasons, teams, games, notices, players };

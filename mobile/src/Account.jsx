@@ -44,12 +44,11 @@ export function Account({ navigation }) {
       setBusy(false);
     }
   }
+  async function tryDemo(scoring) {
+    await login({ id: scoring ? 101 : 100, preferred: scoring ? 'D' : 'C' });
+    navigation.popTo('League', { screen: 'My OBHL' });
+  }
   async function signIn() {
-    if (!base) {
-      await login({ id: 100, preferred: 'C' });
-      navigation.popTo('League', { screen: 'My OBHL' });
-      return;
-    }
     let result = pending;
     if (!result) {
       try {
@@ -108,7 +107,9 @@ export function Account({ navigation }) {
                   ]}
                   choose={(item) => run(() => prefer(item.id === 'auto' ? null : item.id))}
                 />
-                <Text style={s.detail}>Sets the league you see first on Home, Games and Standings.</Text>
+                <Text style={s.detail}>
+                  Sets the league you see first on Home, Games and Standings.
+                </Text>
                 {member.memberships.map((m) => (
                   <View key={m.seasonId} style={s.card}>
                     <Text style={s.label}>{m.leagueCode} League</Text>
@@ -136,9 +137,32 @@ export function Account({ navigation }) {
           <>
             <Text style={s.title}>{pending ? 'Set your password' : 'My OBHL'}</Text>
             {!base ? (
-              <Text style={s.body}>
-                Try Alex’s C team schedule and D goalie shifts with a fictional account.
-              </Text>
+              <>
+                <Text style={s.detail}>Choose a fictional account. Sign out anytime to switch.</Text>
+                <View style={s.card}>
+                  <Text style={s.heading}>Alex Morgan</Text>
+                  <Text style={s.body}>
+                    Play in C and cover goalie shifts in D. See both leagues in one schedule.
+                  </Text>
+                  <Button
+                    title="Try member demo"
+                    disabled={busy}
+                    onPress={() => run(() => tryDemo(false))}
+                  />
+                </View>
+                <View style={s.card}>
+                  <Text style={s.heading}>Jamie Ellis</Text>
+                  <Text style={s.body}>
+                    Work the Owls vs Comets game as the assigned D League scorekeeper. Practice stays on
+                    this device.
+                  </Text>
+                  <Button
+                    title="Try scorekeeper demo"
+                    disabled={busy}
+                    onPress={() => run(() => tryDemo(true))}
+                  />
+                </View>
+              </>
             ) : pending ? (
               <>
                 <Field
@@ -174,19 +198,13 @@ export function Account({ navigation }) {
                 />
               </>
             )}
-            <Button
-              disabled={busy}
-              title={
-                busy
-                  ? 'Please wait…'
-                  : !base
-                    ? 'Try demo member'
-                    : pending
-                      ? 'Save and continue'
-                      : 'Sign in'
-              }
-              onPress={() => run(signIn)}
-            />
+            {!!base && (
+              <Button
+                disabled={busy}
+                title={busy ? 'Please wait…' : pending ? 'Save and continue' : 'Sign in'}
+                onPress={() => run(signIn)}
+              />
+            )}
           </>
         )}
         {!!error && (
