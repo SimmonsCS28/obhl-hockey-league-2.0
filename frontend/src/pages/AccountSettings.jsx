@@ -1,3 +1,5 @@
+import { VolunteerRequests } from '../components/VolunteerRequests';
+import { useSeason } from '../contexts/SeasonContext';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -15,17 +17,9 @@ const SECURITY_QUESTIONS = [
     "What is your oldest sibling's middle name?",
 ];
 
-// Volunteer roles a user can opt into/out of for themselves. The `value` must match
-// the backend role names; granting one unlocks the corresponding shift sign-up pages.
-const STAFF_ROLES = [
-    { value: 'GOALIE', label: 'Goalie', hint: 'Sign up for goalie shifts' },
-    { value: 'REF', label: 'Referee', hint: 'Sign up for referee shifts' },
-    { value: 'SCOREKEEPER', label: 'Scorekeeper', hint: 'Sign up for scorekeeping shifts' },
-];
-const STAFF_ROLE_VALUES = STAFF_ROLES.map((r) => r.value);
-
 export default function AccountSettings() {
     const navigate = useNavigate();
+    const { preferredCode, savePreference, assignedCodes, catalog } = useSeason();
     const { user, completeLogin } = useAuth();
 
     const [profile, setProfile] = useState(null);
@@ -36,7 +30,7 @@ export default function AccountSettings() {
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [currentPassword, setCurrentPassword] = useState('');
-    const [staffRoles, setStaffRoles] = useState([]);
+    const [volunteerLeague, setVolunteerLeague] = useState('C');
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [showCurrentPassword, setShowCurrentPassword] = useState(false);
@@ -53,7 +47,6 @@ export default function AccountSettings() {
                 setProfile(data);
                 setUsername(data.username);
                 setEmail(data.email);
-                setStaffRoles(data.staffRoles || []);
                 if (data.securityQuestion) {
                     setSecurityQuestion(data.securityQuestion);
                 }
@@ -65,13 +58,6 @@ export default function AccountSettings() {
         };
         loadProfile();
     }, []);
-
-    const toggleStaffRole = (role) => {
-        setError('');
-        setStaffRoles((prev) =>
-            prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]
-        );
-    };
 
     const mismatch = confirmPassword.length > 0 && confirmPassword !== newPassword;
     const currentPwError = Boolean(error && !currentPassword);
@@ -105,20 +91,14 @@ export default function AccountSettings() {
             payload.securityQuestion = securityQuestion;
             payload.securityAnswer = securityAnswer;
         }
-        // Always send the current volunteer-role selection; the server reconciles to it.
-        payload.staffRoles = staffRoles;
-
         setLoading(true);
         try {
             const response = await api.updateProfile(payload);
 
-            const newStaffRoles = (response.user.roles || []).filter((r) => STAFF_ROLE_VALUES.includes(r));
-            setStaffRoles(newStaffRoles);
             setProfile({
                 username: response.user.username,
                 email: response.user.email,
                 securityQuestion: securityAnswer ? securityQuestion : profile?.securityQuestion,
-                staffRoles: newStaffRoles,
             });
 
             // If the username changed, the server issues a new JWT and user record
@@ -158,6 +138,12 @@ export default function AccountSettings() {
             <div className="as-card">
                 <p className="as-eyebrow">OBHL · My Account</p>
                 <h1 className="as-title">Account Settings</h1>
+                <label>Default league <select value={preferredCode || ''} onChange={e =>
+                    savePreference(e.target.value || null).catch(err => setError(err.message))}>
+                    <option value="">Automatic</option>
+                    {catalog.filter(l => !assignedCodes.length || assignedCodes.includes(l.code))
+                        .map(l => <option value={l.code} key={l.id}>{l.code}</option>)}
+                </select></label>
                 <p className="as-subtitle">Update your login details, security question, and volunteer roles.</p>
 
                 <form onSubmit={handleSubmit}>
@@ -262,29 +248,12 @@ export default function AccountSettings() {
                     {/* Volunteer Roles */}
                     <div className="as-divider" />
                     <h2 className="as-section-heading">Volunteer Roles</h2>
-                    <p className="as-section-hint">
-                        Opt in to volunteer as a goalie, referee, or scorekeeper. Enabling a role
-                        unlocks the matching shift sign-up pages; disabling it removes that access.
-                    </p>
-                    <div className="as-role-cards">
-                        {STAFF_ROLES.map((role) => {
-                            const checked = staffRoles.includes(role.value);
-                            return (
-                                <button
-                                    type="button" key={role.value}
-                                    className={`as-role-card${checked ? ' is-checked' : ''}`}
-                                    onClick={() => toggleStaffRole(role.value)}
-                                    aria-pressed={checked}
-                                >
-                                    <span className="as-role-box" aria-hidden="true">{checked ? '✓' : ''}</span>
-                                    <span className="as-role-text">
-                                        <span className="as-role-name">{role.label}</span>
-                                        <span className="as-role-hint">{role.hint}</span>
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
+                    <p className="as-section-hint">Request a role in a league. Its commissioner reviews each request.</p>
+                    <label className="as-label" htmlFor="volunteerLeague">League</label>
+                    <select id="volunteerLeague" value={volunteerLeague} onChange={e => setVolunteerLeague(e.target.value)}>
+                        {catalog.map(l => <option key={l.code}>{l.code}</option>)}
+                    </select>
+                    <VolunteerRequests key={volunteerLeague} league={volunteerLeague} />
 
                     {/* Confirm Changes */}
                     <div className="as-divider" />

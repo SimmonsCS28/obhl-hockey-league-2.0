@@ -29,6 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 public class TournamentService {
 
     private final TournamentRepository tournamentRepository;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final SeasonRepository seasonRepository;
     private final TournamentRulesSectionRepository rulesRepository;
     private final TeamClient teamClient;
@@ -73,19 +74,16 @@ public class TournamentService {
                     "A tournament with the URL '" + slug + "' already exists. Choose a different name or slug.");
         }
 
-        // seasons.name is globally unique, so a collision here is a real conflict (most likely the
-        // same tournament being created twice) rather than something to silently work around.
         String seasonName = dto.getName() + " " + dto.getYear();
-        if (seasonRepository.findByName(seasonName).isPresent()) {
-            throw new IllegalArgumentException(
-                    "A season named '" + seasonName + "' already exists.");
-        }
 
         Season season = new Season();
         season.setName(seasonName);
         season.setStartDate(dto.getStartDate());
         season.setEndDate(dto.getEndDate());
         season.setType(Season.TYPE_TOURNAMENT);
+        season.setLeagueDefinitionId(jdbc.queryForList("SELECT id FROM league_definitions WHERE code=?",
+                Long.class, dto.getHostLeagueCode() == null ? "C" : dto.getHostLeagueCode()).stream()
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("Select a valid host league")));
         season.setStatus("upcoming");
         // Never active. The database enforces this too (chk_tournament_never_active); the
         // tournament's own lifecycle lives on tournaments.status.

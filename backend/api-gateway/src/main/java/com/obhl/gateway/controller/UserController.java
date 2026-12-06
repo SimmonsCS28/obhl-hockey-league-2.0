@@ -37,18 +37,19 @@ public class UserController {
 
     @Autowired
     private UserManagementService userManagementService;
+    @Autowired private com.obhl.gateway.service.MembershipService memberships;
 
     /**
      * Get all active users, optionally filtered by role
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE', 'GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR')")
-    public ResponseEntity<List<UserDTO>> getAllUsers(@RequestParam(required = false) String role) {
-        List<UserDTO> users;
-        if (role != null && !role.isBlank()) {
-            users = userManagementService.getUsersByRole(role);
-        } else {
-            users = userManagementService.getAllUsers();
+    @PreAuthorize("hasAnyRole('ADMIN','LEAGUE_ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE', 'GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR')")
+    public ResponseEntity<List<UserDTO>> getAllUsers(@RequestParam(required = false) String role, @RequestParam(required=false) Long seasonId, org.springframework.security.core.Authentication auth) {
+        List<UserDTO> users=userManagementService.getAllUsers();
+        boolean admin=auth.getAuthorities().stream().anyMatch(r -> r.getAuthority().equals("ROLE_ADMIN"));
+        if(!admin || (role!=null && !role.isBlank())) {
+            var eligible=memberships.eligibleUsers(seasonId,role==null || role.isBlank()?null:role.toUpperCase().replace("REFEREE","REF"));
+            users=users.stream().filter(u -> eligible.contains(u.getId())).toList();
         }
         return ResponseEntity.ok(users);
     }
@@ -73,8 +74,11 @@ public class UserController {
      * Get user by ID
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE')")
-    public ResponseEntity<UserDTO> getUserById(@PathVariable Long id) {
+    @PreAuthorize("hasAnyRole('ADMIN','LEAGUE_ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE')")
+    public ResponseEntity<UserDTO> getUserById(@PathVariable Long id, @RequestParam(required=false) Long seasonId,
+            org.springframework.security.core.Authentication auth) {
+        if (auth.getAuthorities().stream().noneMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))
+                && !memberships.eligibleUsers(seasonId,null).contains(id)) return ResponseEntity.notFound().build();
         UserDTO user = userManagementService.getUserById(id);
         return ResponseEntity.ok(user);
     }
@@ -155,8 +159,8 @@ public class UserController {
      */
     @PostMapping("/import-goalies/preview")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<GoalieImportPreviewDTO> previewGoalieImport(@RequestBody List<GoalieImportDTO> goalieDtos) {
-        return ResponseEntity.ok(userManagementService.previewGoalieImport(goalieDtos));
+    public ResponseEntity<GoalieImportPreviewDTO> previewGoalieImport(@RequestParam Long seasonId, @RequestBody List<GoalieImportDTO> goalieDtos) {
+        return ResponseEntity.ok(userManagementService.previewGoalieImport(goalieDtos,seasonId));
     }
 
     /**
@@ -167,7 +171,7 @@ public class UserController {
      */
     @PostMapping("/goalie-roster/sync")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<GoalieRosterSyncDTO> syncGoalieRoster(@RequestParam(required = false) Long seasonId) {
+    public ResponseEntity<GoalieRosterSyncDTO> syncGoalieRoster(@RequestParam Long seasonId) {
         return ResponseEntity.ok(userManagementService.syncSeasonGoalieRoster(seasonId));
     }
 
@@ -176,7 +180,7 @@ public class UserController {
      */
     @PostMapping("/import-goalies")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<GoalieImportResultDTO> importGoalies(@RequestBody List<GoalieImportDTO> goalieDtos) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(userManagementService.importGoalies(goalieDtos));
+    public ResponseEntity<GoalieImportResultDTO> importGoalies(@RequestParam Long seasonId, @RequestBody List<GoalieImportDTO> goalieDtos) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(userManagementService.importGoalies(goalieDtos,seasonId));
     }
 }

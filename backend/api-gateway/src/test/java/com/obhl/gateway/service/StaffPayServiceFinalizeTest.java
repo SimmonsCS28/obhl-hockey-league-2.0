@@ -60,6 +60,7 @@ class StaffPayServiceFinalizeTest {
     @Mock private StaffPayLineGameRepository lineGameRepository;
     @Mock private UserRepository userRepository;
     @Mock private GameProxyService gameProxyService;
+    @Mock private MembershipService memberships;
     @Mock private TeamService teamService;
     @Mock private LeagueClient leagueClient;
     @Mock private PasswordEncoder passwordEncoder;
@@ -74,6 +75,7 @@ class StaffPayServiceFinalizeTest {
 
     @BeforeEach
     void setUp() {
+        when(memberships.usesLocalRefs(SEASON)).thenReturn(true);
         when(userRepository.findById(ADMIN)).thenReturn(Optional.of(user(ADMIN, "Cole", "Simmons")));
         when(userRepository.findById(REF_A)).thenReturn(Optional.of(user(REF_A, "Adam", "Rogers")));
         when(userRepository.findById(REF_B)).thenReturn(Optional.of(user(REF_B, "Jake", "Ruesch")));

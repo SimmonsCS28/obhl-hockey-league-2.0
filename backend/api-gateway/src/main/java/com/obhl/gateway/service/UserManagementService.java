@@ -92,8 +92,18 @@ public class UserManagementService {
     /**
      * Create new user
      */
+    private void validateAccountRoles(java.util.Collection<String> roles, String legacyRole) {
+        var accountRoles = Set.of("ADMIN","USER");
+        if ((roles != null && !accountRoles.containsAll(roles)) ||
+                (legacyRole != null && !legacyRole.isBlank() && !accountRoles.contains(legacyRole))) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Assign staff roles within a league");
+        }
+    }
+
     @Transactional
     public UserDTO createUser(CreateUserRequest request) {
+        validateAccountRoles(request.getRoles(), request.getRole());
         // Login matches on username/email case-insensitively, so these checks must too.
         // A case-sensitive check lets "A_user@x.com" and "a_user@x.com" both be created,
         // after which neither account can log in.
@@ -157,6 +167,7 @@ public class UserManagementService {
      */
     @Transactional
     public UserDTO updateUser(Long id, UpdateUserRequest request) {
+        validateAccountRoles(request.getRoles(), request.getRole());
         if (id == null) {
             throw new RuntimeException("User ID cannot be null");
         }
@@ -248,6 +259,7 @@ public class UserManagementService {
      */
     @Transactional
     public UserDTO updateUserRoles(Long id, List<String> roleNames) {
+        validateAccountRoles(roleNames, null);
         if (id == null) {
             throw new RuntimeException("User ID cannot be null");
         }
@@ -577,7 +589,20 @@ public class UserManagementService {
      * newest season they have one for. Seasons after the active one are ignored: a future
      * season that has been set up but not started must not be treated as current.
      */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.JdbcTemplate registrationDb;
+
+    private List<Long> leagueHistory(Long seasonId) {
+        return registrationDb.queryForList("""
+                SELECT h.id FROM seasons h JOIN seasons target ON target.id=?
+                WHERE h.league_definition_id=target.league_definition_id AND h.type='LEAGUE'
+                AND (h.start_date<target.start_date OR h.id=target.id)
+                ORDER BY h.start_date DESC,h.id DESC
+                """,Long.class,seasonId);
+    }
+
     private Map<String, PlayerDto> lastKnownPlayerByEmail(Long activeSeasonId) {
+        List<Long> history = leagueHistory(activeSeasonId);
         Map<String, PlayerDto> newest = new java.util.HashMap<>();
         try {
             List<PlayerDto> players = playerService.getAllPlayers();
@@ -588,12 +613,12 @@ public class UserManagementService {
                 if (p.getEmail() == null || p.getSkillRating() == null || p.getSeasonId() == null) {
                     continue;
                 }
-                if (activeSeasonId != null && p.getSeasonId() > activeSeasonId) {
+                if (!history.contains(p.getSeasonId())) {
                     continue;
                 }
                 String key = p.getEmail().trim().toLowerCase();
                 PlayerDto seen = newest.get(key);
-                if (seen == null || p.getSeasonId() > seen.getSeasonId()) {
+                if (seen == null || history.indexOf(p.getSeasonId()) < history.indexOf(seen.getSeasonId())) {
                     newest.put(key, p);
                 }
             }
@@ -610,13 +635,13 @@ public class UserManagementService {
      */
     @Transactional(readOnly = true)
     public com.obhl.gateway.dto.GoalieImportPreviewDTO previewGoalieImport(
-            List<com.obhl.gateway.dto.GoalieImportDTO> goalieDtos) {
+            List<com.obhl.gateway.dto.GoalieImportDTO> goalieDtos, Long activeSeasonId) {
 
         List<com.obhl.gateway.dto.GoalieImportDTO> toImport = new ArrayList<>();
         List<com.obhl.gateway.dto.GoalieImportPreviewDTO.CarriedGoalie> toCarryForward = new ArrayList<>();
         List<com.obhl.gateway.dto.GoalieImportPreviewDTO.SkippedGoalie> alreadyInLeague = new ArrayList<>();
 
-        for (ClassifiedGoalie c : classifyGoalieImport(goalieDtos, resolveActiveSeasonId())) {
+        for (ClassifiedGoalie c : classifyGoalieImport(goalieDtos, activeSeasonId)) {
             switch (c.action) {
                 case NEW:
                     toImport.add(c.dto);
@@ -634,18 +659,6 @@ public class UserManagementService {
         }
 
         return new com.obhl.gateway.dto.GoalieImportPreviewDTO(toImport, toCarryForward, alreadyInLeague);
-    }
-
-    private Long resolveActiveSeasonId() {
-        try {
-            Map<String, Object> activeSeason = leagueClient.getActiveSeason();
-            return ((Number) activeSeason.get("id")).longValue();
-        } catch (Exception e) {
-            // No active season resolvable - goalies will still be created as users,
-            // just without a players row (same as any other onboarding gap); the
-            // admin can add them to the Players page manually once a season is active.
-            return null;
-        }
     }
 
     private PlayerDto findPlayerForSeason(String email, Long seasonId) {
@@ -671,17 +684,13 @@ public class UserManagementService {
      */
     @Transactional
     public com.obhl.gateway.dto.GoalieImportResultDTO importGoalies(
-            List<com.obhl.gateway.dto.GoalieImportDTO> goalieDtos) {
+            List<com.obhl.gateway.dto.GoalieImportDTO> goalieDtos, Long activeSeasonId) {
 
         List<UserDTO> createdUsers = new java.util.ArrayList<>();
         List<String> carriedForward = new java.util.ArrayList<>();
         int skipped = 0;
 
-        Role goalieRole = roleRepository.findByName("GOALIE")
-                .orElseThrow(() -> new RuntimeException("Role 'GOALIE' not found"));
-
-        String defaultPasswordHash = passwordEncoder.encode("Welcome1!");
-        Long activeSeasonId = resolveActiveSeasonId();
+        Role accountRole = roleRepository.findByName("USER").orElseThrow();
 
         for (ClassifiedGoalie c : classifyGoalieImport(goalieDtos, activeSeasonId)) {
             if (c.action == GoalieImportAction.SKIP) {
@@ -698,8 +707,9 @@ public class UserManagementService {
                 user.setFirstName(dto.getFirstName());
                 user.setLastName(dto.getLastName());
                 user.setPhoneNumber(dto.getPhoneNumber());
-                user.setPasswordHash(defaultPasswordHash);
-                user.setRoles(Collections.singleton(goalieRole));
+                user.setPasswordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
+                user.setRoles(Collections.singleton(accountRole));
+                user.setRole("USER");
                 user.setIsActive(true);
                 user.setMustChangePassword(true);
 
@@ -712,12 +722,6 @@ public class UserManagementService {
                 goalieProfileRepository.save(profile);
 
                 createdUsers.add(convertToDTO(savedUser));
-            } else {
-                // Returning goalie who already has an account. Being on the league's goalie
-                // list is what the GOALIE role means, and without it their own availability
-                // page is closed to them - so add it if it is missing. Additive, like every
-                // other role grant here; nothing is taken away.
-                grantGoalieRole(c.email, goalieRole);
             }
 
             if (c.action == GoalieImportAction.CARRY_FORWARD) {
@@ -759,7 +763,7 @@ public class UserManagementService {
      */
     @Transactional
     public com.obhl.gateway.dto.GoalieRosterSyncDTO syncSeasonGoalieRoster(Long seasonId) {
-        Long season = seasonId != null ? seasonId : resolveActiveSeasonId();
+        Long season = seasonId;
         if (season == null) {
             throw new RuntimeException("No active season to build a goalie roster for");
         }
@@ -795,11 +799,10 @@ public class UserManagementService {
         }
 
         // --- Everyone on the previous roster who did not -> carried as a substitute ---
-        Long priorSeason = seasonGoalieRepository.findAll().stream()
-                .map(com.obhl.gateway.model.SeasonGoalie::getSeasonId)
-                .filter(id -> id != null && id < season)
-                .max(Long::compareTo)
-                .orElse(null);
+        var priorRosters = seasonGoalieRepository.findAll().stream()
+                .map(com.obhl.gateway.model.SeasonGoalie::getSeasonId).collect(java.util.stream.Collectors.toSet());
+        Long priorSeason = leagueHistory(season).stream().filter(id -> !id.equals(season) && priorRosters.contains(id))
+                .findFirst().orElse(null);
 
         Map<Long, String> carried = new LinkedHashMap<>();
         int playerRowsCreated = 0;
@@ -883,24 +886,6 @@ public class UserManagementService {
             return fallback.getFirstName() + " " + fallback.getLastName();
         }
         return fallback.getUsername();
-    }
-
-    private void grantGoalieRole(String email, Role goalieRole) {
-        Optional<User> match = userRepository.findByEmailIgnoreCase(email);
-        if (match.isEmpty()) {
-            match = userRepository.findByUsernameIgnoreCase(email);
-        }
-        if (match.isEmpty()) {
-            return;
-        }
-        User user = match.get();
-        Set<Role> roles = new HashSet<>(user.getRoles() == null ? Set.<Role>of() : user.getRoles());
-        if (roles.stream().anyMatch(r -> "GOALIE".equals(r.getName()))) {
-            return;
-        }
-        roles.add(goalieRole);
-        user.setRoles(roles);
-        userRepository.save(user);
     }
 
     /**

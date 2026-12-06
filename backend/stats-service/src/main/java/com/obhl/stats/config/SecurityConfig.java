@@ -10,15 +10,6 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-/**
- * Deliberately permissive at the HTTP-authorization layer: stats-service's existing
- * endpoints (jersey updates, player CRUD, stats increments, etc.) have never required
- * auth and several internal callers depend on that (see JwtAuthenticationFilter). This
- * class exists to (a) enable @PreAuthorize method security for the one endpoint that
- * now needs a real role check (GMController#updateSkillRating), and (b) populate the
- * SecurityContext so controllers can read the caller's roles for field-level masking.
- * It is not a general lockdown of the service.
- */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity(prePostEnabled = true)
@@ -32,7 +23,12 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .authorizeHttpRequests(auth -> auth
+                    .requestMatchers("/api/v1/gm/**").hasAnyRole("ADMIN","GM","GOALIE_COORDINATOR")
+                    .requestMatchers(org.springframework.http.HttpMethod.GET, "/**").permitAll()
+                    .requestMatchers(org.springframework.http.HttpMethod.HEAD, "/**").permitAll()
+                    .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
+                    .anyRequest().hasAnyRole("ADMIN","INTERNAL_SERVICE"))
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

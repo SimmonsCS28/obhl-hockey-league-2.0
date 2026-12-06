@@ -138,7 +138,7 @@ public class PlayerController {
             Player created = playerRepository.save(player);
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
-            return ResponseEntity.badRequest().body(java.util.Map.of("error", "A player with this email is already registered for this season."));
+            return ResponseEntity.badRequest().body(java.util.Map.of("error", "Check that the team belongs to this competition and the player is registered only once."));
         } catch (Exception e) {
             return ResponseEntity.internalServerError().body(java.util.Map.of("error", e.getMessage()));
         }

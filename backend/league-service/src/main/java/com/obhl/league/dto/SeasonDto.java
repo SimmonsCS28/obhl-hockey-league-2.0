@@ -14,6 +14,8 @@ public class SeasonDto {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class Create {
+        private Long sessionId;
+        private Long leagueDefinitionId;
         @NotBlank(message = "Season name is required")
         @Size(min = 1, max = 100)
         private String name;
@@ -58,6 +60,11 @@ public class SeasonDto {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class Response {
+        private Long sessionId;
+        private Long leagueDefinitionId;
+        private String sessionName;
+        private String leagueCode;
+        private String leagueName;
         private Long id;
         private String name;
         private LocalDate startDate;

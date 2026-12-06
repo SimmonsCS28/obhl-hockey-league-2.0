@@ -27,7 +27,7 @@ import com.obhl.gateway.service.StaffAvailabilityService;
 
 @RestController
 @RequestMapping("/api/v1/coordinator")
-@PreAuthorize("hasAnyRole('GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR', 'ADMIN')")
+@PreAuthorize("hasAnyRole('GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR', 'ADMIN','LEAGUE_ADMIN')")
 public class CoordinatorController {
 
     @Autowired
@@ -46,6 +46,9 @@ public class CoordinatorController {
     private UserRepository userRepository;
 
     @Autowired
+    private com.obhl.gateway.service.MembershipService memberships;
+
+    @Autowired
     private com.obhl.gateway.service.CoordinatorNotifyService coordinatorNotifyService;
 
     /**
@@ -54,17 +57,17 @@ public class CoordinatorController {
      * gets an empty list, which is the screen that tells them what they are and aren't subscribed to.
      */
     @GetMapping("/notification-settings")
-    public ResponseEntity<?> getNotificationSettings(Authentication auth) {
-        return ResponseEntity.ok(coordinatorNotifyService.getSettings(currentUser(auth)));
+    public ResponseEntity<?> getNotificationSettings(@RequestParam long seasonId, Authentication auth) {
+        return ResponseEntity.ok(coordinatorNotifyService.getSettings(currentUser(auth),seasonId));
     }
 
     /** Save one role's settings. Rejects roles the caller doesn't hold. */
     @PostMapping("/notification-settings")
-    public ResponseEntity<?> saveNotificationSettings(@RequestBody CoordinatorDto.NotificationPrefView req,
+    public ResponseEntity<?> saveNotificationSettings(@RequestParam long seasonId, @RequestBody CoordinatorDto.NotificationPrefView req,
             Authentication auth) {
         try {
-            coordinatorNotifyService.saveSettings(currentUser(auth), req);
-            return ResponseEntity.ok(coordinatorNotifyService.getSettings(currentUser(auth)));
+            coordinatorNotifyService.saveSettings(currentUser(auth), req,seasonId);
+            return ResponseEntity.ok(coordinatorNotifyService.getSettings(currentUser(auth),seasonId));
         } catch (RuntimeException e) {
             return badRequest(e);
         }
@@ -81,13 +84,14 @@ public class CoordinatorController {
     }
 
     @GetMapping("/availability")
-    public ResponseEntity<?> getAvailability(@RequestParam String role, Authentication auth) {
+    public ResponseEntity<?> getAvailability(@RequestParam Long seasonId, @RequestParam String role, Authentication auth) {
         String r = role.trim().toUpperCase();
         if (!canActOn(auth, r)) {
             return forbidden(r);
         }
         List<GoalieUnavailabilityDTO> data = availabilityService.getAllUnavailability(r);
-        return ResponseEntity.ok(data);
+        var eligible = new java.util.HashSet<>(memberships.eligibleUsers(seasonId,r));
+        return ResponseEntity.ok(data.stream().filter(entry -> eligible.contains(entry.getUserId())).toList());
     }
 
     /**
@@ -230,7 +234,7 @@ public class CoordinatorController {
     /** Admin-only: assign a staff member to a slot bypassing propose/confirm/publish. */
     @PostMapping("/admin-assign")
     public ResponseEntity<?> adminAssign(@RequestBody CoordinatorDto.AdminAssignRequest req, Authentication auth) {
-        if (!hasAuthority(auth, "ROLE_ADMIN")) {
+        if (!(hasAuthority(auth, "ROLE_ADMIN") || hasAuthority(auth, "ROLE_LEAGUE_ADMIN"))) {
             return ResponseEntity.status(403).body(java.util.Map.of("error", "Admin only"));
         }
         try {
@@ -300,7 +304,7 @@ public class CoordinatorController {
 
     /** A coordinator may only act on its own role; ADMIN can act on any. */
     private boolean canActOn(Authentication auth, String role) {
-        if (hasAuthority(auth, "ROLE_ADMIN")) {
+        if ((hasAuthority(auth, "ROLE_ADMIN") || hasAuthority(auth, "ROLE_LEAGUE_ADMIN"))) {
             return true;
         }
         if ("GOALIE".equals(role)) {

@@ -32,6 +32,9 @@ public class ScorekeeperShiftController {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private com.obhl.gateway.service.MembershipService memberships;
+
     /**
      * Get available games needing scorekeepers
      */
@@ -70,11 +73,12 @@ public class ScorekeeperShiftController {
     /**
      * Get my assigned games
      */
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/my-assignments")
     public ResponseEntity<List<ShiftAssignmentDTO>> getMyAssignments(Authentication authentication) {
         User user = userRepository.findByUsername(authentication.getName())
                 .orElseThrow(() -> new RuntimeException("User not found"));
         List<ShiftAssignmentDTO> assignments = scorekeeperShiftService.getMyAssignments(user.getId());
-        return ResponseEntity.ok(assignments);
+        return ResponseEntity.ok(assignments.stream().filter(a -> memberships.roles(user.getUsername(),a.getSeasonId()).contains(a.getRole())).toList());
     }
 }

@@ -27,7 +27,7 @@ export default function SeasonRecap({ season }) {
         return () => controller.abort();
     }, [season.id, attempt]);
     if (error) return <div className="recap-state" role="alert">{error}<button onClick={() => setAttempt(n => n + 1)}>Try again</button></div>;
-    if (!data) return <p className="recap-state" role="status">Putting the season in perspective…</p>;
+    if (!data) return <p className="recap-state" role="status" aria-busy="true">Putting the season in perspective…</p>;
     const generate = async () => {
         setGenerating(true); setGenerationError('');
         try { setData(await request(`/seasons/${season.id}/recap/generate`, { method: 'POST' })); }

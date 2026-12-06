@@ -18,8 +18,9 @@ public class AnnouncementController {
 
     @GetMapping
     public ResponseEntity<List<AnnouncementDTO>> getAnnouncements(
-            @RequestParam(required = false, defaultValue = "false") boolean activeOnly) {
-        return ResponseEntity.ok(announcementService.getAllAnnouncements(activeOnly));
+            @RequestParam(required = false, defaultValue = "false") boolean activeOnly,
+            @RequestParam(required = false) Long leagueDefinitionId) {
+        return ResponseEntity.ok(announcementService.getAllAnnouncements(activeOnly, leagueDefinitionId));
     }
 
     @PostMapping

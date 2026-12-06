@@ -20,8 +20,9 @@ public class AnnouncementController {
     // Publicly accessible for viewing announcements
     @GetMapping
     public ResponseEntity<List<AnnouncementDTO>> getAnnouncements(
-            @RequestParam(required = false, defaultValue = "false") boolean activeOnly) {
-        return ResponseEntity.ok(announcementService.getAnnouncements(activeOnly));
+            @RequestParam(required = false, defaultValue = "false") boolean activeOnly,
+            @RequestParam(required = false) Long leagueDefinitionId) {
+        return ResponseEntity.ok(announcementService.getAnnouncements(activeOnly, leagueDefinitionId));
     }
 
     // Admins only

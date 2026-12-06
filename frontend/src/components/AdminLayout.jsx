@@ -62,7 +62,7 @@ function AdminLayout({ children, activeTab }) {
             // Private browsing or blocked storage: the toggle still works for this session.
         }
     }, [navCollapsed]);
-    const { user } = useAuth();
+    const { user, isAdmin } = useAuth();
     // allSeasons, not seasons: the admin legitimately needs the tournament season to reach
     // Live Score Entry, Assignments and the Coordinator Console for tournament games. The public
     // site keeps the league-only list, which is where the leakage actually matters.
@@ -143,7 +143,8 @@ function AdminLayout({ children, activeTab }) {
                 </div>
 
                 <nav className="obi-side-nav">
-                    {NAV.map((item, i) => (
+                    {NAV.filter(item => isAdmin || ['teams','assignments','rules','livescore','gamemgmt'].includes(item.id)
+                        || ['/admin/schedule','/coordinator'].includes(item.route)).map((item, i) => (
                         item.group ? (
                             <div key={`g-${i}`} className="obi-side-group">{item.group}</div>
                         ) : (
@@ -180,7 +181,7 @@ function AdminLayout({ children, activeTab }) {
                     <div className="obi-admin-topbar-right">
                         {allSeasons?.length > 0 ? (
                             <SeasonSelector
-                                seasons={allSeasons}
+                                management seasons={allSeasons}
                                 selectedSeasonId={selectedSeasonId}
                                 onChange={setSelectedSeasonId}
                                 size="sm"

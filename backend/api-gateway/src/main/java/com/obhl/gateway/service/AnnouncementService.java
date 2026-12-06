@@ -14,8 +14,8 @@ public class AnnouncementService {
 
     private final LeagueClient leagueClient;
 
-    public List<AnnouncementDTO> getAnnouncements(boolean activeOnly) {
-        return leagueClient.getAnnouncements(activeOnly);
+    public List<AnnouncementDTO> getAnnouncements(boolean activeOnly, Long leagueDefinitionId) {
+        return leagueClient.getAnnouncements(activeOnly, leagueDefinitionId);
     }
 
     public AnnouncementDTO createAnnouncement(AnnouncementCreateDTO dto) {

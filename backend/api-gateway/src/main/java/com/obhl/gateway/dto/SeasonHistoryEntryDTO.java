@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 public class SeasonHistoryEntryDTO {
     private Long seasonId;
     private String seasonName;
+    private String leagueCode;
     /** LEAGUE or TOURNAMENT, as league-service reports it. */
     private String seasonType;
     private LocalDate startDate;

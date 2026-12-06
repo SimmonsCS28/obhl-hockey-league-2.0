@@ -50,8 +50,8 @@ public class SeasonController {
     }
 
     @GetMapping("/active")
-    public ResponseEntity<SeasonDto.Response> getActiveSeason() {
-        return seasonService.getActiveSeason()
+    public ResponseEntity<SeasonDto.Response> getActiveSeason(@RequestParam(required=false) String leagueCode) {
+        return seasonService.getActiveSeason(leagueCode)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -86,6 +86,8 @@ public class SeasonController {
         try {
             seasonService.deleteSeason(seasonId);
             return ResponseEntity.noContent().build();
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT).build();
         } catch (RuntimeException e) {
             return ResponseEntity.notFound().build();
         }

@@ -122,10 +122,16 @@ public class GoaliePerformanceService {
      * includes them when asked for a tournament season — a career is league play only.
      */
     public GoalieCareerDto getCareer(Long userId) {
+        return getCareer(userId, null);
+    }
+
+    public GoalieCareerDto getCareer(Long userId, Long seasonId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such user"));
 
         Map<Long, SeasonInfo> seasons = loadSeasons();
+        String league = seasonId == null || !seasons.containsKey(seasonId) ? null : seasons.get(seasonId).league;
+        if (seasonId != null && league == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown league session");
         List<GameResponseDTO> games = gameProxyService.getGoalieAssignments(userId);
         Map<Long, String> nameByUserId = new HashMap<>();
         nameByUserId.put(userId, displayName(user));
@@ -133,6 +139,7 @@ public class GoaliePerformanceService {
         List<GoaliePerformanceDto.GameLine> all = new ArrayList<>();
         Map<Long, List<GoaliePerformanceDto.GameLine>> bySeason = new HashMap<>();
         for (GameResponseDTO g : games == null ? List.<GameResponseDTO>of() : games) {
+            if (league != null && (!seasons.containsKey(g.getSeasonId()) || !league.equals(seasons.get(g.getSeasonId()).league))) continue;
             if (!"completed".equals(g.getStatus()) || !countsTowardCareer(g, seasons)) {
                 continue;
             }
@@ -237,6 +244,7 @@ public class GoaliePerformanceService {
     private static final class SeasonInfo {
         String name;
         String type;
+        String league;
         LocalDate startDate;
     }
 
@@ -254,6 +262,7 @@ public class GoaliePerformanceService {
                     continue;
                 }
                 SeasonInfo info = new SeasonInfo();
+                info.league = (String) s.get("leagueCode");
                 info.name = s.get("name") == null ? null : String.valueOf(s.get("name"));
                 info.type = s.get("type") == null ? null : String.valueOf(s.get("type"));
                 Object start = s.get("startDate");

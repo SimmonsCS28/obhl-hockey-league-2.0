@@ -8,5 +8,5 @@ import java.util.Optional;
 
 @Repository
 public interface LeagueRulesRepository extends JpaRepository<LeagueRules, Integer> {
-    Optional<LeagueRules> findFirstByOrderByIdAsc();
+    Optional<LeagueRules> findFirstByLeagueDefinitionIdOrderByIdAsc(Long leagueId);
 }

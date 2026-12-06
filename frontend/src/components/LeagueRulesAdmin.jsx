@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useSeason } from '../contexts/SeasonContext';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ReactQuillNew from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
@@ -22,6 +23,12 @@ const groupLabel = (k) => (GROUPS.find(g => g.key === k) || GROUPS[0]).label;
 const blankSection = () => ({ group: 'gen', title: 'New Section', content: '' });
 
 function LeagueRulesAdmin() {
+    const { selectedSeason } = useSeason();
+    const code = selectedSeason?.leagueCode;
+    return code ? <RulesEditor key={code} league={code} /> : <p>Select a league to edit its rules.</p>;
+}
+
+function RulesEditor({league}) {
     const [sections, setSections] = useState([]);
     const [activeIdx, setActiveIdx] = useState(0);
     const [mode, setMode] = useState('edit'); // edit | preview
@@ -32,12 +39,10 @@ function LeagueRulesAdmin() {
     const [status, setStatus] = useState(null); // 'saved' | 'error'
     const [dirty, setDirty] = useState(false);
 
-    useEffect(() => { load(); }, []);
-
-    const load = async () => {
+    const load = useCallback(async () => {
         try {
             setLoading(true);
-            const data = await api.getAdminRules();
+            const data = await api.getAdminRules(league);
             const secs = (data.sections || []).map(s => ({ ...s }));
             setSections(secs.length ? secs : [blankSection()]);
             setActiveIdx(0);
@@ -49,7 +54,9 @@ function LeagueRulesAdmin() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [league]);
+
+    useEffect(() => { load(); }, [load]);
 
     const updateActive = (patch) => {
         setSections(prev => prev.map((s, i) => (i === activeIdx ? { ...s, ...patch } : s)));
@@ -85,8 +92,8 @@ function LeagueRulesAdmin() {
         setPublishing(true);
         setStatus(null);
         try {
-            await api.saveRules(sections.map(({ group, title, content }) => ({ group, title, content })));
-            const res = await api.publishRules();
+            await api.saveRules(sections.map(({ group, title, content }) => ({ group, title, content })), league);
+            const res = await api.publishRules(league);
             const secs = (res.sections || []).map(s => ({ ...s }));
             setSections(secs.length ? secs : [blankSection()]);
             setActiveIdx(a => Math.min(a, Math.max(0, secs.length - 1)));

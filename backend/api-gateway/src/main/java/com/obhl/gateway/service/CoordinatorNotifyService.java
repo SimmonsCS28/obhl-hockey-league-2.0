@@ -44,6 +44,9 @@ public class CoordinatorNotifyService {
     private UserRepository userRepository;
 
     @Autowired
+    private MembershipService memberships;
+
+    @Autowired
     private EmailService emailService;
 
     @Autowired
@@ -55,7 +58,7 @@ public class CoordinatorNotifyService {
     /** Someone turned down a shift they had not yet agreed to. Opt-out via preferences; on by default. */
     public void notifyDecline(ShiftAssignment a, String whoDeclined, String gameDescription) {
         for (User c : recipientsFor(a)) {
-            CoordinatorNotificationPref p = prefFor(c.getId(), a.getRole());
+            CoordinatorNotificationPref p = prefFor(c.getId(), a.getRole(), memberships.leagueForSeason(memberships.seasonForGame(a.getGameId())));
             if (p != null && Boolean.FALSE.equals(p.getNotifyOnDecline())) {
                 continue;
             }
@@ -68,7 +71,7 @@ public class CoordinatorNotifyService {
     /** Someone accepted a shift. Off by default — the happy path, and there are a lot of them. */
     public void notifyConfirm(ShiftAssignment a, String whoConfirmed, String gameDescription) {
         for (User c : recipientsFor(a)) {
-            CoordinatorNotificationPref p = prefFor(c.getId(), a.getRole());
+            CoordinatorNotificationPref p = prefFor(c.getId(), a.getRole(), memberships.leagueForSeason(memberships.seasonForGame(a.getGameId())));
             if (p == null || !Boolean.TRUE.equals(p.getNotifyOnConfirm())) {
                 continue;
             }
@@ -86,7 +89,7 @@ public class CoordinatorNotifyService {
         for (User c : recipientsFor(a)) {
             // No preference check: this one cannot be switched off, so there is no column for it.
             // A silent drop means somebody does not turn up to a game that may already be public.
-            emailService.sendShiftDroppedEmail(addressFor(c, prefFor(c.getId(), a.getRole())), firstName(c),
+            emailService.sendShiftDroppedEmail(addressFor(c, prefFor(c.getId(), a.getRole(), memberships.leagueForSeason(memberships.seasonForGame(a.getGameId())))), firstName(c),
                     whoDropped, roleLabel(a.getRole()), gameDescription, wasPublished, consoleLink(),
                     replyToFor(a));
         }
@@ -112,20 +115,20 @@ public class CoordinatorNotifyService {
      * nobody holds. An admin holding no coordinator role gets an empty {@code roles} list — a real
      * state with its own screen, since their only exposure is the unfilled-role fallback.
      */
-    public CoordinatorDto.NotificationSettingsView getSettings(User user) {
+    public CoordinatorDto.NotificationSettingsView getSettings(User user,long seasonId) {
         List<CoordinatorDto.NotificationPrefView> held = new ArrayList<>();
         List<String> unfilled = new ArrayList<>();
 
         for (String shiftRole : List.of("GOALIE", "REF", "SCOREKEEPER")) {
             String coordRole = coordinatorRole(shiftRole);
-            List<User> holders = usersWithRole(coordRole);
+            List<User> holders = usersWithRole(coordRole,seasonId);
             if (holders.isEmpty()) {
                 unfilled.add(shiftRole);
             }
-            if (!holdsRole(user, coordRole)) {
+            if (!memberships.roles(user.getUsername(),seasonId).contains(coordRole)) {
                 continue;
             }
-            CoordinatorNotificationPref p = prefFor(user.getId(), shiftRole);
+            CoordinatorNotificationPref p = prefFor(user.getId(), shiftRole,memberships.leagueForSeason(seasonId));
             held.add(new CoordinatorDto.NotificationPrefView(
                     shiftRole,
                     p == null || Boolean.TRUE.equals(p.getNotifyOnDecline()),
@@ -137,7 +140,7 @@ public class CoordinatorNotifyService {
                             .map(this::displayName)
                             .toList()));
         }
-        return new CoordinatorDto.NotificationSettingsView(held, unfilled, holdsRole(user, "ADMIN"));
+        return new CoordinatorDto.NotificationSettingsView(held, unfilled, memberships.roles(user.getUsername(),null).contains("ADMIN"));
     }
 
     /**
@@ -151,9 +154,9 @@ public class CoordinatorNotifyService {
      * Considered and accepted 2026-08-15 — revisit only if that actually causes trouble.
      */
     @Transactional
-    public void saveSettings(User user, CoordinatorDto.NotificationPrefView in) {
+    public void saveSettings(User user, CoordinatorDto.NotificationPrefView in,long seasonId) {
         String shiftRole = in.getRole() == null ? "" : in.getRole().trim().toUpperCase();
-        if (!holdsRole(user, coordinatorRole(shiftRole))) {
+        if (!memberships.roles(user.getUsername(),seasonId).contains(coordinatorRole(shiftRole))) {
             throw new RuntimeException("You don't hold the " + shiftRole + " coordinator role");
         }
         String override = in.getEmailOverride() == null ? null : in.getEmailOverride().trim();
@@ -164,10 +167,11 @@ public class CoordinatorNotifyService {
             throw new RuntimeException("That doesn't look like an email address");
         }
 
-        CoordinatorNotificationPref p = prefRepository.findByUserIdAndRole(user.getId(), shiftRole)
+        CoordinatorNotificationPref p = prefRepository.findByUserIdAndRoleAndLeagueDefinitionId(user.getId(), shiftRole,memberships.leagueForSeason(seasonId))
                 .orElseGet(CoordinatorNotificationPref::new);
         p.setUserId(user.getId());
         p.setRole(shiftRole);
+        p.setLeagueDefinitionId(memberships.leagueForSeason(seasonId));
         p.setNotifyOnDecline(in.isNotifyOnDecline());
         p.setNotifyOnConfirm(in.isNotifyOnConfirm());
         p.setEmailOverride(override);
@@ -181,8 +185,8 @@ public class CoordinatorNotifyService {
         return u.getUsername();
     }
 
-    private CoordinatorNotificationPref prefFor(Long userId, String role) {
-        return prefRepository.findByUserIdAndRole(userId, role).orElse(null);
+    private CoordinatorNotificationPref prefFor(Long userId, String role,long leagueId) {
+        return prefRepository.findByUserIdAndRoleAndLeagueDefinitionId(userId, role,leagueId).orElse(null);
     }
 
     /** Where this person's mail for this role goes — their override, else their account address. */
@@ -211,38 +215,28 @@ public class CoordinatorNotifyService {
      */
     private List<User> recipientsFor(ShiftAssignment a) {
         String coordRole = coordinatorRole(a.getRole());
+        long seasonId = memberships.seasonForGame(a.getGameId());
 
         List<User> chosen = null;
         if (a.getAssignedBy() != null) {
             User assigner = userRepository.findById(a.getAssignedBy()).orElse(null);
-            if (assigner != null && holdsRole(assigner, coordRole)) {
+            if (assigner != null && memberships.roles(assigner.getUsername(),seasonId).contains(coordRole)) {
                 chosen = List.of(assigner);
             }
         }
         if (chosen == null) {
-            chosen = usersWithRole(coordRole);
+            chosen = usersWithRole(coordRole,seasonId);
         }
         if (chosen.isEmpty()) {
-            chosen = usersWithRole("ADMIN");
+            chosen = userRepository.findByRoles_Name("ADMIN").stream().filter(u -> Boolean.TRUE.equals(u.getIsActive())).toList();
         }
         return chosen.stream()
                 .filter(u -> u.getEmail() != null && !u.getEmail().isBlank())
                 .toList();
     }
 
-    /** Holders of a role, reading both the roles table and the deprecated single-role column. */
-    private List<User> usersWithRole(String roleName) {
-        Map<Long, User> byId = new LinkedHashMap<>();
-        userRepository.findByRoles_Name(roleName).forEach(u -> byId.put(u.getId(), u));
-        userRepository.findByRole(roleName).forEach(u -> byId.put(u.getId(), u));
-        return new ArrayList<>(byId.values());
-    }
-
-    private boolean holdsRole(User u, String roleName) {
-        if (u.getRoles() != null && u.getRoles().stream().anyMatch(r -> roleName.equals(r.getName()))) {
-            return true;
-        }
-        return roleName.equals(u.getRole());
+    private List<User> usersWithRole(String role,long seasonId) {
+        return userRepository.findAllById(memberships.eligibleUsers(seasonId,role));
     }
 
     private String coordinatorRole(String role) {

@@ -12,6 +12,9 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 public class LeagueRules {
 
+    @jakarta.persistence.Column(name="league_definition_id",nullable=false)
+    private Long leagueDefinitionId;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;

@@ -1,3 +1,4 @@
+import { leaguePriority } from '../../../utils/leagueSelection';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import tournamentApi from '../../../services/tournamentApi';
 import {
@@ -461,6 +462,7 @@ function PublishPanel({ draft, set }) {
 function CreateTournament({ onCreated, onCancel }) {
     const thisYear = new Date().getFullYear();
     const [form, setForm] = useState({
+        hostLeagueCode: 'C',
         name: 'The C League Classic',
         year: thisYear,
         startDate: '',
@@ -495,6 +497,12 @@ function CreateTournament({ onCreated, onCancel }) {
                         <span>Name</span>
                         <input type="text" value={form.name}
                             onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+                    </label>
+                    <label className="obi-tsetup-field">
+                        <span>Host league</span>
+                        <select value={form.hostLeagueCode} onChange={e => setForm(f => ({ ...f, hostLeagueCode:e.target.value }))}>
+                            {leaguePriority.map(code => <option key={code}>{code}</option>)}
+                        </select>
                     </label>
                     <label className="obi-tsetup-field">
                         <span>Year</span>

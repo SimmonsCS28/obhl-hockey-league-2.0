@@ -37,6 +37,9 @@ public class GoalieShiftController {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private com.obhl.gateway.service.MembershipService memberships;
+
     /**
      * Get all game days for current season
      */
@@ -49,6 +52,7 @@ public class GoalieShiftController {
     /**
      * Get my unavailable dates
      */
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/my-availability")
     public ResponseEntity<List<LocalDate>> getMyAvailability(Authentication authentication) {
         User user = userRepository.findByUsername(authentication.getName())
@@ -69,6 +73,7 @@ public class GoalieShiftController {
     /**
      * Mark dates as unavailable
      */
+    @PreAuthorize("isAuthenticated()")
     @PostMapping("/unavailable")
     public ResponseEntity<Void> markUnavailable(
             @RequestBody GoalieAvailabilityRequest request,
@@ -82,6 +87,7 @@ public class GoalieShiftController {
     /**
      * Remove unavailable date
      */
+    @PreAuthorize("isAuthenticated()")
     @DeleteMapping("/unavailable/{date}")
     public ResponseEntity<Void> removeUnavailableDate(
             @PathVariable String date,
@@ -124,17 +130,19 @@ public class GoalieShiftController {
     /**
      * Get my assigned games
      */
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/my-assignments")
     public ResponseEntity<List<ShiftAssignmentDTO>> getMyAssignments(Authentication authentication) {
         User user = userRepository.findByUsername(authentication.getName())
                 .orElseThrow(() -> new RuntimeException("User not found"));
         List<ShiftAssignmentDTO> assignments = goalieShiftService.getMyAssignments(user.getId());
-        return ResponseEntity.ok(assignments);
+        return ResponseEntity.ok(assignments.stream().filter(a -> memberships.roles(user.getUsername(),a.getSeasonId()).contains(a.getRole())).toList());
     }
 
     /**
      * Get my goalie profile
      */
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/my-profile")
     public ResponseEntity<GoalieProfile> getMyProfile(Authentication authentication) {
         User user = userRepository.findByUsername(authentication.getName())

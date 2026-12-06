@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { usePublicSeason } from '../../contexts/SeasonContext';
+import SeasonSelector from '../common/SeasonSelector';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../services/api';
 import heroBg from '../../assets/images/buzzard-full.jpg';
 import './RulesPage.css';
@@ -11,6 +13,12 @@ const GROUPS = [
 ];
 
 function RulesPage() {
+    const { leagueCode, seasons, selectedSeasonId, setSelectedSeasonId } = usePublicSeason();
+    return <RulesContent key={leagueCode} league={leagueCode} selector={<SeasonSelector seasons={seasons}
+        selectedSeasonId={selectedSeasonId} onChange={setSelectedSeasonId} />} />;
+}
+
+function RulesContent({ league, selector }) {
     const [sections, setSections] = useState([]);
     const [publishedBy, setPublishedBy] = useState('');
     const [publishedAt, setPublishedAt] = useState('');
@@ -19,12 +27,10 @@ function RulesPage() {
     const [activeId, setActiveId] = useState(null);
     const contentRef = useRef(null);
 
-    useEffect(() => { loadRules(); }, []);
-
-    const loadRules = async () => {
+    const loadRules = useCallback(async () => {
         try {
             setLoading(true);
-            const data = await api.getRules();
+            const data = await api.getRules(league);
             // Stored rich-text uses &nbsp; between words, which blocks wrapping — collapse them.
             const clean = (data.sections || []).map(s => ({
                 ...s,
@@ -39,7 +45,9 @@ function RulesPage() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [league]);
+
+    useEffect(() => { loadRules(); }, [loadRules]);
 
     // Scroll-spy: highlight the section currently in view.
     useEffect(() => {
@@ -99,6 +107,7 @@ function RulesPage() {
             </section>
 
             <section className="obi-rules-body">
+                {selector}
                 {loading ? (
                     <div className="obi-rules-msg">Loading league rules…</div>
                 ) : error ? (

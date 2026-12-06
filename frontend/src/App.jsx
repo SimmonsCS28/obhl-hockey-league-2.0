@@ -42,6 +42,7 @@ import PayConfirm from './components/PayConfirm';
 // New Staff Components
 import GoalieLayout from './components/GoalieLayout';
 import RefereeLayout from './components/RefereeLayout';
+import ScorekeeperContent from './components/ScorekeeperContent';
 import ScorekeeperLayout from './components/ScorekeeperLayout';
 import Signup from './components/Signup';
 import GoalieSchedulePage from './components/goalie/GoalieSchedulePage';
@@ -136,12 +137,13 @@ const router = createBrowserRouter([
   {
     path: "/scorekeeper",
     element: (
-      <ProtectedRoute requiredRoles={['SCOREKEEPER']}>
+      <ProtectedRoute requiredRoles={['SCOREKEEPER','LEAGUE_ADMIN','ADMIN']}>
         <ScorekeeperLayout />
       </ProtectedRoute>
     ),
     children: [
       { index: true, element: <ScorekeeperSchedulePage /> },
+      { path: "games", element: <ScorekeeperContent /> },
       { path: "game/:gameId", element: <LiveScoreEntry /> }
     ]
   },
@@ -225,7 +227,7 @@ const router = createBrowserRouter([
   {
     path: "/admin",
     element: (
-      <ProtectedRoute requiredRoles={['ADMIN']}>
+      <ProtectedRoute requiredRoles={['ADMIN','LEAGUE_ADMIN']}>
         <AdminDashboard />
       </ProtectedRoute>
     )
@@ -233,7 +235,7 @@ const router = createBrowserRouter([
   {
     path: "/admin/schedule",
     element: (
-      <ProtectedRoute requiredRoles={['ADMIN']}>
+      <ProtectedRoute requiredRoles={['ADMIN','LEAGUE_ADMIN']}>
         <AdminLayout>
           <ScheduleManager />
         </AdminLayout>
@@ -243,7 +245,7 @@ const router = createBrowserRouter([
   {
     path: "/admin/teams/:teamId",
     element: (
-      <ProtectedRoute requiredRoles={['ADMIN']}>
+      <ProtectedRoute requiredRoles={['ADMIN','LEAGUE_ADMIN']}>
         <AdminLayout activeTab="teams">
           <TeamDetails onBack={() => window.history.back()} />
         </AdminLayout>
@@ -255,7 +257,7 @@ const router = createBrowserRouter([
   {
     path: "/coordinator",
     element: (
-      <ProtectedRoute requiredRoles={['GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR', 'ADMIN']}>
+      <ProtectedRoute requiredRoles={['GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR', 'LEAGUE_ADMIN','ADMIN']}>
         <CoordinatorDashboard />
       </ProtectedRoute>
     )

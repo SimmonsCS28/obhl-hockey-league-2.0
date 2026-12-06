@@ -203,9 +203,12 @@ public class GameService {
 
     @Transactional
     public GameDto.Response finalizeGame(Long id, GameDto.FinalizeRequest finalizeRequest) {
-        Game game = gameRepository.findById(id)
+        Game game = gameRepository.lockForScoring(id)
                 .orElseThrow(() -> new RuntimeException("Game not found"));
 
+        if ("completed".equals(game.getStatus())) {
+            throw new IllegalStateException("Game is already completed");
+        }
         Long forfeitTeamId = finalizeRequest.getForfeitTeamId();
         if (forfeitTeamId != null && !forfeitTeamId.equals(game.getHomeTeamId())
                 && !forfeitTeamId.equals(game.getAwayTeamId())) {
@@ -258,7 +261,7 @@ public class GameService {
 
     @Transactional
     public GameDto.Response unfinalizeGame(Long id) {
-        Game game = gameRepository.findById(id)
+        Game game = gameRepository.lockForScoring(id)
                 .orElseThrow(() -> new RuntimeException("Game not found"));
 
         if (!"completed".equals(game.getStatus())) {

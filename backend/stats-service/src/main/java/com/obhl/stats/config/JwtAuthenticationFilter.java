@@ -35,7 +35,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Autowired
     private JwtUtil jwtUtil;
 
-    @Value("${internal.service.key:obhl-internal-service-key-change-in-production}")
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Value("${internal.service.key:}")
     private String internalServiceKey;
 
     @Override
@@ -65,22 +68,37 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             if (jwtUtil.validateToken(token)) {
-                List<String> roles = jwtUtil.getRolesFromToken(token);
-
-                var authorities = new ArrayList<SimpleGrantedAuthority>();
-                if (roles != null && !roles.isEmpty()) {
-                    for (String role : roles) {
-                        String authority = role.startsWith("ROLE_") ? role : "ROLE_" + role;
-                        authorities.add(new SimpleGrantedAuthority(authority));
+                Long seasonId = null;
+                Long teamId = null;
+                java.util.Set<Long> scopes = new java.util.HashSet<>();
+                try {
+                    if(request.getRequestURI().equals("/api/v1/players") && request.getParameter("seasonId") != null) scopes.add(Long.valueOf(request.getParameter("seasonId")));
+                    var matcher=java.util.regex.Pattern.compile("/(players|team|teams)/(\\d+)(?:/|$)").matcher(request.getRequestURI());
+                    if(matcher.find()) {
+                        if(request.getParameter("seasonId") != null) scopes.add(Long.valueOf(request.getParameter("seasonId")));
+                        String table=matcher.group(1).equals("players") ? "players" : "teams";
+                        if (request.getRequestURI().startsWith("/api/v1/gm/")) {
+                            long id = Long.parseLong(matcher.group(2));
+                            teamId = table.equals("teams") ? id : jdbc.queryForList("SELECT team_id FROM players WHERE id=?",Long.class,id).stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+                        }
+                        scopes.addAll(jdbc.queryForList("SELECT season_id FROM "+table+" WHERE id=?",Long.class,Long.valueOf(matcher.group(2))));
                     }
-                } else {
-                    // Fallback for older tokens carrying a single legacy role claim
-                    String role = jwtUtil.getRoleFromToken(token);
-                    if (role != null) {
-                        String authority = role.startsWith("ROLE_") ? role : "ROLE_" + role;
-                        authorities.add(new SimpleGrantedAuthority(authority));
-                    }
+                    scopes.remove(null);
+                    if(scopes.size()>1) { response.sendError(400,"Conflicting league sessions"); return; }
+                    if(!scopes.isEmpty()) seasonId=scopes.iterator().next();
+                } catch(NumberFormatException ex) { response.sendError(400,"Invalid season"); return; }
+                // No resolved scope means public fields only, except for a database-confirmed global admin.
+                List<String> roles=jdbc.queryForList("SELECT role_code FROM obhl_roles_for(?,?)",String.class,username,seasonId);
+                if (request.getRequestURI().startsWith("/api/v1/gm/") && roles.contains("GM")) {
+                    boolean ownsTeam = Boolean.TRUE.equals(jdbc.queryForObject("""
+                        SELECT EXISTS(SELECT FROM membership_teams mt JOIN league_memberships m ON m.id=mt.membership_id
+                            JOIN people p ON p.id=m.person_id JOIN users u ON u.id=p.user_id
+                            WHERE u.username=? AND m.status='active' AND mt.team_id=? AND mt.assignment_role='GM')
+                        """, Boolean.class,username,teamId));
+                    if (!ownsTeam) roles.remove("GM");
                 }
+                var authorities = new ArrayList<SimpleGrantedAuthority>();
+                for(String role:roles) authorities.add(new SimpleGrantedAuthority("ROLE_"+role));
 
                 UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(username, null,
                         authorities);

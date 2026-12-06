@@ -40,14 +40,14 @@ public class PollService {
     }
 
     @Transactional(readOnly = true)
-    public List<Poll> list(String username) {
+    public List<Poll> list(String username, String league) {
         long userId = account(username);
-        return db.query("SELECT * FROM member_polls ORDER BY created_at DESC, id DESC LIMIT 100", this::row)
+        return db.query("SELECT * FROM member_polls WHERE league_definition_id=(SELECT id FROM league_definitions WHERE code=?) ORDER BY created_at DESC, id DESC LIMIT 100", this::row, league)
                 .stream().map(p -> view(p, userId)).sorted(java.util.Comparator.comparing(Poll::closed)).toList();
     }
 
     @Transactional
-    public Poll create(String username, CreatePoll input) {
+    public Poll create(String username, CreatePoll input, String league) {
         long userId = account(username);
         if (input == null) throw bad("Enter a question and at least two choices.");
         String question = clean(input.question(), 180, "Question");
@@ -62,9 +62,9 @@ public class PollService {
         if (input.closesAt() != null && !input.closesAt().isAfter(Instant.now()))
             throw bad("Choose a closing time in the future.");
         Long id = db.queryForObject("""
-                INSERT INTO member_polls(question, description, created_by, closes_at)
-                VALUES (?, ?, ?, ?) RETURNING id
-                """, Long.class, question, description, userId, timestamp(input.closesAt()));
+                INSERT INTO member_polls(question, description, created_by, closes_at, league_definition_id)
+                VALUES (?, ?, ?, ?, (SELECT id FROM league_definitions WHERE code=?)) RETURNING id
+                """, Long.class, question, description, userId, timestamp(input.closesAt()), league);
         for (int i = 0; i < options.size(); i++)
             db.update("INSERT INTO member_poll_options(poll_id, label, position) VALUES (?, ?, ?)", id, options.get(i), i);
         return view(find(id, false), userId);

@@ -53,6 +53,8 @@ class TournamentProxyControllerTest {
     @Autowired MockMvc mvc;
     @Autowired TournamentProxyController controller;
     @MockitoBean JwtUtil jwt;
+    @MockitoBean com.obhl.gateway.service.MembershipService memberships;
+    @MockitoBean com.obhl.gateway.service.LeagueScopeResolver leagueScopes;
 
     private MockRestServiceServer league;
 
