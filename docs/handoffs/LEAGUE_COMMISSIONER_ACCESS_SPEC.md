@@ -27,6 +27,12 @@ league_roles(person_id, league_definition_id, role_code)
 - Adding a league needs no new role names or code. Per-league names would repeat what the `league_definition_id` column already records.
 - The super admin is the global `ADMIN` role in `user_roles`. `obhl_roles_for()` always includes it, whatever league is involved.
 
+### Appointing a commissioner today (works since #83)
+
+The super admin opens Users & Roles, edits the user, and goes to **Continuing league appointments**. There they pick the league, tick **league admin** and save. The league list there comes from the league catalog, not from seasons, so B, D and D2 can be picked before they have a season. Users are global: one login spans every league. B, D and D2 have no appointments until someone makes them.
+
+Until gap 1 (§4) is fixed, the appointment does nothing while the league has no season. The super admin creates the league's first season. From then on, the commissioner gets the already-scoped tools for that league. In management mode the picker also lists other leagues, and choosing one of those drops their commissioner rights (gap 3).
+
 ### How a request gets checked (api-gateway)
 
 1. The JWT only carries the username. League roles are **not** in the token, and they are looked up again on every request.
