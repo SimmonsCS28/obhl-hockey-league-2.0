@@ -1,16 +1,40 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getSeasons, request, setRequestSeason } from '../services/api';
 import { useAuth, ScopedAuthProvider } from './AuthContext';
-import { assignedLeagueCodes, leaguePriority, preferredSeason, scopedUser } from '../utils/leagueSelection';
+import { assignedLeagueCodes, defaultSeason, leaguePriority, publicScope, scopedUser } from '../utils/leagueSelection';
 
 const SeasonContext = createContext(null);
+
+// Storage can be unavailable (private browsing, blocked cookies); the site must still render.
+function readStore(store, key) {
+    try { return store.getItem(key); } catch { return null; }
+}
+function writeStore(store, key, value) {
+    try {
+        if (value == null) store.removeItem(key); else store.setItem(key, String(value));
+    } catch { /* the pick still holds for this page view */ }
+}
+/*
+ * Public league pick. A signed-out visitor's league persists on this device (localStorage), so a
+ * returning visitor goes straight back to it. A signed-in account lands on its saved default each
+ * visit, so its pick lasts only for this tab (sessionStorage). A particular session is always
+ * tab-only: a returning visitor sees their league's current season, not last month's.
+ */
+function pickStores(signedIn) {
+    return { league: signedIn ? sessionStorage : localStorage, season: sessionStorage };
+}
+function readPick(owner, signedIn) {
+    const stores = pickStores(signedIn);
+    return { league: readStore(stores.league, `obhl.scope.${owner}`),
+        seasonId: Number(readStore(stores.season, `obhl.scopeSeason.${owner}`)) || null };
+}
 export function SeasonProvider({ children }) {
     const { user, loading: loadingAuth } = useAuth();
     const [allSeasons, setAllSeasons] = useState([]);
     const [memberships, setMemberships] = useState([]);
     const [catalog, setCatalog] = useState([]);
     const [browseOwner, setBrowseOwner] = useState(null);
-    const [publicSelection, setPublicSelection] = useState(null);
+    const [publicPick, setPublicPick] = useState(null);
     const [preference, setPreference] = useState(null);
     const [selection, setSelection] = useState(null);
     const [loadingSeasons, setLoadingSeasons] = useState(true);
@@ -43,34 +67,43 @@ export function SeasonProvider({ children }) {
         let live = true;
         if (user) request('/me/league-preference').then(value => {
             if (live) setPreference({ owner, code: value.leagueCode });
-        }).catch(() => {});
+        }).catch(() => { if (live) setPreference({ owner, code: null }); });
         return () => { live = false; };
     }, [owner, user]);
     const preferredCode = preference?.owner === owner ? preference.code : null;
+    // Until the account's default league is known, public pages wait rather than showing a stand-in league.
+    const preferenceReady = !user || preference?.owner === owner;
+    const signedIn = !!user;
+    const pick = publicPick?.owner === owner ? publicPick : readPick(owner, signedIn);
+    const storePick = next => {
+        const stores = pickStores(signedIn);
+        writeStore(stores.league, `obhl.scope.${owner}`, next.league);
+        writeStore(stores.season, `obhl.scopeSeason.${owner}`, next.seasonId);
+        setPublicPick({ owner, ...next });
+    };
     const savePreference = async code => {
         await request('/me/league-preference', { method: 'PUT', body: JSON.stringify({ leagueCode: code }) });
         setPreference({ owner, code });
+        // A newly saved default takes effect now, not only on the next visit.
+        storePick({ league: null, seasonId: null });
     };
     const availableMemberships = membershipOwner === owner ? memberships : [];
     const assignedCodes = assignedLeagueCodes(availableMemberships);
     const browseAll = browseOwner === owner;
     const allowed = s => !assignedCodes.length || assignedCodes.includes(s.leagueCode);
-    const saved = localStorage.getItem(`obhl.workScope.${owner}`);
+    const saved = readStore(localStorage, `obhl.workScope.${owner}`);
     const explicitSeason = selection?.owner === owner && allSeasons.find(s => s.id === selection.id);
     const selectedSeasonId = explicitSeason?.id || seasons.find(s => s.id === Number(saved) && allowed(s))?.id
-        || preferredSeason(seasons.filter(s => allowed(s) && s.leagueCode === preferredCode), availableMemberships)?.id
-        || preferredSeason(seasons.filter(allowed), availableMemberships)?.id || null;
-    // Empty leagues are valid public filters. Operational screens still need a real competition.
-    const publicCode = publicSelection?.owner === owner ? publicSelection.value : localStorage.getItem(`obhl.scope.${owner}`);
-    const setPublicScope = value => {
-        localStorage.setItem(`obhl.scope.${owner}`, value);
-        setPublicSelection({ owner, value });
+        || defaultSeason(seasons.filter(allowed), availableMemberships, preferredCode)?.id || null;
+    // Public pages: a league with no seasons yet is still a valid choice. Operational screens need a real competition.
+    const publicCodes = assignedCodes.length && !browseAll ? assignedCodes : leaguePriority;
+    const publicView = loadingMemberships || !preferenceReady ? { leagueCode: null, season: null }
+        : publicScope({ seasons, memberships: availableMemberships, pick, signedIn, preferredCode, allowedCodes: publicCodes });
+    const selectPublicLeague = code => storePick({ league: code || null, seasonId: null });
+    const selectPublicSeason = id => {
+        const season = seasons.find(s => s.id === Number(id));
+        if (season) storePick({ league: season.leagueCode || publicView.leagueCode, seasonId: season.id });
     };
-    const emptyCode = publicCode;
-    const emptyLeague = leaguePriority.includes(emptyCode)
-        && (!assignedCodes.length || browseAll || assignedCodes.includes(emptyCode))
-        && !seasons.some(s => s.leagueCode === emptyCode) ? emptyCode : null;
-    const selectEmptyLeague = setPublicScope;
     // Set synchronously so child effects cannot issue a request with the previous league's scope.
     setRequestSeason(selectedSeasonId);
     const setSelectedSeasonId = useCallback(id => {
@@ -82,9 +115,10 @@ export function SeasonProvider({ children }) {
     const selectedSeason = allSeasons.find(s => s.id === selectedSeasonId) || null;
     const effectiveUser = scopedUser(user, availableMemberships, selectedSeasonId);
     return <SeasonContext.Provider value={{ seasons, allSeasons, memberships: availableMemberships,
-        selectedSeasonId, setSelectedSeasonId, selectedSeason, catalog, publicCode, setPublicScope, preferredCode, savePreference, emptyLeague, selectEmptyLeague, assignedCodes, browseAll,
+        selectedSeasonId, setSelectedSeasonId, selectedSeason, catalog, preferredCode, savePreference, assignedCodes, browseAll,
+        publicLeague: publicView.leagueCode, publicSeason: publicView.season, selectPublicLeague, selectPublicSeason,
         setBrowseAll: enabled => setBrowseOwner(enabled ? owner : null), isHistoricalView: selectedSeason?.status === 'completed',
-        loadingSeasons: loadingSeasons || loadingMemberships }}>
+        loadingSeasons: loadingSeasons || loadingMemberships || !preferenceReady }}>
         <ScopedAuthProvider user={effectiveUser} memberships={availableMemberships} loadingMemberships={loadingMemberships}>
             {children}
         </ScopedAuthProvider>
@@ -97,14 +131,14 @@ export function useSeason() {
     return ctx;
 }
 
+/*
+ * Season scope for the public pages. leagueCode is null while loading and until a signed-out visitor
+ * picks a league (needsLeague); selectedSeason is null then, and for a picked league with no seasons yet.
+ */
 // eslint-disable-next-line react-refresh/only-export-components -- paired context hook
 export function usePublicSeason() {
     const ctx = useSeason();
-    const visibleSeasons = ctx.assignedCodes.length && !ctx.browseAll
-        ? ctx.seasons.filter(s => ctx.assignedCodes.includes(s.leagueCode)) : ctx.seasons;
-    const selectedSeason = ctx.emptyLeague ? null : visibleSeasons.find(s => s.id === Number(ctx.publicCode))
-        || preferredSeason(visibleSeasons.filter(s => s.leagueCode === ctx.preferredCode), ctx.memberships)
-        || preferredSeason(visibleSeasons, ctx.memberships);
-    return { ...ctx, setSelectedSeasonId: ctx.setPublicScope, selectedSeason, selectedSeasonId: selectedSeason?.id ?? null,
-        leagueCode: ctx.emptyLeague || selectedSeason?.leagueCode || 'C' };
+    return { ...ctx, setSelectedSeasonId: ctx.selectPublicSeason, selectedSeason: ctx.publicSeason,
+        selectedSeasonId: ctx.publicSeason?.id ?? null, leagueCode: ctx.publicLeague,
+        needsLeague: !ctx.publicLeague && !ctx.loadingSeasons };
 }

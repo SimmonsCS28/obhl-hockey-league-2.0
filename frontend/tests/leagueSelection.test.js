@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignedLeagueCodes, leaguePriority, preferredSeason, scopedUser, seasonForLeague } from '../src/utils/leagueSelection.js';
+import { assignedLeagueCodes, defaultLeagueOrder, defaultSeason, leaguePriority, membershipLeagueCode, preferredSeason,
+    publicScope, scopedUser, seasonForLeague } from '../src/utils/leagueSelection.js';
 const seasons = [
     { id: 1, sessionId: 1, leagueCode: 'C', startDate: '2026-11-01', isActive: true },
     { id: 2, sessionId: 1, leagueCode: 'D', startDate: '2026-11-01', isActive: true },
@@ -52,4 +53,73 @@ test('switching to an empty league yields no competition and switching back reta
     assert.equal(seasonForLeague(seasons, 'D2', seasons[1], []), null);
     assert.equal(seasonForLeague(seasons, 'D', seasons[0], []), seasons[1]);
     assert.equal(seasonForLeague(seasons, 'C', null, []), seasons[0]);
+});
+
+// One calendar session in which every league is active (the Fall 2026 shape once B/D/D2 go live).
+const fall = ['B', 'C', 'D', 'D2'].map((leagueCode, i) => ({
+    id: 10 + i, sessionId: 15, leagueCode, startDate: '2026-09-01', isActive: true, status: 'active', type: 'LEAGUE' }));
+const summerC = { id: 9, sessionId: 14, leagueCode: 'C', startDate: '2026-05-01', isActive: false, status: 'completed', type: 'LEAGUE' };
+const allSeasons = [...fall, summerC];
+const member = (seasonId, leagueCode, status = 'active') => ({ seasonId, leagueCode, status, roles: ['PLAYER'] });
+
+test('a signed-out first visit has no league, even with every league active in one session', () => {
+    assert.equal(preferredSeason(fall).leagueCode, 'B', 'priority order alone would drop guests into B');
+    assert.deepEqual(publicScope({ seasons: allSeasons }), { leagueCode: null, season: null });
+    assert.deepEqual(publicScope({ seasons: allSeasons, pick: { league: null, seasonId: null } }), { leagueCode: null, season: null });
+});
+
+test('a picked league shows its current season, and a picked session of it sticks', () => {
+    assert.equal(publicScope({ seasons: allSeasons, pick: { league: 'D' } }).season.id, 12);
+    assert.equal(publicScope({ seasons: allSeasons, pick: { league: 'C' } }).season.id, 11);
+    assert.equal(publicScope({ seasons: allSeasons, pick: { league: 'C', seasonId: 9 } }).season.id, 9);
+    // A session of another league is ignored rather than changing the league.
+    assert.equal(publicScope({ seasons: allSeasons, pick: { league: 'D', seasonId: 9 } }).season.id, 12);
+});
+
+test('a league with no seasons is a valid pick; an unknown code is not', () => {
+    assert.deepEqual(publicScope({ seasons: [summerC], pick: { league: 'D2' } }), { leagueCode: 'D2', season: null });
+    assert.deepEqual(publicScope({ seasons: allSeasons, pick: { league: 'Z' } }), { leagueCode: null, season: null });
+});
+
+test('a season id stored by the first multi-league release counts as its league, at its current season', () => {
+    assert.equal(publicScope({ seasons: allSeasons, pick: { league: '9' } }).season.id, 11);
+    assert.equal(publicScope({ seasons: allSeasons, pick: { league: '13' } }).leagueCode, 'D2');
+    assert.equal(publicScope({ seasons: allSeasons, pick: { league: '999' } }).leagueCode, null);
+});
+
+test('signed in: saved default league, then membership league, then C', () => {
+    const scope = (memberships, preferredCode, extra = {}) =>
+        publicScope({ seasons: allSeasons, memberships, preferredCode, signedIn: true, ...extra });
+    assert.equal(scope([member(11, 'C')], 'D2').season.id, 13);
+    assert.equal(scope([member(12, 'D')], null).season.id, 12);
+    assert.equal(scope([member(11, 'C')], null).season.id, 11, 'C members still land on C');
+    assert.equal(scope([], null).season.id, 11, 'no preference or membership (e.g. an admin) lands on C, not B');
+    assert.equal(scope([member(9, 'C')], null).season.id, 11, 'a past C member lands on C\'s current season');
+    assert.equal(scope([member(12, 'D', 'inactive')], null).leagueCode, 'C');
+    // The member's own pick this visit still wins over their default.
+    assert.equal(scope([member(11, 'C')], 'C', { pick: { league: 'B' } }).leagueCode, 'B');
+});
+
+test('a member restricted to their own leagues never defaults outside them', () => {
+    const scope = (memberships, preferredCode, pick) => publicScope({ seasons: allSeasons, memberships, preferredCode, pick,
+        signedIn: true, allowedCodes: assignedLeagueCodes(memberships) });
+    assert.equal(scope([member(12, 'D')], 'C').leagueCode, 'D', 'a stale preference outside their leagues is skipped');
+    assert.equal(scope([member(12, 'D')], null, { league: 'B' }).leagueCode, 'D', 'a pick outside their leagues is ignored');
+});
+
+test('membership league prefers the active session, then the latest membership', () => {
+    assert.equal(membershipLeagueCode(allSeasons, [member(9, 'C'), member(12, 'D')]), 'D');
+    assert.equal(membershipLeagueCode(allSeasons, [member(9, 'C')]), 'C');
+    assert.equal(membershipLeagueCode(allSeasons, [member(11, 'C'), member(12, 'D')]), 'C');
+    assert.equal(membershipLeagueCode(allSeasons, []), null);
+    assert.deepEqual(defaultLeagueOrder(allSeasons, [member(12, 'D')], 'D2'), ['D2', 'D', 'C']);
+    assert.deepEqual(defaultLeagueOrder(allSeasons, [], 'nope'), ['C']);
+});
+
+test('the working competition skips a default league with no seasons', () => {
+    assert.equal(defaultSeason(allSeasons, [], null).id, 11);
+    assert.equal(defaultSeason(allSeasons, [member(12, 'D')], null).id, 12);
+    assert.equal(defaultSeason([fall[0], fall[2]], [member(12, 'D')], 'D2').id, 12, 'an empty saved league falls through to the membership league');
+    assert.equal(defaultSeason([fall[0]], [], 'D2').id, 10, 'with no default league to use, any competition beats none');
+    assert.equal(defaultSeason([], [], 'C'), null);
 });
