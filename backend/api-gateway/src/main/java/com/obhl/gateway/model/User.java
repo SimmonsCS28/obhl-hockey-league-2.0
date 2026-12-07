@@ -20,6 +20,7 @@ import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 @Entity
 @Table(name = "users")
@@ -39,6 +40,7 @@ public class User {
     private String email;
 
     @Column(name = "password_hash", nullable = false)
+    @ToString.Exclude
     private String passwordHash;
 
     @Column(name = "first_name", length = 100)
@@ -71,9 +73,11 @@ public class User {
     private String securityQuestion;
 
     @Column(name = "security_answer_hash")
+    @ToString.Exclude
     private String securityAnswerHash;
 
     @Column(name = "password_reset_token_hash")
+    @ToString.Exclude
     private String passwordResetTokenHash;
 
     @Column(name = "password_reset_expires_at")

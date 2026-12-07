@@ -14,6 +14,7 @@ import com.obhl.gateway.service.UserManagementService;
 
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
+import lombok.ToString;
 
 @RestController
 @RequestMapping("${api.v1.prefix}/auth")
@@ -68,7 +69,9 @@ public class PasswordResetController {
     @Data
     public static class ResetPasswordRequest {
         private String username;
+        @ToString.Exclude
         private String answer;
+        @ToString.Exclude
         private String newPassword;
     }
 
@@ -80,7 +83,9 @@ public class PasswordResetController {
     @Data
     public static class ResetPasswordWithTokenRequest {
         private String email;
+        @ToString.Exclude
         private String token;
+        @ToString.Exclude
         private String newPassword;
     }
 }
