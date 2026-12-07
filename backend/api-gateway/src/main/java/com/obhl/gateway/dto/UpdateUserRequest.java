@@ -3,6 +3,7 @@ package com.obhl.gateway.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
+import lombok.ToString;
 
 @Data
 public class UpdateUserRequest {
@@ -17,6 +18,7 @@ public class UpdateUserRequest {
     private String lastName;
 
     @Pattern(regexp = "^(?=.*[A-Z])(?=.*[!@#$%^&*()\\-_=+\\[\\]{}|;:',.<>?/~`])(?=\\S+$).{8,}$", message = "Password must be at least 8 characters, contain 1 uppercase letter, 1 special character, and no spaces")
+    @ToString.Exclude
     private String newPassword; // Optional - only if changing password
 
     @Deprecated

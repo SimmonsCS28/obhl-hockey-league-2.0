@@ -3,6 +3,7 @@ package com.obhl.gateway.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
+import lombok.ToString;
 
 @Data
 public class CreateUserRequest {
@@ -26,11 +27,13 @@ public class CreateUserRequest {
     private java.util.Set<String> roles;
 
     @NotBlank(message = "Password is required")
+    @ToString.Exclude
     private String password;
 
     private Long teamId; // Optional, for GM role
 
     private String securityQuestion;
 
+    @ToString.Exclude
     private String securityAnswer;
 }

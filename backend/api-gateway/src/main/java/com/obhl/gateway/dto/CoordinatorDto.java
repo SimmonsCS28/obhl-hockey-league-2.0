@@ -6,6 +6,7 @@ import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 /**
  * DTOs for the coordinator workflow (propose / view status / publish).
@@ -292,6 +293,7 @@ public class CoordinatorDto {
     @AllArgsConstructor
     public static class TokenRespondRequest {
         private Long id;
+        @ToString.Exclude
         private String token;
         private String action;  // confirm | decline
         private String reason;  // optional, for decline
