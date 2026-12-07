@@ -13,21 +13,22 @@ const GROUPS = [
 ];
 
 function RulesPage() {
-    const { leagueCode, seasons, selectedSeasonId, setSelectedSeasonId } = usePublicSeason();
-    return <RulesContent key={leagueCode} league={leagueCode} selector={<SeasonSelector seasons={seasons}
-        selectedSeasonId={selectedSeasonId} onChange={setSelectedSeasonId} />} />;
+    const { leagueCode, needsLeague, seasons, selectedSeasonId, setSelectedSeasonId } = usePublicSeason();
+    return <RulesContent key={leagueCode || String(needsLeague)} league={leagueCode} needsLeague={needsLeague}
+        selector={<SeasonSelector seasons={seasons} selectedSeasonId={selectedSeasonId} onChange={setSelectedSeasonId} />} />;
 }
 
-function RulesContent({ league, selector }) {
+function RulesContent({ league, needsLeague, selector }) {
     const [sections, setSections] = useState([]);
     const [publishedBy, setPublishedBy] = useState('');
     const [publishedAt, setPublishedAt] = useState('');
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(!needsLeague);
     const [error, setError] = useState(null);
     const [activeId, setActiveId] = useState(null);
     const contentRef = useRef(null);
 
     const loadRules = useCallback(async () => {
+        if (!league) return; // Rules are per league; a visitor who has not picked one sees the picker.
         try {
             setLoading(true);
             const data = await api.getRules(league);
@@ -112,6 +113,8 @@ function RulesContent({ league, selector }) {
                     <div className="obi-rules-msg">Loading league rules…</div>
                 ) : error ? (
                     <div className="obi-rules-msg obi-neg">⚠️ {error}</div>
+                ) : needsLeague ? (
+                    <div className="obi-rules-msg">Choose a league above to see its rules.</div>
                 ) : sections.length === 0 ? (
                     <div className="obi-rules-msg">League rules have not been posted yet. Check back soon!</div>
                 ) : (

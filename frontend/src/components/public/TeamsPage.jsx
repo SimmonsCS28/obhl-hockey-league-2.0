@@ -9,7 +9,7 @@ import './TeamsPage.css';
 
 function TeamsPage() {
     const navigate = useNavigate();
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = usePublicSeason();
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId, needsLeague } = usePublicSeason();
     const { rows, loading, error } = useSeasonList('/api/v1/teams', selectedSeasonId);
     const teams = sortByStandings(rows);
 
@@ -58,7 +58,7 @@ function TeamsPage() {
                     ) : error ? (
                         <div className="obi-teams-msg obi-neg">Error: {error}</div>
                     ) : teams.length === 0 ? (
-                        <div className="obi-teams-msg">No teams found for this season.</div>
+                        <div className="obi-teams-msg">{needsLeague ? 'Choose a league above to see its teams.' : 'No teams found for this season.'}</div>
                     ) : (
                         <div className="obi-teams-grid">
                             {teams.map((team, index) => {

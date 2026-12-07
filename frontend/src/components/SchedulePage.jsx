@@ -33,7 +33,7 @@ const playoffsAreCurrent = (gamesList) => {
 
 const SchedulePage = () => {
     const navigate = useNavigate();
-    const { seasons, selectedSeasonId: selectedSeason, setSelectedSeasonId: setSelectedSeason } = usePublicSeason();
+    const { seasons, selectedSeasonId: selectedSeason, setSelectedSeasonId: setSelectedSeason, needsLeague } = usePublicSeason();
     const teamData = useSeasonList('/api/v1/teams', selectedSeason);
     const gameData = useSeasonList('/games-api/games', selectedSeason);
     const teams = teamData.rows;
@@ -305,7 +305,7 @@ const SchedulePage = () => {
                             )}
                         </>
                     ) : weeksToShow.length === 0 ? (
-                        <div className="obi-schedule-msg">No games scheduled yet.</div>
+                        <div className="obi-schedule-msg">{needsLeague ? 'Choose a league above to see its schedule.' : 'No games scheduled yet.'}</div>
                     ) : (
                         <div className="obi-weeks">
                             {weeksToShow.map(w => {

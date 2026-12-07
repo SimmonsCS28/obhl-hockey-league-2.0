@@ -8,6 +8,7 @@ import SeasonOverviewCards from '../common/SeasonOverviewCards';
 import WeeklyHighlight from './WeeklyHighlight';
 import bannerImg from '../../assets/images/buzzard-banner.png';
 import { parseGameDate, fmtGameDate, fmtGameTime } from '../../utils/gameTime';
+import { leaguePriority, preferredSeason, seasonForLeague } from '../../utils/leagueSelection';
 import './Home.css';
 
 const fmtWhen = (s) =>
@@ -25,7 +26,8 @@ const fmtAnnDate = (s) => {
 const normalizeAnnouncement = (html) => (html || '').replace(/&nbsp;/g, ' ');
 
 function Home() {
-    const { selectedSeason: activeSeason, seasons, selectedSeasonId, setSelectedSeasonId, leagueCode, catalog, loadingSeasons } = usePublicSeason();
+    const { selectedSeason: activeSeason, seasons, selectedSeasonId, setSelectedSeasonId, leagueCode, catalog, loadingSeasons,
+        needsLeague, selectPublicLeague } = usePublicSeason();
     const [feed, setFeed] = useState(null);
     const leagueId = activeSeason?.leagueDefinitionId ?? catalog.find(l => l.code === leagueCode)?.id;
     const [news, setNews] = useState(null);
@@ -64,8 +66,15 @@ function Home() {
     const current = feed?.id === selectedSeasonId ? feed : null;
     const teams = current?.teams || [];
     const games = current?.games || [];
-    const sessionLeagues = seasons.filter(s => s.sessionId === activeSeason?.sessionId)
-        .map(s => s.leagueCode).filter(Boolean).sort().join(' / ');
+    // Before a league is picked the page is league-neutral: OBHL-wide news and a league chooser.
+    const sessionSeason = activeSeason || (needsLeague ? preferredSeason(seasons) : null);
+    const sessionLeagues = sessionSeason ? seasons.filter(s => s.sessionId === sessionSeason.sessionId)
+        .map(s => s.leagueCode).filter(Boolean).sort().join(' / ') : '';
+    const leagueChoices = leaguePriority.map(code => ({
+        code,
+        name: catalog.find(l => l.code === code)?.name || `${code} League`,
+        season: seasonForLeague(seasons, code, sessionSeason, []),
+    }));
 
     const teamById = (id) => teams.find(t => t.id === id);
     const teamName = (id) => teamById(id)?.name || 'TBD';
@@ -102,8 +111,10 @@ function Home() {
                         Adult beer-league hockey at the Sun Prairie Ice Arena.
                     </p>
                     <div className="obi-hero-cta">
-                        <Link to="/schedule" className="obi-btn-gold">View Schedule</Link>
-                        <Link to="/standings" className="obi-btn-ghost">Standings</Link>
+                        {needsLeague ? <a href="#choose-league" className="obi-btn-gold">Choose your league</a> : <>
+                            <Link to="/schedule" className="obi-btn-gold">View Schedule</Link>
+                            <Link to="/standings" className="obi-btn-ghost">Standings</Link>
+                        </>}
                     </div>
                 </div>
             </section>
@@ -136,8 +147,34 @@ function Home() {
             {/* WEEKLY VIDEO HIGHLIGHT — self-hiding when nothing is posted */}
             {activeSeason && <WeeklyHighlight />}
 
+            {/* LEAGUE CHOOSER — a signed-out visitor who has not picked a league yet */}
+            {needsLeague && (
+                <section className="obi-glance" id="choose-league">
+                    <div className="obi-container">
+                        <div className="obi-glance-head">
+                            <div>
+                                <div className="obi-eyebrow">Old Buzzard Hockey League</div>
+                                <h2 className="obi-glance-title">Choose your league</h2>
+                            </div>
+                        </div>
+                        <p className="obi-landing-lede">
+                            Pick a league to see its schedule, standings, teams and players. We'll remember your choice on this device.
+                        </p>
+                        <div className="obi-league-choices">
+                            {leagueChoices.map(choice => (
+                                <button key={choice.code} type="button" className="obi-league-choice"
+                                    onClick={() => selectPublicLeague(choice.code)}>
+                                    <span className="obi-league-choice-name">{choice.name}</span>
+                                    <span className="obi-league-choice-season">{choice.season?.name || 'No season yet'}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </section>
+            )}
+
             {/* SEASON AT A GLANCE */}
-            {!loadingSeasons && (
+            {!loadingSeasons && !needsLeague && (
                 <section className="obi-glance">
                     <div className="obi-container">
                         <div className="obi-glance-head">
