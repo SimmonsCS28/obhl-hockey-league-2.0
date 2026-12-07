@@ -40,14 +40,17 @@ public class UserController {
     @Autowired private com.obhl.gateway.service.MembershipService memberships;
 
     /**
-     * Get all active users, optionally filtered by role
+     * Get all active users, optionally filtered by role. Non-admins only ever see the members of
+     * the requested season. The super admin sees every account unless they ask for a role, or pass
+     * members=true to list only that season's members (the Users and Roles league filter).
      */
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN','LEAGUE_ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE', 'GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR')")
-    public ResponseEntity<List<UserDTO>> getAllUsers(@RequestParam(required = false) String role, @RequestParam(required=false) Long seasonId, org.springframework.security.core.Authentication auth) {
+    public ResponseEntity<List<UserDTO>> getAllUsers(@RequestParam(required = false) String role, @RequestParam(required=false) Long seasonId,
+            @RequestParam(defaultValue = "false") boolean members, org.springframework.security.core.Authentication auth) {
         List<UserDTO> users=userManagementService.getAllUsers();
         boolean admin=auth.getAuthorities().stream().anyMatch(r -> r.getAuthority().equals("ROLE_ADMIN"));
-        if(!admin || (role!=null && !role.isBlank())) {
+        if(!admin || (role!=null && !role.isBlank()) || members) {
             var eligible=memberships.eligibleUsers(seasonId,role==null || role.isBlank()?null:role.toUpperCase().replace("REFEREE","REF"));
             users=users.stream().filter(u -> eligible.contains(u.getId())).toList();
         }
