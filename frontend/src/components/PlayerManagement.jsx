@@ -4,6 +4,7 @@ import { getPlayerStatsBulk } from '../services/api';
 import { useSeason } from '../contexts/SeasonContext';
 import { FALLBACK_ROLES, toRoleOptions } from '../constants/roles';
 import PlayerProfileCard from './common/PlayerProfileCard';
+import NoAutofillInput from './common/NoAutofillInput';
 import './PlayerManagement.css';
 import './UserManagement.css';
 
@@ -12,57 +13,43 @@ import './UserManagement.css';
  *
  * A text field followed by a password field reads as a login form to Chrome's password
  * manager, which fills the signed-in ADMIN's own username and password into it (it ignores
- * autoComplete="off" for credentials). Each field therefore stays read-only until the admin
- * clicks or tabs into it, because password managers skip read-only fields. This component only
- * mounts while a panel is open, so each open starts locked again. Read-only inputs also skip the
- * browser's `required` check, which is why handleSubmit validates these fields itself.
+ * autoComplete="off" for credentials). Each field is a NoAutofillInput: read-only until the
+ * admin clicks or tabs into it, and it refuses any value the browser fills in after that. This
+ * component only mounts while a panel is open, so each open starts locked again. Read-only
+ * inputs also skip the browser's `required` check, which is why handleSubmit validates these
+ * fields itself.
  */
 function UserAccountFields({ userData, defaultEmail, passwordError, availableRoles, onChange, onToggleRole }) {
-    const [unlocked, setUnlocked] = useState({});
-    const unlock = (field) => setUnlocked(prev => (prev[field] ? prev : { ...prev, [field]: true }));
-    const lockUntilUsed = (field) => ({
-        readOnly: !unlocked[field],
-        onPointerDown: () => unlock(field),
-        onFocus: () => unlock(field),
-        'data-lpignore': 'true',
-        'data-1p-ignore': 'true',
-    });
-
     return (
         <>
             <div className="pmd-field">
                 <label className="pmd-label">Username *</label>
-                <input className="pmd-input"
+                <NoAutofillInput className="pmd-input"
                     type="text"
                     value={userData.username}
-                    onChange={(e) => onChange('username', e.target.value)}
+                    onValueChange={(value) => onChange('username', value)}
                     required
-                    autoComplete="off"
-                    {...lockUntilUsed('username')}
                 />
             </div>
 
             <div className="pmd-field">
                 <label className="pmd-label">Email * (defaults to player email)</label>
-                <input className="pmd-input"
+                <NoAutofillInput className="pmd-input"
                     type="email"
                     value={userData.email || defaultEmail}
-                    onChange={(e) => onChange('email', e.target.value)}
+                    onValueChange={(value) => onChange('email', value)}
                     required
-                    autoComplete="off"
-                    {...lockUntilUsed('email')}
                 />
             </div>
 
             <div className="pmd-field">
                 <label className="pmd-label">Password *</label>
-                <input className="pmd-input"
+                <NoAutofillInput className="pmd-input"
                     type="password"
                     value={userData.password}
-                    onChange={(e) => onChange('password', e.target.value)}
+                    onValueChange={(value) => onChange('password', value)}
                     required
                     autoComplete="new-password"
-                    {...lockUntilUsed('password')}
                 />
                 {passwordError && <div className="pmd-field-error">{passwordError}</div>}
                 <small className="pmd-hint">

@@ -1,4 +1,5 @@
 import MembershipEditor from './MembershipEditor';
+import NoAutofillInput from './common/NoAutofillInput';
 import { useEffect, useRef, useState } from 'react';
 import api from '../services/api';
 import { FALLBACK_ROLES, toRoleOptions } from '../constants/roles';
@@ -64,7 +65,8 @@ const UserModal = ({ user, isCreating, onClose }) => {
     const [availableRoles, setAvailableRoles] = useState(FALLBACK_ROLES);
     // Edit mode is seeded from the user on the FIRST render, not in an effect afterwards.
     // An empty Username field on mount is what Chrome's password manager fills with the
-    // signed-in admin's own saved login (it ignores autoComplete="off" for that).
+    // signed-in admin's own saved login (it ignores autoComplete="off" for that). The
+    // username, email and password inputs are NoAutofillInputs, which refuse such fills.
     const [formData, setFormData] = useState(() => ({
         username: '', firstName: '', lastName: '', email: '',
         roles: ['USER'], teamId: '',
@@ -72,10 +74,6 @@ const UserModal = ({ user, isCreating, onClose }) => {
         resetOpen: false, newPassword: '',
         ...(user && !isCreating ? userFields(user) : {}),
     }));
-    // Username stays read-only until the admin clicks or tabs into it: password managers
-    // skip read-only fields, so this is the second guard against the autofill above.
-    const [usernameUnlocked, setUsernameUnlocked] = useState(false);
-    const unlockUsername = () => setUsernameUnlocked(true);
     const [playerExpanded, setPlayerExpanded] = useState(false);
     const [playerData, setPlayerData] = useState(emptyPlayerData());
     const [activeTeamsOnly, setActiveTeamsOnly] = useState(true);
@@ -131,6 +129,12 @@ const UserModal = ({ user, isCreating, onClose }) => {
         clearBanners();
     };
 
+    // For the NoAutofillInputs, which report only the value.
+    const setField = (field) => (value) => {
+        setFormData(prev => ({ ...prev, [field]: value }));
+        clearBanners();
+    };
+
     const handlePlayerChange = (field, value) => {
         setPlayerData(prev => ({ ...prev, [field]: value }));
         clearBanners();
@@ -181,10 +185,15 @@ const UserModal = ({ user, isCreating, onClose }) => {
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        // Explicit because the read-only Username field is skipped by the browser's
-        // own `required` check until the admin has clicked into it.
+        // Explicit because the read-only NoAutofillInputs are skipped by the browser's
+        // own `required` check until the admin has clicked into them.
         if (!formData.username.trim()) {
             setError('Username is required.');
+            scrollToTop();
+            return;
+        }
+        if (!formData.email.trim()) {
+            setError('Email is required.');
             scrollToTop();
             return;
         }
@@ -328,14 +337,13 @@ const UserModal = ({ user, isCreating, onClose }) => {
                     {savedFlash && <div className="um-banner um-banner--success">{savedFlash}</div>}
 
                     <div className="um-field">
-                        <label className="um-label" htmlFor="um-username">Username <span className="um-label-required">*</span></label>
-                        <input
-                            id="um-username" name="username" type="text" className="um-input"
-                            value={formData.username} onChange={handleChange} placeholder="jsmith"
+                        {/* No "username" in the id or name: that is what marks a field as a login
+                            username to Chrome's password manager. */}
+                        <label className="um-label" htmlFor="um-handle">Username <span className="um-label-required">*</span></label>
+                        <NoAutofillInput
+                            id="um-handle" type="text" className="um-input"
+                            value={formData.username} onValueChange={setField('username')} placeholder="jsmith"
                             required disabled={loading}
-                            readOnly={!usernameUnlocked}
-                            onPointerDown={unlockUsername} onFocus={unlockUsername}
-                            autoComplete="off" data-lpignore="true" data-1p-ignore="true"
                         />
                     </div>
 
@@ -358,9 +366,9 @@ const UserModal = ({ user, isCreating, onClose }) => {
 
                     <div className="um-field um-field--email">
                         <label className="um-label" htmlFor="um-email">Email <span className="um-label-required">*</span></label>
-                        <input
-                            id="um-email" name="email" type="email" className="um-input"
-                            value={formData.email} onChange={handleChange} placeholder="jane@email.com"
+                        <NoAutofillInput
+                            id="um-email" type="email" className="um-input"
+                            value={formData.email} onValueChange={setField('email')} placeholder="jane@email.com"
                             required disabled={loading}
                         />
                     </div>
@@ -396,11 +404,11 @@ const UserModal = ({ user, isCreating, onClose }) => {
                     {isCreating ? (
                         <>
                             <label className="um-label" htmlFor="um-password">Password <span className="um-label-required">*</span></label>
-                            <input
-                                id="um-password" name="password" type="text" className="um-input um-input--mono"
-                                value={formData.password} onChange={handleChange}
+                            <NoAutofillInput
+                                id="um-password" type="text" className="um-input um-input--mono"
+                                value={formData.password} onValueChange={setField('password')}
                                 placeholder="Set an initial password" required disabled={loading}
-                                autoComplete="new-password" data-lpignore="true" data-1p-ignore="true"
+                                autoComplete="new-password"
                             />
                             <div className="um-hint">Min 8 characters, 1 uppercase, 1 special character, no spaces</div>
                             <button
@@ -424,11 +432,11 @@ const UserModal = ({ user, isCreating, onClose }) => {
                             ) : (
                                 <div className="um-reset-panel">
                                     <label className="um-label" htmlFor="um-newPassword">New Password</label>
-                                    <input
-                                        id="um-newPassword" name="newPassword" type="text" className="um-input um-input--mono"
-                                        value={formData.newPassword} onChange={handleChange}
+                                    <NoAutofillInput
+                                        id="um-newPassword" type="text" className="um-input um-input--mono"
+                                        value={formData.newPassword} onValueChange={setField('newPassword')}
                                         placeholder="Enter new password" disabled={loading}
-                                        autoComplete="new-password" data-lpignore="true" data-1p-ignore="true"
+                                        autoComplete="new-password"
                                     />
                                     <div className="um-hint">Min 8 characters, 1 uppercase, 1 special character, no spaces</div>
                                     <button
