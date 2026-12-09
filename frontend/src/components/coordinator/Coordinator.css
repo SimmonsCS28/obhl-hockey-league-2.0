@@ -222,12 +222,22 @@
     max-width: 700px;
 }
 
-/* ---------- Sticky role tabs ---------- */
+/* ---------- Sticky nav stack (sub-nav + role tabs) ---------- */
 
-.cc-tabs-bar {
+/*
+ * One sticky wrapper rather than two sticky bars. Both bars used to stick at `top: 74px` on their
+ * own, so once scrolled the role tabs slid behind the sub-nav with a sliver of them showing below.
+ * Pinning the pair together stacks them without hardcoding the sub-nav's height.
+ */
+.cc-nav-stack {
     position: sticky;
     top: 74px;
     z-index: 40;
+}
+
+/* ---------- Role tabs ---------- */
+
+.cc-tabs-bar {
     background: rgba(14, 16, 20, 0.95);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--obi-divider);
@@ -293,9 +303,6 @@
 /* ---------- Sub-nav (Scheduling / Goalie Management) ---------- */
 
 .cc-subnav-bar {
-    position: sticky;
-    top: 74px;
-    z-index: 41;
     background: rgba(11, 12, 15, 0.97);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--obi-divider);
@@ -1824,6 +1831,13 @@
  */
 @media (max-width: 760px) {
     .cc-header { position: static; }
+
+    /*
+     * The nav stack sticks at `top: 74px` -- the desktop header's height. With the header static it
+     * froze 74px down the screen, content scrolling through the gap above it, and it would hold
+     * ~190px of a phone screen (the role tabs wrap to two rows here). It scrolls away too.
+     */
+    .cc-nav-stack { position: static; }
 
     .cc-header-inner {
         height: auto;
