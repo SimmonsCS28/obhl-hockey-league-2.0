@@ -1,18 +1,11 @@
-import { assignedLeagueCodes, preferredSeason } from '../../frontend/src/utils/leagueSelection.js';
+import { defaultSeason as websiteDefault } from '../../frontend/src/utils/leagueSelection.js';
 import { parseGameDate } from '../../frontend/src/utils/gameTime.js';
 import { demo } from './demo.mjs';
 import { byDate, competition, request } from './hockey.mjs';
 
+// The phone and the website open on the same league: saved choice, then membership, then C.
 export function defaultSeason(seasons, member) {
-  const memberships = member?.memberships || [];
-  const codes = assignedLeagueCodes(memberships);
-  const eligible = seasons.filter((s) => !codes.length || codes.includes(s.leagueCode));
-  return (
-    preferredSeason(
-      eligible.filter((s) => s.leagueCode === member?.preferred),
-      memberships,
-    ) || preferredSeason(eligible, memberships)
-  );
+  return websiteDefault(seasons, member?.memberships, member?.preferred);
 }
 
 export function sessionKey(season) {
@@ -94,37 +87,40 @@ export function personalGames(games, membership, shifts, userId) {
   });
 }
 
+function demoMemberships(userId, duty) {
+  return demo.seasons
+    .filter((season) => season.status === 'active')
+    .map(({ id: seasonId, sessionId, sessionName, leagueCode, status }) => {
+      const teamIds = demo.players
+        .filter((p) => p.userId === userId && p.seasonId === seasonId)
+        .map((p) => p.teamId);
+      const roles = teamIds.length ? ['PLAYER'] : [];
+      if (seasonId === 12) roles.push(duty);
+      return { seasonId, sessionId, sessionName, leagueCode, status, teamIds, roles };
+    });
+}
+
 export async function loadMember(base, session, signal) {
   const read = (path) => request(base, path, { token: session.token, signal });
   // A denied staff action should never end a valid account session.
   const scoring = !base && session.id === 101;
   const duty = scoring ? 'SCOREKEEPER' : 'GOALIE';
-  let profile;
+  let rows;
   try {
-    profile = base
-      ? await read('/auth/profile')
-      : { username: scoring ? 'Jamie Ellis' : 'Alex Morgan' };
+    rows = base ? await read('/me/memberships') : demoMemberships(session.id, duty);
   } catch (error) {
-    error.expired = [401, 403].includes(error.status);
+    // /auth/profile answers 400 for an expired token, so this read decides whether to sign in again.
+    error.expired = error.status === 401;
     throw error;
   }
-  const [rows, preference, shifts] = base
+  const [profile, preference, shifts] = base
     ? await Promise.all([
-        read('/me/memberships'),
+        read('/auth/profile'),
         read('/me/league-preference'),
         read('/shifts/my-assignments').catch(() => null),
       ])
     : [
-        demo.seasons
-          .filter((season) => season.status === 'active')
-          .map(({ id: seasonId, sessionId, sessionName, leagueCode, status }) => {
-            const teamIds = demo.players
-              .filter((p) => p.userId === session.id && p.seasonId === seasonId)
-              .map((p) => p.teamId);
-            const roles = teamIds.length ? ['PLAYER'] : [];
-            if (seasonId === 12) roles.push(duty);
-            return { seasonId, sessionId, sessionName, leagueCode, status, teamIds, roles };
-          }),
+        { username: scoring ? 'Jamie Ellis' : 'Alex Morgan' },
         { leagueCode: session.preferred },
         [{ gameId: 2, seasonId: 12, role: duty, status: 'CONFIRMED' }],
       ];

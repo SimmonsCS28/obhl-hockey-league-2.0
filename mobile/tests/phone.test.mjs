@@ -142,9 +142,42 @@ test('staff-only schedule survives a failed league and an unpublished assignment
   assert.equal(member.games[0].duty, 'goalie');
 });
 
-test('only a denied profile check expires the account', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 403 }));
+test('an expired token asks for a new sign-in even though the profile answers 400', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    url.endsWith('/auth/profile')
+      ? new Response('', { status: 400 })
+      : new Response('', { status: 401 }),
+  );
   await assert.rejects(loadMember('gateway', { id: 1 }), { expired: true });
+});
+
+test('a denied or failed request keeps the account signed in', async (t) => {
+  for (const status of [400, 403, 503]) {
+    t.mock.method(globalThis, 'fetch', async () => new Response('', { status }));
+    await assert.rejects(loadMember('gateway', { id: 1 }), { expired: false, status });
+  }
+});
+
+test('the opening league follows the website: saved choice, then membership, then C', () => {
+  const seasons = ['B', 'C', 'D'].map((leagueCode, i) => ({
+    id: i + 1,
+    leagueCode,
+    status: 'active',
+    startDate: '2026-11-01',
+  }));
+  const member = (preferred, ...ids) => ({
+    preferred,
+    memberships: ids.map((seasonId) => ({
+      seasonId,
+      leagueCode: seasons[seasonId - 1].leagueCode,
+      status: 'active',
+    })),
+  });
+  assert.equal(defaultSeason(seasons, null).leagueCode, 'C');
+  assert.equal(defaultSeason(seasons, member(null)).leagueCode, 'C');
+  assert.equal(defaultSeason(seasons, member(null, 3)).leagueCode, 'D');
+  assert.equal(defaultSeason(seasons, member('B', 3)).leagueCode, 'B');
+  assert.equal(defaultSeason([], null), null);
 });
 
 test('announcement links have readable labels and retain web destinations', async (t) => {
