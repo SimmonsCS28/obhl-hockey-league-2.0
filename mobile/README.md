@@ -52,11 +52,25 @@ npx eas-cli@latest build --profile preview --platform all
 
 Both native profiles use the preview identifier `org.oldbuzzardleague.obhl.preview` and force fictional data. Neither submits to a store. The root `.easignore` limits the uploaded files. Include new shared imports there and in Metro as needed. Check the archive with `npx eas-cli@latest build:inspect -p android -s archive -e preview -o /tmp/obhl-archive`.
 
+## Build the Android beta
+
+The `beta` profile signs in to the real league at oldbuzzardhockey.com. It installs as **OBHL Beta** (`org.oldbuzzardleague.obhl.beta`) beside the demo. `app.config.js` stops the build when the gateway address is missing or not HTTPS, because the app would otherwise show fictional data.
+
+```sh
+npx eas-cli@latest build --profile beta --platform android
+```
+
+Open the finished build on the phone, or send its link to a tester. Anyone with the link can install the app. They still need an OBHL account to see anything personal. `org.oldbuzzardleague.obhl` is reserved for a store release.
+
+To run a native debug build on an emulator, install Android Studio, set `ANDROID_HOME` and run `npx expo run:android`. On Windows the ninja in the SDK’s CMake fails with “Filename longer than 260 characters”. Run `python -m pip install ninja` (1.12 or later), then add its path to `defaultConfig` in the generated `android/app/build.gradle`: `externalNativeBuild { cmake { arguments "-DCMAKE_MAKE_PROGRAM=C:/path/to/ninja.exe" } }`. Cloud builds are unaffected.
+
+Android 17 asks debug builds for nearby-device access to reach Metro. The beta does not ask.
+
 ## Use the local gateway
 
 Set `EXPO_PUBLIC_API_BASE_URL` in ignored `mobile/.env.local` to a reachable gateway ending in `/api/v1`. Restart Metro and reload. Remove the setting to return to the fictional demo. A failed gateway request shows a retry action.
 
-The local review stack uses port 19000. The iOS simulator can use `http://127.0.0.1:19000/api/v1`. Android Emulator uses `10.0.2.2` for its host. On a physical phone use a reachable HTTPS development gateway. The browser preview needs same-origin forwarding or an allowed gateway origin. Only put public configuration in Expo variables.
+The local review stack uses port 19000. The iOS simulator can use `http://127.0.0.1:19000/api/v1`. Android Emulator can use `localhost` after `adb reverse tcp:19000 tcp:19000`. On a physical phone use a reachable HTTPS development gateway. The browser preview needs same-origin forwarding or an allowed gateway origin. Only put public configuration in Expo variables.
 
 Use [fictional fixture accounts](../arch/README.md#local-fictional-fixture-and-accounts) for local tests. Try `demo.multi` and `demo.scorekeeper`. Account changes such as a preferred league or first-login password update write to the configured gateway.
 
@@ -64,6 +78,8 @@ Use [fictional fixture accounts](../arch/README.md#local-fictional-fixture-and-a
 
 - `src/App.jsx` owns navigation, account state and public selection. `screens.jsx`, `Account.jsx` and `ui.jsx` contain phone views.
 - `hockey.mjs` and `member.mjs` handle gateway data and schedule rules. `state.js` handles refresh and `session.js` handles device storage. `demo.mjs` supplies the offline example.
+- `theme.mjs` copies the website’s colors from `frontend/src/styles/theme.css` and names the Saira fonts. Use one font family per weight and leave out `fontWeight`, so iPhone and Android draw the same letters. Tests check both.
+- `icon.svg` is the source for `icon.png` (iPhone), `icon-foreground.png` (Android and launch screen) and `icon-monochrome.png` (Android themed icons).
 - Metro reads pure utilities and the league logo from the sibling frontend. Run builds from a checkout of the monorepo.
 - `npm test` runs the phone tests. `npm run bundle` exports both native JavaScript bundles. The Phone app CI job runs both after a clean install.
 - Installed builds handle `obhl://game/428` and the preview, live and recap path variants. Substitute a real game ID. Expo Go uses its own development URL. Verify the registered scheme with an installed development build.

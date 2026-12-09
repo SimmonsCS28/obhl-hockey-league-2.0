@@ -52,10 +52,23 @@ Practice reads each side’s active season roster from `/players?teamId=…&seas
 ## Data and connectivity
 
 - A calendar `sessionId` groups competitions. API `seasonId` selects one competition. `leagueDefinitionId` selects the announcement audience across years. The directory comes from `/session-catalog` and `/seasons?type=ALL`. Tournaments stay outside regular public filters.
-- Account defaults come from `/me/memberships` and `/me/league-preference`. Active assignments take priority in B, C, D, D2 order when no eligible preference exists. Browsing another league changes public filters only.
+- Account defaults come from `/me/memberships` and `/me/league-preference`. The phone opens on the same league as the website. A saved preference comes first, then the league of an active membership, then C. Browsing another league changes public filters only.
 - My Week combines competition games and teams with membership team IDs, published game roles and `/shifts/my-assignments`. A player missing a team link can fall back to `/user/dashboard`. The app labels partial results. At current league size, direct calls keep the backend simple. Measure request volume for long-serving staff with many historical memberships before adding an aggregate endpoint.
+- `/me/memberships` decides whether a saved login is still good. `/auth/profile` answers 400 for an expired token, so the app asks for a new sign-in only when the membership read returns 401.
 - Native sign-in uses [SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/) after any required password change. The browser preview uses tab storage. The last complete personal schedule and membership summary are cached by environment and account. Sign-out clears that snapshot. A failed refresh labels the saved schedule with its timestamp. Preferences require connectivity.
 - Pull down to refresh. Returning to the foreground refreshes membership and league data. An already-live game refreshes every 30 seconds while its detail is visible. Verify late starts and changes from scheduled to live on real rink connections before wider release.
+
+## One look on both phones
+
+iPhone and Android run the same screens, colors and bundled Saira fonts. The colors come from the website. These settings cover the places where the two systems differ by default.
+
+| Area | Setting |
+| --- | --- |
+| Text | One font file per weight. Extra Android font padding is off. |
+| Screen titles | Centered, with the same slide transition. |
+| Keyboard | Forms move above the keyboard on both. Android no longer resizes the window itself. |
+| Refresh and pickers | The Android spinner uses the theme. Picker sheets cover the system bars. |
+| Launch | An adaptive icon and a dark launch screen that stays until fonts and the saved login are ready. |
 
 ## Mobile UI review
 
@@ -72,8 +85,8 @@ The review followed [Apple’s tab bar guidance](https://developer.apple.com/des
 ## Before distributing a signed beta
 
 1. Test a real imported account’s required password change on an isolated restore. Check sign-out, role removal, poor reception and resume on both operating systems.
-2. Exercise iOS swipe-back, Android system Back, keyboard dismissal, safe areas, largest text sizes, VoiceOver, TalkBack, Maps and sharing on physical phones. Verify cold and warm links with the installed scheme.
-3. Use league-owned identifiers and signing accounts. Set preview and production gateway URLs. Require HTTPS and reject demo configuration for store builds. Use [development builds](https://docs.expo.dev/develop/development-builds/introduction/) followed by TestFlight and Google Play internal testing.
+2. Exercise iOS swipe-back, Android system Back, keyboard dismissal, safe areas, largest text sizes, VoiceOver, TalkBack, Maps and sharing on physical phones. Verify cold and warm links with the installed scheme. An Android 17 emulator run on December 9 covered system Back, the keyboard on sign-in and goal entry, 200% text, both navigation bars, Maps, sharing, cold and warm links, a lost connection and an expired login. TalkBack and physical phones are still open.
+3. Use league-owned identifiers and signing accounts. The `beta` profile already requires an HTTPS gateway and rejects demo configuration. Do the same for store builds. Use [development builds](https://docs.expo.dev/develop/development-builds/introduction/) followed by TestFlight and Google Play internal testing.
 4. Keep v1 responses compatible with the previous installed client. Verify an upgrade, prepare store privacy and account deletion information, and release in stages. CI runs tests and exports both JavaScript bundles. Signing and installation need separate checks.
 
 ## Later releases

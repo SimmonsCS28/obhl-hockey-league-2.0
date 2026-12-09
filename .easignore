@@ -3,9 +3,12 @@
 /*
 !/mobile
 /mobile/*
+!/mobile/app.config.js
 !/mobile/app.json
 !/mobile/eas.json
 !/mobile/icon.png
+!/mobile/icon-foreground.png
+!/mobile/icon-monochrome.png
 !/mobile/index.js
 !/mobile/metro.config.js
 !/mobile/package.json

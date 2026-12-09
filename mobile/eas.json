@@ -1,5 +1,5 @@
 {
-  "cli": { "appVersionSource": "local" },
+  "cli": { "appVersionSource": "remote" },
   "build": {
     "preview": {
       "distribution": "internal",
@@ -12,6 +12,17 @@
     "iphone": {
       "extends": "preview",
       "ios": { "simulator": false }
+    },
+    "beta": {
+      "distribution": "internal",
+      "environment": "preview",
+      "node": "24.21.0",
+      "autoIncrement": true,
+      "env": {
+        "OBHL_VARIANT": "beta",
+        "EXPO_PUBLIC_API_BASE_URL": "https://oldbuzzardhockey.com/api/v1"
+      },
+      "android": { "buildType": "apk" }
     }
   }
 }
