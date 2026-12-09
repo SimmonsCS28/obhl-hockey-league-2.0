@@ -2,7 +2,6 @@ import React, { useContext, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,13 +10,14 @@ import {
   View,
 } from 'react-native';
 import { usePreventRemove } from '@react-navigation/native';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Icon from '@expo/vector-icons/Ionicons';
 import { textOn } from '../../frontend/src/constants/teamColors.js';
 import { LeagueContext, useFeed } from './state';
 import { base } from './session';
-import { Jersey, Button, Picker, s, ice, mint } from './ui';
+import { color, font } from './theme.mjs';
+import { Jersey, Button, Icon, Picker, s, usePageStyle } from './ui';
 import {
   changeGame,
   clockTime,
@@ -29,8 +29,9 @@ import {
 } from './scorebook.mjs';
 
 export function Practice({ navigation }) {
+  const page = usePageStyle();
   return (
-    <ScrollView contentContainerStyle={s.page}>
+    <ScrollView contentContainerStyle={page}>
       <Text style={s.title}>Try a game night</Text>
       <Text style={s.detail}>
         Practice with the Owls and Comets. Each game stays on this device and you can start over
@@ -47,7 +48,7 @@ export function Practice({ navigation }) {
             <Text style={s.heading}>{item.title}</Text>
             <Text style={s.body}>{item.hint}</Text>
           </View>
-          <Icon name="chevron-forward" color={mint} size={22} />
+          <Icon name="chevron-forward" color={color.accent} size={22} />
         </Pressable>
       ))}
     </ScrollView>
@@ -65,7 +66,7 @@ function Options({ values, selected, choose, label, club }) {
     <View style={styles.options}>
       {values.map((value) => {
         const player = club?.players.find((p) => p.id === value);
-        const color = club?.color || mint;
+        const fill = club?.color || color.accent;
         const active = Array.isArray(selected) ? selected.includes(value) : selected === value;
         return (
           <Pressable
@@ -77,16 +78,16 @@ function Options({ values, selected, choose, label, club }) {
             style={[
               styles.option,
               player
-                ? { flexBasis: '45%', borderBottomColor: color, borderBottomWidth: 3 }
+                ? { flexBasis: '45%', borderBottomColor: fill, borderBottomWidth: 3 }
                 : values.length > 4 && { flexBasis: '28%' },
-              active && { backgroundColor: color },
+              active && { backgroundColor: fill },
             ]}
           >
-            <Text style={[styles.bold, active && { color: textOn(color) }]}>
+            <Text style={[styles.bold, active && { color: textOn(fill) }]}>
               {player ? (player.number == null ? '–' : '#' + player.number) : value}
             </Text>
             {player && (
-              <Text style={[s.detail, { textAlign: 'center' }, active && { color: textOn(color) }]}>
+              <Text style={[s.detail, { textAlign: 'center' }, active && { color: textOn(fill) }]}>
                 {player.name}
               </Text>
             )}
@@ -110,9 +111,15 @@ function EventForm({ clubs, initial, editing, save, remove, cancel }) {
     if (assists.includes(playerId)) update({ assists: assists.filter((n) => n !== playerId) });
     else if (assists.length < 2) update({ assists: [...assists, playerId] });
   }
+  const headerHeight = useHeaderHeight();
+  const page = usePageStyle();
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
+    >
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={page}>
         <View style={s.row}>
           <Jersey color={club.color} />
           <Text style={s.label}>{club.name} · Practice</Text>
@@ -130,7 +137,9 @@ function EventForm({ clubs, initial, editing, save, remove, cancel }) {
           accessibilityLabel="Time remaining"
           style={s.field}
           placeholder="Enter 845 for 8:45"
-          placeholderTextColor="#aeb8c1"
+          placeholderTextColor={color.secondary}
+          selectionColor={color.accent}
+          cursorColor={color.accent}
           keyboardType="number-pad"
           maxLength={4}
           value={digits}
@@ -255,7 +264,7 @@ export function Scorebook({ route, navigation }) {
   if (!scenario)
     return <Button title="Choose a practice game" onPress={() => navigation.replace('Practice')} />;
   if (feed.error) return <Button title="Could not load rosters · Retry" onPress={refresh} />;
-  if (!feed.data) return <ActivityIndicator color={mint} />;
+  if (!feed.data) return <ActivityIndicator color={color.accent} />;
   const { clubs, seasonId } = feed.data;
   if (assigned && !canPractice(member, seasonId))
     return (
@@ -301,7 +310,7 @@ function PracticeGame({ scenario, clubs, league, storageKey: key }) {
     edit(null);
     setReview(false);
   });
-  if (!game) return <ActivityIndicator color={mint} />;
+  if (!game) return <ActivityIndicator color={color.accent} />;
   function apply(action) {
     setHistory((current) => [...current.slice(-10), changeGame(current.at(-1), action)]);
     edit(null);
@@ -449,7 +458,7 @@ function PracticeGame({ scenario, clubs, league, storageKey: key }) {
                 </Text>
                 <Text style={s.body}>{description(event, playing, clubs[event.team])}</Text>
               </View>
-              {playing && <Icon name="chevron-forward" color={mint} size={20} />}
+              {playing && <Icon name="chevron-forward" color={color.accent} size={20} />}
             </Pressable>
           ))
           .reverse()}
@@ -471,7 +480,7 @@ function PracticeGame({ scenario, clubs, league, storageKey: key }) {
         )}
       </ScrollView>
       {playing && (
-        <View style={[s.row, { padding: 12, backgroundColor: '#151b22' }]}>
+        <View style={[s.row, { padding: 12, backgroundColor: color.elevated }]}>
           <View style={{ flex: 1 }}>
             <Button
               secondary
@@ -501,9 +510,16 @@ const styles = StyleSheet.create({
     minHeight: 50,
     padding: 10,
     borderRadius: 10,
-    backgroundColor: '#293744',
+    borderWidth: 1,
+    borderColor: color.outline,
+    backgroundColor: color.raised,
   },
-  bold: { color: ice, fontWeight: '800', fontSize: 17 },
+  bold: {
+    color: color.text,
+    fontFamily: font.strong,
+    fontSize: 17,
+    includeFontPadding: false,
+  },
   club: {
     flex: 1,
     alignItems: 'center',
@@ -511,16 +527,32 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 14,
     borderTopWidth: 4,
-    backgroundColor: '#192129',
+    backgroundColor: color.card,
   },
-  score: { color: ice, fontSize: 58, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  score: {
+    color: color.text,
+    fontFamily: font.display,
+    fontSize: 64,
+    lineHeight: 68,
+    includeFontPadding: false,
+    fontVariant: ['tabular-nums'],
+  },
   action: {
     width: '100%',
     minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#293744',
+    borderWidth: 1,
+    borderColor: color.outline,
+    backgroundColor: color.raised,
     borderRadius: 10,
   },
-  column: { width: 74, textAlign: 'right', color: ice, fontSize: 16 },
+  column: {
+    width: 74,
+    textAlign: 'right',
+    color: color.text,
+    fontFamily: font.body,
+    fontSize: 16,
+    includeFontPadding: false,
+  },
 });

@@ -1,10 +1,12 @@
 import React, { useContext, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, Text, TextInput, View } from 'react-native';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { assignedLeagueCodes } from '../../frontend/src/utils/leagueSelection';
 import { LeagueContext } from './state';
+import { color } from './theme.mjs';
 import { base } from './session';
 import { request } from './hockey.mjs';
-import { Button, Picker, s } from './ui';
+import { Button, Picker, s, usePageStyle } from './ui';
 
 function Field({ label, secret = false, ...props }) {
   return (
@@ -13,6 +15,8 @@ function Field({ label, secret = false, ...props }) {
       <TextInput
         accessibilityLabel={label}
         style={s.field}
+        selectionColor={color.accent}
+        cursorColor={color.accent}
         secureTextEntry={secret}
         autoCapitalize="none"
         autoCorrect={false}
@@ -89,9 +93,15 @@ export function Account({ navigation }) {
     navigation.popTo('League', { screen: 'My OBHL' });
   }
   const codes = assignedLeagueCodes(member?.memberships || []);
+  const headerHeight = useHeaderHeight();
+  const page = usePageStyle();
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
+    >
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={page}>
         {!!warning && <Text style={s.detail}>{warning}</Text>}
         {session ? (
           <>

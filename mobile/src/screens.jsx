@@ -12,7 +12,6 @@ import {
   View,
 } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
-import Icon from '@expo/vector-icons/Ionicons';
 import { assignedLeagueCodes, seasonForLeague } from '../../frontend/src/utils/leagueSelection';
 import {
   arenaAddress,
@@ -27,14 +26,24 @@ import { nextGame, sessionKey, simultaneousGames } from './member.mjs';
 import { base } from './session';
 import { LeagueContext, useFeed } from './state';
 import { canPractice } from './scorebook.mjs';
-import { Jersey, Button, GameCard, Picker, s, mint, when } from './ui';
+import { color } from './theme.mjs';
+import { Jersey, Button, GameCard, Icon, Picker, s, usePageStyle, when } from './ui';
 
 function Page({ children, refreshing = false }) {
   const { refresh, warning } = useContext(LeagueContext);
+  const page = usePageStyle();
   return (
     <ScrollView
-      contentContainerStyle={s.page}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={mint} />}
+      contentContainerStyle={page}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refresh}
+          tintColor={color.accent}
+          colors={[color.accent]}
+          progressBackgroundColor={color.raised}
+        />
+      }
     >
       {!!warning && <Text style={s.detail}>{warning}</Text>}
       {children}
@@ -56,7 +65,7 @@ function Status({ feed, label }) {
       />
     );
   if (!feed.data && feed.refreshing)
-    return <ActivityIndicator accessibilityLabel={'Loading ' + label} color={mint} />;
+    return <ActivityIndicator accessibilityLabel={'Loading ' + label} color={color.accent} />;
   return null;
 }
 function Filters() {
@@ -153,7 +162,7 @@ function Announcements({ news, rows }) {
               style={{ minHeight: 48, justifyContent: 'center' }}
               onPress={() => Linking.openURL(link.url).catch(() => alert('Unable to open this link.'))}
             >
-              <Text style={[s.body, { color: mint, textDecorationLine: 'underline' }]}>
+              <Text style={[s.body, { color: color.accent, textDecorationLine: 'underline' }]}>
                 {link.label}
               </Text>
             </Pressable>
@@ -222,7 +231,7 @@ function PersonalOverview({ games, scoped, selected, code }) {
               onPress={() => navigation.navigate('Game', { id: String(other.id) })}
             >
               <View style={{ flex: 1, gap: 4 }}>
-                <Text style={[s.label, { color: '#ffd395' }]}>
+                <Text style={[s.label, { color: color.warning }]}>
                   Same start time · {other.leagueCode} League
                 </Text>
                 <Text style={s.body}>
@@ -230,7 +239,7 @@ function PersonalOverview({ games, scoped, selected, code }) {
                 </Text>
                 <Text style={s.detail}>{rinkLabel(other.rink)}</Text>
               </View>
-              <Icon name="chevron-forward" size={20} color={mint} />
+              <Icon name="chevron-forward" size={20} color={color.accent} />
             </Pressable>
           ))}
         </>
@@ -295,14 +304,14 @@ function TeamRow({ team, rank, seasonId }) {
       <Jersey color={team.teamColor} />
       <View style={{ flex: 1 }}>
         {team.leagueCode && <Text style={s.label}>{team.leagueCode} League</Text>}
-        <Text style={[s.body, { fontWeight: '700' }]}>{team.name}</Text>
+        <Text style={[s.body, s.strong]}>{team.name}</Text>
         <Text style={s.detail}>
           {(team.wins || 0) + (team.overtimeWins || 0)} W ·{' '}
           {(team.losses || 0) + (team.overtimeLosses || 0)} L · {team.ties || 0} T
         </Text>
       </View>
       <Text style={s.body}>{team.points || 0} pts</Text>
-      <Icon name="chevron-forward" color={mint} size={18} />
+      <Icon name="chevron-forward" color={color.accent} size={18} />
     </Pressable>
   );
 }

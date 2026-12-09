@@ -1,19 +1,37 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
-import { AppState, Image, Pressable, StatusBar, Text, View, useWindowDimensions } from 'react-native';
+import {
+  AppState,
+  Image,
+  Platform,
+  Pressable,
+  StatusBar,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Linking from 'expo-linking';
-import Icon from '@expo/vector-icons/Ionicons';
+import * as SplashScreen from 'expo-splash-screen';
+import { useFonts } from 'expo-font';
+import { Saira_400Regular } from '@expo-google-fonts/saira/400Regular';
+import { Saira_700Bold } from '@expo-google-fonts/saira/700Bold';
+import { SairaCondensed_700Bold } from '@expo-google-fonts/saira-condensed/700Bold';
+import { SairaCondensed_900Black } from '@expo-google-fonts/saira-condensed/900Black';
 import { catalog, competition, noticesFor, request } from './hockey.mjs';
 import { defaultSeason, loadMember } from './member.mjs';
 import { base, restore, saveSession, readWeek, saveWeek, clearWeek } from './session';
-import { dark, ice, mint, s } from './ui';
+import { color as palette, font } from './theme.mjs';
+import { Icon, s } from './ui';
 import { Practice, Scorebook } from './Practice';
 import { Account } from './Account';
 import { Home, Games, Standings, Member, Week, Game, Team } from './screens';
 import { LeagueContext, useFeed } from './state';
+
+// Hold the launch image until the saved login and fonts are ready.
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
@@ -22,11 +40,17 @@ const theme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    background: dark,
-    card: '#151b22',
-    text: ice,
-    primary: mint,
-    border: '#313d47',
+    background: palette.bg,
+    card: palette.elevated,
+    text: palette.text,
+    primary: palette.accent,
+    border: palette.headerBorder,
+  },
+  fonts: {
+    regular: { fontFamily: font.body },
+    medium: { fontFamily: font.strong },
+    bold: { fontFamily: font.strong },
+    heavy: { fontFamily: font.display },
   },
 };
 const linking = {
@@ -50,21 +74,21 @@ const linking = {
 function Header({ navigation }) {
   const { session } = useContext(LeagueContext);
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: dark }}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ backgroundColor: palette.bg }}>
       <View style={[s.row, { paddingHorizontal: 18, paddingVertical: 6 }]}>
         <Image
           source={require('../../frontend/src/assets/images/obi-logo-small.png')}
           style={{ width: 38, height: 46 }}
           resizeMode="contain"
         />
-        <Text style={{ fontSize: 23, fontWeight: '900', letterSpacing: 2, color: ice }}>OBHL</Text>
+        <Text style={[s.title, { fontSize: 28, lineHeight: 34, letterSpacing: 2 }]}>OBHL</Text>
         <Text style={[s.label, { flex: 1 }]}>{!base ? 'Demo' : ''}</Text>
         <Pressable
           accessibilityRole="button"
           style={[s.row, { minHeight: 48, minWidth: 48 }]}
           onPress={() => navigation.navigate('Account')}
         >
-          <Icon name="person-circle-outline" color={mint} size={24} />
+          <Icon name="person-circle-outline" color={palette.accent} size={24} />
           <Text style={s.body}>{session ? 'Account' : 'Sign in'}</Text>
         </Pressable>
       </View>
@@ -81,8 +105,8 @@ function League() {
       backBehavior="history"
       screenOptions={({ route }) => ({
         header: (props) => <Header {...props} />,
-        tabBarActiveTintColor: mint,
-        tabBarInactiveTintColor: '#b6c0cc',
+        tabBarActiveTintColor: palette.accent,
+        tabBarInactiveTintColor: palette.secondary,
         tabBarStyle: {
           height: insets.bottom + 62 + Math.max(0, fontScale - 1) * 16,
           paddingBottom: insets.bottom + 6,
@@ -93,7 +117,7 @@ function League() {
             numberOfLines={1}
             adjustsFontSizeToFit
             maxFontSizeMultiplier={1.2}
-            style={{ color, fontSize: 12, fontWeight: '700' }}
+            style={{ color, fontSize: 13, fontFamily: font.label, includeFontPadding: false }}
           >
             {route.name}
           </Text>
@@ -235,17 +259,31 @@ function useLeague() {
 
 export default function App() {
   const state = useLeague();
+  const [loaded, failed] = useFonts({
+    Saira_400Regular,
+    Saira_700Bold,
+    SairaCondensed_700Bold,
+    SairaCondensed_900Black,
+  });
+  // A font problem should never keep anyone from their schedule.
+  const ready = state.ready && (loaded || Boolean(failed));
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
       <LeagueContext.Provider value={state}>
-        {state.ready && (
+        {ready && (
           <NavigationContainer linking={linking} theme={theme}>
             <Stack.Navigator
               screenOptions={{
-                headerTintColor: mint,
-                headerTitleStyle: { color: ice },
+                headerTintColor: palette.accent,
+                headerTitleStyle: { color: palette.text, fontFamily: font.strong, fontSize: 18 },
+                headerTitleAlign: 'center',
                 headerBackButtonDisplayMode: 'minimal',
+                // iPhone already slides. Android's default varies by version.
+                ...(Platform.OS === 'android' && { animation: 'slide_from_right' }),
               }}
             >
               <Stack.Screen name="League" component={League} options={{ headerShown: false }} />

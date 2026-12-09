@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -8,32 +8,48 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Icon from '@expo/vector-icons/Ionicons';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
+import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { resolveTeamColor } from '../../frontend/src/constants/teamColors.js';
 import { rinkLabel } from './hockey.mjs';
 import { fmtGameDateTime } from '../../frontend/src/utils/gameTime';
+import { color, font } from './theme.mjs';
 
-export const mint = '#a3dfc0',
-  ice = '#fafbfd',
-  red = '#ff6266',
-  dark = '#0e1217';
+// Android pads text boxes for the font's tallest glyphs. iPhone does not.
+const text = { color: color.text, includeFontPadding: false };
 export const s = StyleSheet.create({
   page: { padding: 18, gap: 14, paddingBottom: 36 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 30, fontWeight: '900', letterSpacing: -0.7, color: ice },
-  heading: { fontSize: 21, fontWeight: '800', color: ice, marginTop: 6 },
-  body: { fontSize: 16, lineHeight: 23, color: ice },
-  detail: { fontSize: 14, lineHeight: 21, color: '#becad4' },
-  label: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    color: mint,
+  title: { ...text, fontFamily: font.display, fontSize: 38, lineHeight: 42 },
+  heading: { ...text, fontFamily: font.display, fontSize: 25, lineHeight: 30, marginTop: 6 },
+  body: { ...text, fontFamily: font.body, fontSize: 16, lineHeight: 23 },
+  strong: { fontFamily: font.strong },
+  detail: {
+    ...text,
+    fontFamily: font.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: color.secondary,
   },
-  card: { backgroundColor: '#192129', borderRadius: 15, padding: 17, gap: 9 },
+  label: {
+    ...text,
+    fontFamily: font.label,
+    fontSize: 14,
+    lineHeight: 18,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: color.accent,
+  },
+  card: {
+    backgroundColor: color.card,
+    borderWidth: 1,
+    borderColor: color.border,
+    borderRadius: 16,
+    padding: 17,
+    gap: 9,
+  },
   button: {
     minHeight: 48,
     paddingHorizontal: 14,
@@ -41,28 +57,46 @@ export const s = StyleSheet.create({
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: mint,
+    backgroundColor: color.accent,
+  },
+  secondary: {
+    borderWidth: 1,
+    borderColor: color.outline,
+    backgroundColor: color.raised,
   },
   field: {
+    ...text,
+    fontFamily: font.body,
     borderWidth: 1,
-    borderColor: '#54616b',
+    borderColor: color.outline,
     borderRadius: 10,
     padding: 12,
     fontSize: 17,
     minHeight: 50,
-    color: ice,
   },
   choice: {
     flexGrow: 1,
     flexShrink: 1,
     minWidth: 106,
     borderWidth: 1,
-    borderColor: '#3e4c58',
+    borderColor: color.outline,
     borderRadius: 11,
     padding: 12,
     gap: 4,
   },
 });
+// Keeps the last button above the system bar. Tab screens end at the tab bar, which already does.
+export function usePageStyle() {
+  const { bottom } = useSafeAreaInsets();
+  const inTabs = useContext(BottomTabBarHeightContext) !== undefined;
+  return inTabs ? s.page : [s.page, { paddingBottom: s.page.paddingBottom + bottom }];
+}
+
+// Every icon sits beside a label. Hidden, so TalkBack and VoiceOver do not read its glyph.
+export function Icon(props) {
+  return <Ionicons aria-hidden {...props} />;
+}
+
 export function Button({ title, onPress, disabled, secondary = false }) {
   return (
     <Pressable
@@ -71,11 +105,19 @@ export function Button({ title, onPress, disabled, secondary = false }) {
       onPress={onPress}
       style={({ pressed }) => [
         s.button,
-        secondary && { backgroundColor: '#283640' },
+        secondary && s.secondary,
         (pressed || disabled) && { opacity: 0.65 },
       ]}
     >
-      <Text style={[s.body, { fontWeight: '700', color: secondary ? ice : dark }]}>{title}</Text>
+      <Text
+        style={[
+          s.body,
+          s.strong,
+          { textAlign: 'center', color: secondary ? color.text : color.bg },
+        ]}
+      >
+        {title}
+      </Text>
     </Pressable>
   );
 }
@@ -100,11 +142,18 @@ export function Picker({ label, value, items, choose }) {
       >
         <Text style={s.label}>{label}</Text>
         <View style={s.row}>
-          <Text style={[s.body, { flex: 1, fontWeight: '700' }]}>{value}</Text>
-          {items.length > 0 && <Icon name="chevron-down" color={ice} size={16} />}
+          <Text style={[s.body, s.strong, { flex: 1 }]}>{value}</Text>
+          {items.length > 0 && <Icon name="chevron-down" color={color.text} size={16} />}
         </View>
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+      <Modal
+        visible={open}
+        transparent
+        statusBarTranslucent
+        navigationBarTranslucent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+      >
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#000a' }}>
           <Pressable
             style={StyleSheet.absoluteFill}
@@ -116,7 +165,7 @@ export function Picker({ label, value, items, choose }) {
             edges={['bottom']}
             style={{
               maxHeight: '80%',
-              backgroundColor: '#192129',
+              backgroundColor: color.raised,
               padding: 20,
               borderTopLeftRadius: 22,
               borderTopRightRadius: 22,
@@ -136,7 +185,7 @@ export function Picker({ label, value, items, choose }) {
                   }}
                 >
                   <Text style={[s.body, { flex: 1 }]}>{item.name}</Text>
-                  {item.name === value && <Icon name="checkmark" color={mint} size={22} />}
+                  {item.name === value && <Icon name="checkmark" color={color.accent} size={22} />}
                 </Pressable>
               ))}
             </ScrollView>
@@ -158,8 +207,8 @@ export function when(game) {
   });
   return value ? value + ' CT' : 'Time pending';
 }
-export function Jersey({ color }) {
-  const fill = resolveTeamColor(color);
+export function Jersey({ color: team }) {
+  const fill = resolveTeamColor(team);
   return (
     <View
       accessible={false}
@@ -167,14 +216,14 @@ export function Jersey({ color }) {
         width: 32,
         height: 32,
         borderRadius: 16,
-        backgroundColor: ice,
+        backgroundColor: color.text,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
       <Icon name="shirt" size={24} color={fill} />
       <View style={{ position: 'absolute' }}>
-        <Icon name="shirt-outline" size={24} color={dark} />
+        <Icon name="shirt-outline" size={24} color={color.bg} />
       </View>
     </View>
   );
@@ -192,12 +241,13 @@ export function GameCard({ game, featured = false, detail = false }) {
             .filter(Boolean)
             .join(' · ') || 'Game'}
         </Text>
-        {!detail && <Icon name="chevron-forward" size={20} color={mint} />}
+        {!detail && <Icon name="chevron-forward" size={20} color={color.accent} />}
       </View>
       <Text
         style={[
           s.body,
-          { fontSize: featured ? 21 : 16, lineHeight: featured ? 28 : 23, fontWeight: '700' },
+          s.strong,
+          { fontSize: featured ? 21 : 16, lineHeight: featured ? 28 : 23 },
         ]}
       >
         {when(game)}
@@ -206,9 +256,9 @@ export function GameCard({ game, featured = false, detail = false }) {
         <View key={side} style={s.row}>
           <Text style={[s.detail, { minWidth: 44 }]}>{side === 'away' ? 'Away' : 'Home'}</Text>
           <Jersey color={game[side + 'TeamColor']} />
-          <Text style={[s.body, { flex: 1, fontWeight: '700', fontSize: 18 }]}>{game[side]}</Text>
+          <Text style={[s.body, s.strong, { flex: 1, fontSize: 18 }]}>{game[side]}</Text>
           {(live || final) && (
-            <Text style={[s.body, { fontWeight: '900', fontSize: 20 }]}>
+            <Text style={[s.body, { fontFamily: font.display, fontSize: 24, lineHeight: 28 }]}>
               {game[side + 'Score'] ?? '–'}
             </Text>
           )}
@@ -225,7 +275,11 @@ export function GameCard({ game, featured = false, detail = false }) {
       onPress={() => navigation.navigate('Game', { id: String(game.id) })}
       style={({ pressed }) => [
         s.card,
-        featured && { borderTopWidth: 3, borderColor: red, backgroundColor: '#203039' },
+        featured && {
+          borderTopWidth: 3,
+          borderTopColor: color.accent,
+          backgroundColor: color.raised,
+        },
         pressed && { opacity: 0.75 },
       ]}
     >
