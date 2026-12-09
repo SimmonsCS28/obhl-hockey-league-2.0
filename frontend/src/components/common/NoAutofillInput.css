@@ -1,0 +1,18 @@
+/* Lets NoAutofillInput notice when the browser autofills or previews a value into the field:
+   the animation's animationstart event is its cue. The keyframe name must match
+   AUTOFILL_ANIMATION in utils/autofillGuard.js. Kept as separate rules because a browser that
+   doesn't know one of the two selectors drops the whole rule. */
+@keyframes obhl-autofill-detect {
+    from { opacity: 1; }
+    to { opacity: 1; }
+}
+
+.no-autofill-input:-webkit-autofill {
+    animation-name: obhl-autofill-detect;
+    animation-duration: 10ms;
+}
+
+.no-autofill-input:autofill {
+    animation-name: obhl-autofill-detect;
+    animation-duration: 10ms;
+}
