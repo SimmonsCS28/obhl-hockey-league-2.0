@@ -118,25 +118,24 @@ function CoordinatorDashboard() {
                 </div>
             </section>
 
-            {/* Sub-nav */}
-            {canGoalie && (
-                <div className="cc-subnav-bar">
-                    <div className="cc-tabs-inner">
-                        <button
-                            className={`cc-nav-link${activeSection === 'scheduling' ? ' is-active' : ''}`}
-                            onClick={() => setActiveSection('scheduling')}
-                        >Scheduling</button>
-                        <button
-                            className={`cc-nav-link${activeSection === 'goalie-management' ? ' is-active' : ''}`}
-                            onClick={() => setActiveSection('goalie-management')}
-                        >Goalie Management</button>
+            {/* Sub-nav and role tabs pin as one block, so the tabs sit under the sub-nav, not behind it. */}
+            <div className="cc-nav-stack">
+                {canGoalie && (
+                    <div className="cc-subnav-bar">
+                        <div className="cc-tabs-inner">
+                            <button
+                                className={`cc-nav-link${activeSection === 'scheduling' ? ' is-active' : ''}`}
+                                onClick={() => setActiveSection('scheduling')}
+                            >Scheduling</button>
+                            <button
+                                className={`cc-nav-link${activeSection === 'goalie-management' ? ' is-active' : ''}`}
+                                onClick={() => setActiveSection('goalie-management')}
+                            >Goalie Management</button>
+                        </div>
                     </div>
-                </div>
-            )}
+                )}
 
-            {activeSection === 'scheduling' ? (
-                <>
-                    {/* Role tabs */}
+                {activeSection === 'scheduling' && (
                     <div className="cc-tabs-bar">
                         <div className="cc-tabs-inner">
                             {roleTabs.map(t => {
@@ -155,7 +154,11 @@ function CoordinatorDashboard() {
                             })}
                         </div>
                     </div>
+                )}
+            </div>
 
+            {activeSection === 'scheduling' ? (
+                <>
                     {/* Board */}
                     <div className="cc-content">
                         <div style={{ marginBottom: 22 }}>
