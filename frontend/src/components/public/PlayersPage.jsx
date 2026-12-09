@@ -8,7 +8,7 @@ import heroBg from '../../assets/images/buzzard-full.jpg';
 import './PlayersPage.css';
 
 function PlayersPage() {
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = usePublicSeason();
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId, needsLeague } = usePublicSeason();
     const { rows: players, loading, error } = useSeasonList('/stats-api/players', selectedSeasonId);
     const { rows: teams } = useSeasonList('/api/v1/teams', selectedSeasonId);
     const [teamFilter, setTeamFilter] = useState(null);
@@ -161,7 +161,7 @@ function PlayersPage() {
                         ) : error ? (
                             <div className="obi-players-msg obi-neg">Error: {error}</div>
                         ) : sorted.length === 0 ? (
-                            <div className="obi-players-msg">No players match your search.</div>
+                            <div className="obi-players-msg">{needsLeague ? 'Choose a league above to see its players.' : 'No players match your search.'}</div>
                         ) : (
                             sorted.map(player => (
                                 <div

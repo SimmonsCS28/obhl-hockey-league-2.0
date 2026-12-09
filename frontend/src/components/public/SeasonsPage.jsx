@@ -67,12 +67,12 @@ function SeasonsPage() {
                                 selectedSeasonId={selectedSeasonId}
                                 onChange={setSelectedSeasonId}
                             />
-                            <span className="obi-seasons-count">
+                            {leagueCode && <span className="obi-seasons-count">
                                 <b>{count}</b> session{count === 1 ? '' : 's'} on record
-                            </span>
+                            </span>}
                         </div>
 
-                        {!selectedSeason && <p>No sessions for {leagueCode} League yet.</p>}
+                        {!selectedSeason && <p>{leagueCode ? `No sessions for ${leagueCode} League yet.` : 'Choose a league above to see its seasons.'}</p>}
                         {selectedSeason && (
                             <div className="obi-seasons-panel" aria-busy={selectedSeason.status !== 'completed' && statsState.seasonId !== selectedSeasonId}>
                                 <div className="obi-seasons-panel-head">

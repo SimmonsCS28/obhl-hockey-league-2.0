@@ -6,6 +6,7 @@ import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 /** DTOs for the staff pay workflow: rates, finalize, confirm totals, rink report. */
 public class StaffPayDto {
@@ -127,6 +128,7 @@ public class StaffPayDto {
     @AllArgsConstructor
     public static class TokenRespondRequest {
         private Long id;
+        @ToString.Exclude
         private String token;
         private String action;      // confirm | dispute
         private String note;        // optional, for dispute

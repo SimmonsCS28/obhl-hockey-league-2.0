@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../services/api';
+import { useSeason } from '../contexts/SeasonContext';
 import RoleManagement from './RoleManagement';
 import UserGenerationTab from './UserGenerationTab';
 import './UserManagement.css';
@@ -21,23 +22,37 @@ const UserManagement = () => {
 
     const [sortConfig, setSortConfig] = useState({ key: 'username', direction: 'ascending' });
 
-    useEffect(() => {
-        loadUsers();
-        loadRoles();
-    }, []);
+    // League filter. 'season' follows the admin top-bar picker and lists only that season's
+    // members (players, GMs and the league's staff appointments). 'all' lists every account:
+    // one login spans every league, and a new account has no membership until one is added.
+    const { allSeasons, selectedSeasonId } = useSeason();
+    const selectedSeason = allSeasons?.find(s => s.id === selectedSeasonId) || null;
+    const [leagueScope, setLeagueScope] = useState('season');
+    const membersOf = leagueScope === 'season' && selectedSeason ? selectedSeason.id : null;
+    const loadSeq = useRef(0);
 
-    const loadUsers = async () => {
+    const loadUsers = useCallback(async () => {
+        // Switching leagues quickly can return answers out of order; keep only the latest.
+        const seq = ++loadSeq.current;
         try {
             setLoading(true);
             setError(null);
-            const data = await api.getUsers();
-            setUsers(data);
+            const data = await api.getUsers(membersOf ? { seasonId: membersOf, members: true } : {});
+            if (seq === loadSeq.current) setUsers(data);
         } catch (err) {
-            setError(err.message || 'Failed to load users');
+            if (seq === loadSeq.current) setError(err.message || 'Failed to load users');
         } finally {
-            setLoading(false);
+            if (seq === loadSeq.current) setLoading(false);
         }
-    };
+    }, [membersOf]);
+
+    useEffect(() => {
+        loadUsers();
+    }, [loadUsers]);
+
+    useEffect(() => {
+        loadRoles();
+    }, []);
 
     const loadRoles = async () => {
         try {
@@ -127,12 +142,12 @@ const UserManagement = () => {
             if (user.mustChangePassword !== mustChange) return false;
         }
 
-        // Name / username search
+        // Name / username / email search. Every word must appear somewhere, so "Robert Smith"
+        // still finds an account saved as "Bob Smith" whose login is robertsmith@...
         if (searchQuery.trim()) {
-            const q = searchQuery.trim().toLowerCase();
-            const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim().toLowerCase();
-            const username = (user.username || '').toLowerCase();
-            if (!fullName.includes(q) && !username.includes(q)) return false;
+            const haystack = `${user.firstName || ''} ${user.lastName || ''} ${user.username || ''} ${user.email || ''}`.toLowerCase();
+            const words = searchQuery.trim().toLowerCase().split(/\s+/);
+            if (!words.every(word => haystack.includes(word))) return false;
         }
 
         return true;
@@ -201,6 +216,22 @@ const UserManagement = () => {
                     <div className="tab-header">
                         <div className="user-management-filters-row">
                             <div className="user-management-filter-item">
+                                <label htmlFor="league-filter">League:</label>
+                                <select
+                                    id="league-filter"
+                                    value={membersOf ? 'season' : 'all'}
+                                    onChange={(e) => setLeagueScope(e.target.value)}
+                                    className="filter-select"
+                                    title="Members of the season picked in the top bar, or every account"
+                                >
+                                    {selectedSeason && (
+                                        <option value="season">{selectedSeason.leagueCode} · {selectedSeason.name}</option>
+                                    )}
+                                    <option value="all">All leagues (every account)</option>
+                                </select>
+                            </div>
+
+                            <div className="user-management-filter-item">
                                 <label htmlFor="role-filter">Role:</label>
                                 <select
                                     id="role-filter"
@@ -251,7 +282,7 @@ const UserManagement = () => {
                                     <input
                                         id="user-search"
                                         type="text"
-                                        placeholder="Search name or username..."
+                                        placeholder="Search name, username or email..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
                                         className="um-search-input"

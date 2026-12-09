@@ -22,7 +22,7 @@ const dotColor = (color) => (color ? (TEAM_COLOR_MAP[color] || color) : '#808080
 
 function StandingsPage() {
     const navigate = useNavigate();
-    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId } = usePublicSeason();
+    const { seasons, selectedSeason, selectedSeasonId, setSelectedSeasonId, needsLeague } = usePublicSeason();
     const { rows, loading, error } = useSeasonList('/api/v1/teams', selectedSeasonId);
     const teams = sortByStandings(rows);
 
@@ -129,7 +129,7 @@ function StandingsPage() {
                             ) : clError ? (
                                 <div className="obi-standings-msg obi-neg">Error: {clError}</div>
                             ) : clRows.length === 0 ? (
-                                <div className="obi-standings-msg">No Chicken Licks orders yet this season.</div>
+                                <div className="obi-standings-msg">{needsLeague ? 'Choose a league above to see its orders.' : 'No Chicken Licks orders yet this season.'}</div>
                             ) : (
                                 <div className="obi-table-card">
                                     <div className="obi-srow obi-srow-head">
@@ -163,7 +163,7 @@ function StandingsPage() {
                     ) : error ? (
                         <div className="obi-standings-msg obi-neg">Error: {error}</div>
                     ) : teams.length === 0 ? (
-                        <div className="obi-standings-msg">No teams found for this season.</div>
+                        <div className="obi-standings-msg">{needsLeague ? 'Choose a league above to see its standings.' : 'No teams found for this season.'}</div>
                     ) : (
                         <div className="obi-table-card">
                             <div className="obi-srow obi-srow-head">
