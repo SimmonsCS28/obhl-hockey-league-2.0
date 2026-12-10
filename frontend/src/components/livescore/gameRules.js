@@ -22,7 +22,7 @@ export const penaltyLengths = [
     { clock: 'Any time', lengths: [[10, 'Misconduct']] },
 ];
 
-function makeRules({ regulationPeriods, regulationMinutes, otMinutes, allowsOT, suddenDeath }) {
+function makeRules({ regulationPeriods, regulationMinutes, otMinutes, allowsOT, suddenDeath, hasStopTime }) {
     const labels = [];
     for (let i = 1; i <= regulationPeriods; i++) labels.push(String(i));
     if (allowsOT) labels.push('OT');
@@ -42,9 +42,9 @@ function makeRules({ regulationPeriods, regulationMinutes, otMinutes, allowsOT, 
         period === 'OT' || period === labelToInt.OT || period === 'SO' || period === labelToInt.SO;
 
     // The clock stops in overtime and for the last three minutes of regulation, unless a team leads
-    // by four or more (league game rules 2 and 5). The rulebook says "third period" because league
-    // games have three; a two-period tournament game gets the same window at the end of its second.
+    // by four or more (league game rules 2 and 5).
     const isStopTime = (period, clock, lead) => {
+        if (!hasStopTime) return false;
         if (isOvertime(period)) return true;
         if (!clock || String(period) !== String(regulationPeriods) || lead >= 4) return false;
         const [minutes, seconds] = clock.split(':').map(Number);
@@ -80,6 +80,7 @@ export const leagueRules = makeRules({
     otMinutes: 5,
     allowsOT: true,
     suddenDeath: false,
+    hasStopTime: true,
 });
 
 /**
@@ -88,6 +89,8 @@ export const leagueRules = makeRules({
  * Group-stage games have no overtime and may end tied — that is what the points system is for.
  * Elimination games (bracket, placement, consolation) go to sudden death, because somebody has to
  * advance or be placed.
+ *
+ * Every period is running time, overtime included: the league's stop-time window does not apply.
  *
  * @param game the game row; reads tournamentStage, periodCount and periodMinutes. The game is the
  *   preferred source for both period fields: they are stamped onto it when the schedule is
@@ -107,6 +110,7 @@ export function tournamentRules(game, tournament) {
         otMinutes: game?.periodMinutes ?? tournament?.periodMinutes ?? 20,
         allowsOT: !isGroupGame,
         suddenDeath: !isGroupGame,
+        hasStopTime: false,
     });
 }
 

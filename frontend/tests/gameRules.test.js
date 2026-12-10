@@ -30,12 +30,13 @@ test('a missing or unfinished clock time is treated as running time', () => {
     assert.equal(leagueRules.minorMinutes('3', null, 0), 3);
 });
 
-test('a two-period tournament game has its stop-time window at the end of the second', () => {
-    const rules = tournamentRules({ tournamentStage: 'POOL', periodCount: 2, periodMinutes: 20 });
+test('tournament games are running time throughout, overtime included', () => {
+    const rules = tournamentRules({ tournamentStage: 'BRACKET', periodCount: 2, periodMinutes: 20 });
     assert.equal(rules.minorMinutes('1', '2:00', 0), 3);
-    assert.equal(rules.minorMinutes('2', '3:01', 0), 3);
-    assert.equal(rules.minorMinutes('2', '3:00', 0), 2);
-    assert.equal(rules.minorMinutes('2', '3:00', 4), 3);
+    assert.equal(rules.minorMinutes('2', '3:00', 0), 3);
+    assert.equal(rules.minorMinutes('2', '0:30', 0), 3);
+    assert.equal(rules.minorMinutes('OT', '', 0), 3);
+    assert.equal(rules.minorMinutes('OT', '2:00', 0), 3);
 });
 
 test('each penalty length is offered once, under the clock it belongs to', () => {
