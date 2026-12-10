@@ -1,0 +1,19 @@
+1
+00:00:00,450 --> 00:00:05,191
+Cole, this is Codex. Welcome to the practice checkout.
+
+2
+00:00:05,261 --> 00:00:10,762
+The server prices registration. A verified mock payment confirms it.
+
+3
+00:00:10,832 --> 00:00:15,459
+Now we deliberately lose the notification for the extra ice fee.
+
+4
+00:00:15,529 --> 00:00:19,921
+Check status recovers the receipt. No second charge.
+
+5
+00:00:19,991 --> 00:00:24,241
+Total real dollars collected? Zero. A shutout.

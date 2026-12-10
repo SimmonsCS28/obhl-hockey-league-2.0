@@ -111,3 +111,9 @@ Cole must approve the scope via PR. Confirm who can collect league funds, the cu
 If authorized later, implement a separate adapter using [Stripe Checkout fulfillment](https://docs.stripe.com/checkout/fulfillment), [idempotent requests](https://docs.stripe.com/api/idempotent_requests) and [verified webhook delivery](https://docs.stripe.com/webhooks). Begin only with approved test credentials. Persist a pending attempt and outbox before external I/O, pass its UUID as the provider idempotency key and client reference, and handle retries and abandoned sessions. Use hosted payment entry, the official SDK on raw callback bytes, an isolated HTTPS endpoint, rotated secrets and explicit account, mode and API-version checks. Queue verified notifications durably, handle asynchronous methods, reconcile outstanding sessions on a schedule and compare settlement, refund and dispute reports with the ledger. Test provider outages and replay across restarts. Define access controls, retention, alert ownership and incident procedures before any real charges.
 
 No actual Stripe account, Stripe delivery, settlement, DaySmart behavior, production capacity or live deployment was tested. This rehearsal cannot establish merchant ownership, compliance or launch readiness.
+
+## Narrated walkthrough
+
+[Watch the captioned walkthrough](demos/payments/narrated.mp4) · [Read the timed transcript](demos/payments/narrated.srt)
+
+The rink announcer is a synthetic Codex voice generated locally with eSpeak NG. This cut slows the same browser footage and holds the final frame for narration. The original silent capture remains available above.
