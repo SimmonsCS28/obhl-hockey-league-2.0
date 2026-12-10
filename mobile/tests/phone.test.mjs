@@ -191,6 +191,25 @@ test('only league admins get the website admin link, and never in the demo', () 
   assert.equal(adminUrl(undefined, member(true)), null);
 });
 
+test('a global admin is recognized from the sign-in token, the only place the gateway says so', async (t) => {
+  const data = {
+    // AuthDto.ProfileResponse has no account-wide role.
+    '/auth/profile': { username: 'test', email: 'a@b.test', securityQuestion: null, staffRoles: [] },
+    '/me/league-preference': { leagueCode: null },
+    '/me/memberships': [],
+    '/shifts/my-assignments': [],
+  };
+  t.mock.method(globalThis, 'fetch', async (url) => Response.json(data[url.replace('gateway', '')]));
+  const token = (roles) =>
+    ['{}', JSON.stringify({ sub: '42', username: 'Zoë?>', roles }), 'signature']
+      .map((part) => Buffer.from(part).toString('base64url'))
+      .join('.');
+  const admin = async (value) => (await loadMember('gateway', { id: 42, token: value })).admin;
+  assert.equal(await admin(token(['ADMIN', 'USER'])), true);
+  assert.equal(await admin(token(['USER'])), false);
+  assert.equal(await admin('not-a-token'), false);
+});
+
 test('announcement links have readable labels and retain web destinations', async (t) => {
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json([{ content: '<a href="https://example.org/rink">Rink map</a>' }]),

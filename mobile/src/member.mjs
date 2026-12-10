@@ -100,6 +100,17 @@ function demoMemberships(userId, duty) {
     });
 }
 
+// The gateway names account-wide roles only in the sign-in token; /auth/profile omits them.
+// This decides what to show. The gateway still checks every request.
+function isAdmin(token) {
+  try {
+    const claims = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(claims)).roles.includes('ADMIN');
+  } catch {
+    return false;
+  }
+}
+
 // Admin tools stay on the website, which checks access again after its own sign-in.
 export function adminUrl(base, member) {
   const allowed =
@@ -172,7 +183,7 @@ export async function loadMember(base, session, signal) {
   if (!shifts) missing.push('staff assignments');
   return {
     username: profile.username,
-    admin: profile.role === 'ADMIN' || profile.roles?.includes('ADMIN') || false,
+    admin: isAdmin(session.token),
     memberships,
     preferred: preference.leagueCode,
     games: results.flatMap((r) => r.value?.games || []).sort(byDate),
