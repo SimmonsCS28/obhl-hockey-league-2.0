@@ -37,7 +37,7 @@ flowchart LR
 | Game | `/game/:id` | Use the same screen from any tab or shared link. Preview, live and recap suffixes also resolve here. |
 | Practice | `/practice`, `/practice/:scenario` | Three fictional scorekeeping exercises in demo mode. |
 | Game practice | `/game/:id/practice` | Start a separate practice sheet using the game’s two team rosters. |
-| Account | `/account` | Sign in, finish required password setup, view memberships, save a preferred league or sign out. |
+| Account | `/account` | Sign in, finish required password setup, view memberships, save a preferred league or sign out. Admins get a link to the website’s admin tools. |
 
 Installed builds use the `obhl://` scheme. A share includes readable game details so teammates can see the time and rink even without the app. Public HTTPS links that automatically open an installed app require future Apple and Android domain association.
 
@@ -47,7 +47,7 @@ Game cards and shared messages keep the ice sheet when available. Directions alw
 
 The public demo offers a member and an assigned scorekeeper. All three exercises use fictional Owls and Comets rosters. With the gateway connected, eligible scorekeepers and commissioners can practice from a game in their competition. Global admins can practice across competitions. The assignment determines which shifts appear on My OBHL. A fill-in can open another eligible game through Games.
 
-Practice reads each side’s active season roster from `/players?teamId=…&seasonId=…`. It uses the website’s team colors and period rules. Plays reference player IDs so teammates with the same number remain distinct. The roster is a season list and may differ from game-night attendance or substitutes. A connected practice starts at 0–0 and stores its own event history by gateway, user and game on the device. It never changes official scores, player stats or standings. Use **Start over** to clear a sheet. Official scoring will need game-specific eligibility, lineup reconciliation and server authorization on every write.
+Practice reads each side’s active season roster from `/players?teamId=…&seasonId=…`. It uses the website’s team colors and period rules. Penalty lengths follow league game rule 14b. A minor starts at 3 minutes on the running clock, and at 2 in overtime or the last 3 minutes of a close third period. Plays reference player IDs so teammates with the same number remain distinct. The roster is a season list and may differ from game-night attendance or substitutes. A connected practice starts at 0–0 and stores its own event history by gateway, user and game on the device. It never changes official scores, player stats or standings. Use **Start over** to clear a sheet. Official scoring will need game-specific eligibility, lineup reconciliation and server authorization on every write.
 
 ## Data and connectivity
 

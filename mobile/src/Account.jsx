@@ -1,11 +1,12 @@
 import React, { useContext, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, ScrollView, Text, TextInput, View } from 'react-native';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { assignedLeagueCodes } from '../../frontend/src/utils/leagueSelection';
 import { LeagueContext } from './state';
 import { color } from './theme.mjs';
 import { base } from './session';
 import { request } from './hockey.mjs';
+import { adminUrl } from './member.mjs';
 import { Button, Picker, s, usePageStyle } from './ui';
 
 function Field({ label, secret = false, ...props }) {
@@ -93,6 +94,7 @@ export function Account({ navigation }) {
     navigation.popTo('League', { screen: 'My OBHL' });
   }
   const codes = assignedLeagueCodes(member?.memberships || []);
+  const admin = adminUrl(base, member);
   const headerHeight = useHeaderHeight();
   const page = usePageStyle();
   return (
@@ -108,6 +110,24 @@ export function Account({ navigation }) {
             <Text style={s.title}>{member?.username || 'My account'}</Text>
             {member ? (
               <>
+                {admin && (
+                  <View style={s.card}>
+                    <Text style={s.heading}>Admin tools</Text>
+                    <Text style={s.detail}>
+                      Opens the OBHL website in your browser. Sign in there the first time.
+                    </Text>
+                    <Button
+                      title="Open admin tools"
+                      onPress={() =>
+                        run(() =>
+                          Linking.openURL(admin).catch(() => {
+                            throw new Error('Unable to open the website.');
+                          }),
+                        )
+                      }
+                    />
+                  </View>
+                )}
                 <Picker
                   label="Preferred league"
                   value={member.preferred || 'Automatic'}

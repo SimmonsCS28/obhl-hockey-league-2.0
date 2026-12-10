@@ -4,6 +4,7 @@ import { catalog, competition, memberNotices, noticesFor, sections } from '../sr
 import { preferredSeason, seasonForLeague } from '../../frontend/src/utils/leagueSelection.js';
 import { fmtGameTime } from '../../frontend/src/utils/gameTime.js';
 import {
+  adminUrl,
   defaultSeason,
   loadMember,
   nextGame,
@@ -178,6 +179,16 @@ test('the opening league follows the website: saved choice, then membership, the
   assert.equal(defaultSeason(seasons, member(null, 3)).leagueCode, 'D');
   assert.equal(defaultSeason(seasons, member('B', 3)).leagueCode, 'B');
   assert.equal(defaultSeason([], null), null);
+});
+
+test('only league admins get the website admin link, and never in the demo', () => {
+  const gateway = 'https://league.example/api/v1';
+  const member = (admin, ...roles) => ({ admin, memberships: [{ roles }] });
+  assert.equal(adminUrl(gateway, member(true)), 'https://league.example/admin');
+  assert.equal(adminUrl(gateway, member(false, 'LEAGUE_ADMIN')), 'https://league.example/admin');
+  assert.equal(adminUrl(gateway, member(false, 'PLAYER', 'SCOREKEEPER')), null);
+  assert.equal(adminUrl(gateway, null), null);
+  assert.equal(adminUrl(undefined, member(true)), null);
 });
 
 test('announcement links have readable labels and retain web destinations', async (t) => {

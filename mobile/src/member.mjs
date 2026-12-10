@@ -100,6 +100,13 @@ function demoMemberships(userId, duty) {
     });
 }
 
+// Admin tools stay on the website, which checks access again after its own sign-in.
+export function adminUrl(base, member) {
+  const allowed =
+    member?.admin || member?.memberships.some((m) => m.roles.includes('LEAGUE_ADMIN')) || false;
+  return base && allowed ? base.replace(/\/api\/v1$/, '') + '/admin' : null;
+}
+
 export async function loadMember(base, session, signal) {
   const read = (path) => request(base, path, { token: session.token, signal });
   // A denied staff action should never end a valid account session.
