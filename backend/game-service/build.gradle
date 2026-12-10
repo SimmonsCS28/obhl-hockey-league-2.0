@@ -37,7 +37,7 @@ dependencies {
 	
 	// Spring Cloud
 	implementation 'org.springframework.cloud:spring-cloud-starter-openfeign:4.3.3'
-	implementation 'io.github.openfeign:feign-httpclient:13.18'
+	implementation 'io.github.openfeign:feign-httpclient:13.19'
 	
 	// Database
 	runtimeOnly 'org.postgresql:postgresql'
