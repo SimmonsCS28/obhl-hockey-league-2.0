@@ -106,3 +106,9 @@ unset MERCH_DEMO_PASSWORD
 ```
 
 Evidence covers desktop Chrome and resized viewports. Physical phones, other browsers, load, recovery from a host outage, the full multi-service stack, external fulfillment and real financial operations remain unverified.
+
+## Narrated walkthrough
+
+[Watch the captioned walkthrough](demos/merch/narrated.mp4) · [Read the timed transcript](demos/merch/narrated.srt)
+
+The rink announcer is a synthetic Codex voice generated locally with eSpeak NG. This cut slows the same browser footage and holds the final frame for narration. The original silent capture remains available above.
