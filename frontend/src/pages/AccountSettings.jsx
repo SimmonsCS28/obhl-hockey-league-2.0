@@ -1,7 +1,7 @@
 import { VolunteerRequests } from '../components/VolunteerRequests';
 import { useSeason } from '../contexts/SeasonContext';
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
 import './AccountSettings.css';
@@ -145,6 +145,10 @@ export default function AccountSettings() {
                         .map(l => <option value={l.code} key={l.id}>{l.code}</option>)}
                 </select></label>
                 <p className="as-subtitle">Update your login details, security question, and volunteer roles.</p>
+
+                {import.meta.env.VITE_MERCH_DEMO === 'true' && (
+                    <p><Link style={{ color: 'var(--obi-accent)' }} to="/account/store">League store &amp; pickup orders (demo)</Link></p>
+                )}
 
                 <form onSubmit={handleSubmit}>
                     {error && (

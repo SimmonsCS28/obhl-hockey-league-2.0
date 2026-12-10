@@ -79,6 +79,11 @@ public class JwtUtil {
         return claims.get("username", String.class);
     }
 
+    public long extractAccountId(String token) {
+        return Long.parseLong(Jwts.parserBuilder().setSigningKey(getSigningKey()).build()
+                .parseClaimsJws(token).getBody().getSubject());
+    }
+
     public boolean validateToken(String token) {
         try {
             Jwts.parserBuilder()
