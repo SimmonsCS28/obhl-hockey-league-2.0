@@ -29,7 +29,7 @@ final class StripeTestCheckout implements CheckoutProvider {
     // Only the JUnit fixture uses this overload. No environment variable can select another host.
     StripeTestCheckout(ObjectMapper json, String key, Integer fixturePort) {
         if (!key.matches("(sk|rk)_test_[a-zA-Z0-9]{16,}") ||
-                (fixturePort != null && !key.equals("sk_test_offlineFixtureOnly1234")))
+                (fixturePort != null && !key.equals("sk_test_" + "0".repeat(24))))
             throw new IllegalArgumentException("Stripe Checkout requires a sandbox secret or restricted test key");
         this.json = json;
         this.key = key;

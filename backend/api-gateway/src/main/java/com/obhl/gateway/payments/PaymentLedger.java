@@ -67,15 +67,38 @@ class PaymentLedger {
     }
 
     Attempt owned(Member member, UUID id) {
+        return owned(member,id,false);
+    }
+
+    private Attempt owned(Member member, UUID id, boolean lock) {
         authorize(member,false);
-        return db.query("SELECT * FROM payment_demo.attempts WHERE id=? AND user_id=?",
+        return db.query("SELECT * FROM payment_demo.attempts WHERE id=? AND user_id=?" + (lock ? " FOR UPDATE" : ""),
                 PaymentLedger::read,id,member.id()).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND,"Payment not found"));
     }
 
     Attempt start(Member member, UUID key, String code) {
         Attempt reserved = tx.execute(status -> reserve(member,key,code));
+        if (reserved.session()!=null && "pending".equals(reserved.state())) requirePayable(member,reserved.id());
         return ensureSession(member,reserved);
+    }
+
+    // Recheck the original season and kind, even when a retry reuses an existing offer code.
+    // Preserve the reserved price. Never hold these locks across a hosted provider call.
+    private void requirePayable(Member member, UUID id) {
+        boolean allowed = !db.queryForList("""
+                SELECT a.id FROM payment_demo.attempts a
+                JOIN users u ON u.id=a.user_id
+                JOIN payment_demo.offers o ON o.code=a.offer AND o.season_id=a.season_id
+                JOIN seasons s ON s.id=a.season_id
+                JOIN payment_demo.eligibility e ON e.user_id=a.user_id AND e.season_id=a.season_id
+                WHERE a.id=? AND u.id=? AND u.username=? AND u.is_active AND o.available
+                  AND s.type='LEAGUE' AND s.status IN ('upcoming','active')
+                  AND (o.kind='registration')=(a.registration IS NOT NULL)
+                FOR SHARE
+                """,id,member.id(),member.name()).isEmpty();
+        if (!allowed) throw new ResponseStatusException(FORBIDDEN,
+                "This checkout is no longer available. Check any existing payment or contact the reviewer.");
     }
 
     private Attempt reserve(Member member, UUID key, String code) {
@@ -111,6 +134,9 @@ class PaymentLedger {
         if (attempt.session()!=null) return attempt;
         if (provider.mode().equals("stripe-test") && attempt.createdAt().plusSeconds(23*3600).isBefore(Instant.now()))
             throw new ResponseStatusException(CONFLICT,"Retry window closed. Ask the reviewer to locate the test session.");
+        // Reconciliation can reach this branch after a lost create response. Replaying
+        // a create might open a brand-new session, so it needs current eligibility too.
+        requirePayable(member,attempt.id());
         var remote = provider.create(attempt.id(),attempt.cents(),proof(attempt.id()));
         int changed = db.update("""
                 UPDATE payment_demo.attempts SET session_id=? WHERE id=? AND user_id=?
@@ -123,10 +149,28 @@ class PaymentLedger {
     String checkout(Member member, UUID id) {
         if (!provider.mode().equals("stripe-test")) throw new ResponseStatusException(NOT_FOUND,"Unavailable");
         var attempt = ensureSession(member,owned(member,id));
-        var remote = provider.retrieve(attempt.session());
-        if (!matches(attempt,remote) || !attempt.state().equals("pending") || remote.url()==null)
+        if (!"pending".equals(attempt.state()))
             throw new ResponseStatusException(CONFLICT,"Checkout is no longer open. Check status.");
-        return remote.url();
+        requirePayable(member,id);
+        var remote = provider.retrieve(attempt.session());
+        // A revocation or settlement may have raced the network round trip.
+        return tx.execute(status -> {
+            requirePayable(member,id);
+            var current = owned(member,id);
+            if (!matches(current,remote) || !"pending".equals(current.state()) || remote.url()==null)
+                throw new ResponseStatusException(CONFLICT,"Checkout is no longer open. Check status.");
+            return remote.url();
+        });
+    }
+
+    CheckoutProvider.Session finishMock(Member member, UUID id, String outcome, MockCheckout mock) {
+        // This provider lives in PostgreSQL, so the eligibility lock can cover the simulated
+        // payment itself. Commit separately from event delivery to preserve lost-event recovery.
+        return tx.execute(status -> {
+            var attempt = ensureSession(member,owned(member,id,true));
+            if ("paid".equals(outcome) && "pending".equals(attempt.state())) requirePayable(member,id);
+            return mock.finish(attempt.session(),outcome);
+        });
     }
 
     // This random marker is never exposed to members. It binds an orphaned remote session

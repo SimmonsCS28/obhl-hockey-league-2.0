@@ -3,10 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 : "${GITHUB_ACTIONS:?Run smoke.py locally against your own fresh practice stack}"
-umask 077
-for key in JWT_SECRET INTERNAL_SERVICE_KEY PAYMENTS_SIGNING_SECRET; do
-    printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
-done > scripts/payments/.env
+python3 scripts/payments/new-env.py mock
 dc() { docker compose --env-file scripts/payments/.env -f docker-compose.payments.yml "$@"; }
 trap 'dc down -v' EXIT
 dc up -d --build --wait --wait-timeout 180 gateway

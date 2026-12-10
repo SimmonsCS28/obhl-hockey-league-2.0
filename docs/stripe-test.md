@@ -1,12 +1,14 @@
 # Optional Stripe sandbox Checkout
 
+**Try it now.** [Open the interactive Stripe walkthrough](stripe-walkthrough.md) or [watch the recording](demos/payments/stripe-walkthrough/walkthrough.mp4). It runs without an account and uses a clearly labeled local checkout. The separate [official Stripe demo](https://checkout.stripe.dev/) shows the hosted design.
+
 The [default rehearsal](payments.md) stays entirely local. This separate adapter can send synthetic checkout requests to an approved Stripe sandbox later. It supports one USD card payment per registration or fee. There is no live-payment switch. Resolving league ownership or an LLC does not by itself enable checkout.
 
 **Evidence from December 10, 2026.** The actual Java HTTP adapter ran against a loopback server with synthetic credentials. The PostgreSQL, gateway, signature verification and browser were real. [This screenshot](demos/payments/stripe-fixture.png) shows that even a success return leaves registration pending until independently verified. Chrome intercepted navigation before any request reached Stripe. No Stripe account, network payment, hosted form, external callback, settlement or DaySmart change was exercised.
 
 ## Verify now without credentials
 
-Run from the repository root with Java 21, Docker Compose v2 and Python 3. The script starts its own PostgreSQL on loopback port 18342 and runs the gateway on 18301. It removes its own volume on exit. Dependency downloads may need internet access.
+Run from the repository root with Java 21, Docker Compose v2, OpenSSL and Python 3. The script starts its own PostgreSQL on loopback port 18342 and runs the gateway on 18301. It generates a fresh database password, member password, JWT key, service key and offline signing secret per run. It removes its own volume on exit. Dependency downloads may need internet access.
 
 ```sh
 bash scripts/payments/offline-stripe.sh
@@ -33,17 +35,18 @@ NODE_PATH="$tools/node_modules" OBHL_CAPTURE_STRIPE_FIXTURE=true \
 ## Activation checklist for a later approved pilot
 
 1. Obtain Cole's PR approval and explicit permission for the external sandbox, credentials, outbound tests and callback infrastructure. Confirm ownership, the responsible entity, the operator and who can authorize refunds. Keep registration imports and DaySmart unchanged. Use a dedicated sandbox with synthetic records only.
-2. Arrange a separately approved HTTPS relay for **only** `POST /api/v1/payments/webhook` to `http://127.0.0.1:18300/api/v1/payments/webhook`. Preserve the raw bytes and `Stripe-Signature`. Never expose the app, database or practice logins. Use a private, trusted workstation. The credentials for the practice users are public.
+2. Arrange a separately approved HTTPS relay for **only** `POST /api/v1/payments/webhook` to `http://127.0.0.1:18300/api/v1/payments/webhook`. Preserve the raw bytes and `Stripe-Signature`. Never expose the app, database or practice logins. Use a private, trusted workstation. Keep the generated practice logins and environment files private.
 3. Configure a sandbox snapshot event destination for this account, without Connect. Subscribe only to `checkout.session.completed` and `checkout.session.expired`. Set its event API version to **2026-11-18.endive**. The adapter pins that same version on each request, taken from Stripe's official [create](https://docs.stripe.com/api/checkout/sessions/create) and [retrieve](https://docs.stripe.com/api/checkout/sessions/retrieve) examples checked on December 10. See [versioning](https://docs.stripe.com/api/versioning) and [signed webhooks](https://docs.stripe.com/webhooks). If the version is unavailable, stop and review compatibility before changing both sides.
-4. Generate the independent local secrets in [the mock setup](payments.md#run-from-a-clean-checkout). Keep them in `scripts/payments/.env`. Stop the mock stack with `dc down` to release port 18300. Copy the blank [sandbox example](../scripts/payments/stripe-test.env.example) to the ignored path below. Fill it locally with a dedicated `rk_test_` key permitted to create and retrieve Checkout Sessions, or an approved `sk_test_` key, plus the matching endpoint's `whsec_` signing secret. Never edit the tracked example with real values. Keep secrets out of Vite, screenshots, tickets, shell history and Compose output. Local Docker administrators can inspect container environment values.
+4. Stop the mock stack with `dc down` to release port 18300. Start in a clean shell so exported credentials cannot override the files below. Generate a new set of local credentials specifically for the sandbox volume. Keep its ignored `scripts/payments/sandbox.env` separate from the mock environment and reuse it for this volume only. Copy the blank [sandbox example](../scripts/payments/stripe-test.env.example) to the ignored path below. Fill it locally with a dedicated `rk_test_` key permitted to create and retrieve Checkout Sessions, or an approved `sk_test_` key, plus the matching endpoint's `whsec_` signing secret. Never edit the tracked example with real values. Keep secrets out of Vite, screenshots, tickets, shell history and Compose output. Local Docker administrators can inspect container environment values.
 5. Use the distinct Compose project below. It has a separate data volume. Do not reuse a mock database, share ports or point this at a league database.
 
 ```sh
 # First setup only. Fill the new file in your local secret-aware editor before continuing.
-(umask 077; cp scripts/payments/stripe-test.env.example scripts/payments/stripe-test.env)
+python3 scripts/payments/new-env.py sandbox
+(umask 077; set -C; cat scripts/payments/stripe-test.env.example > scripts/payments/stripe-test.env)
 
 stripe_demo() {
-  docker compose -p obhl-stripe-test --env-file scripts/payments/.env \
+  docker compose -p obhl-stripe-test --env-file scripts/payments/sandbox.env \
     --env-file scripts/payments/stripe-test.env -f docker-compose.payments.yml \
     -f docker-compose.stripe-test.yml "$@"
 }
@@ -54,7 +57,7 @@ VITE_PAYMENT_DEMO=true OBHL_API_PROXY_TARGET=http://127.0.0.1:18300 \
   npm run dev -- --host 127.0.0.1 --port 18373 --strictPort
 ```
 
-6. In a private browser window use the exact origin `http://127.0.0.1:18373`. Sign in with a synthetic account from the rehearsal. Verify **Stripe test mode** appears and simulation controls are absent. Start a registration, open hosted test Checkout and use only [Stripe sandbox test data](https://docs.stripe.com/testing). Check cancellation and resumption, payment, signed delivery, duplicate delivery, missed delivery recovery, cross-account denial and expiry. Document actual provider evidence separately. Stop if the destination, account, mode, currency, amount or registration differs.
+6. In a private browser window use the exact origin `http://127.0.0.1:18373`. Sign in as `skater` using `PAYMENTS_DEMO_PASSWORD` from the private sandbox environment file. Verify **Stripe test mode** appears and simulation controls are absent. Start a registration, open hosted test Checkout and use only [Stripe sandbox test data](https://docs.stripe.com/testing). Check cancellation and resumption, payment, signed delivery, duplicate delivery, missed delivery recovery, cross-account denial and expiry. Document actual provider evidence separately. Stop if the destination, account, mode, currency, amount or registration differs.
 
 ## Safety and recovery
 

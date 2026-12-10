@@ -1,11 +1,24 @@
--- Disposable local accounts. The public practice password is documented in the runbook.
+-- The database container receives a unique login secret for this disposable volume.
+-- Suppress expanded statements even if initialization fails. Never echo the psql variable.
+\set ECHO none
+\getenv demo_password PAYMENTS_DEMO_PASSWORD
 BEGIN;
 DO $$ BEGIN
     IF current_database() <> 'obhl_payments_demo' THEN RAISE EXCEPTION 'Requires isolated payment demo'; END IF;
 END $$;
+SET LOCAL log_statement = 'none';
+SET LOCAL log_min_error_statement = 'panic';
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+SELECT :'demo_password' ~ '^[a-f0-9]{64}$' AS valid_password \gset
+\if :valid_password
+\else
+    DO $$ BEGIN RAISE EXCEPTION 'Generate a new local demo environment'; END $$;
+\endif
 INSERT INTO users(username,email,first_name,last_name,password_hash)
-SELECT name,name||'@example.invalid','Demo',name,'$2b$12$8jLlSm4HnOnekHABsEimlejLM5YQW2srFtiLCJhAVti/H3PR6wvCq'
-FROM (VALUES ('skater'),('teammate')) AS accounts(name) ON CONFLICT (username) DO NOTHING;
+SELECT name,name||'@example.invalid','Demo',name,crypt(:'demo_password',gen_salt('bf',12))
+FROM (VALUES ('skater'),('teammate')) AS accounts(name)
+ON CONFLICT (username) DO UPDATE SET password_hash=EXCLUDED.password_hash;
+\unset demo_password
 INSERT INTO calendar_sessions(code,name,start_date,end_date)
 VALUES ('payment-demo','Winter practice season','2030-01-01','2030-03-31') ON CONFLICT DO NOTHING;
 INSERT INTO seasons(name,start_date,end_date,session_id,league_definition_id)

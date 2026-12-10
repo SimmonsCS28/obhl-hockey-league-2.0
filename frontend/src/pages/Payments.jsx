@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { request } from '../services/api';
+import { openAccountSession } from '../utils/accountSession';
 import { hostedTestUrl } from '../utils/paymentCheckout';
+import { checkoutDescription, navigateToCheckout } from '../utils/paymentHandoff';
 import './Payments.css';
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -15,10 +16,12 @@ const registration = {
 
 export default function Payments() {
     const { user } = useAuth();
-    return <MemberPayments key={user.id} name={user.firstName || user.username} />;
+    return <MemberPayments key={user.id} memberId={user.id} name={user.firstName || user.username} />;
 }
 
-function MemberPayments({ name }) {
+function MemberPayments({ name, memberId }) {
+    const session = useRef(null);
+    const [changed, setChanged] = useState(false);
     const [account, setAccount] = useState(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -32,40 +35,59 @@ function MemberPayments({ name }) {
     const keys = useRef(new Map());
     const history = useRef(null);
 
-    useEffect(() => {
-        let current = true;
-        request('/payments').then(data => { if (current) setAccount(data); })
-            .catch(() => { if (current) setError('Could not load payments. Check the local gateway and reload.'); });
-        return () => { current = false; };
-    }, []);
+    useLayoutEffect(() => {
+        const active = openAccountSession(memberId, 'payments', () => {
+            setAccount(null);
+            setChanged(true);
+        });
+        session.current = active;
+        active.request().then(data => { if (active.current()) setAccount(data); })
+            .catch(() => { if (active.current()) setError('Could not load payments. Check the local gateway and reload.'); });
+        return () => active.close();
+    }, [memberId]);
+
+    if (changed) return <section className="pay-wrap">
+        <p role="alert">Your sign-in changed or expired. Reload to check the current account before continuing.</p>
+        <button onClick={() => window.location.reload()}>Reload account</button>
+    </section>;
 
     async function act(path, options, message) {
+        const active = session.current;
+        if (!active.current()) return;
         setBusy(true);
         setNotice('');
         setError('');
         try {
-            const result = await request('/payments' + path, { method: 'POST', ...options });
-            const data = await request('/payments');
+            const result = await active.request(path, { method: 'POST', ...options });
+            const data = await active.request();
+            if (!active.current()) return;
             setAccount(data);
             keys.current.delete(result.offer);
             setNotice(message || ('Payment ' + result.state + '.'));
             history.current?.focus();
         } catch (err) {
+            if (!active.current()) return;
             setError(err.message || 'Request interrupted. Reload to check payment history before retrying.');
             // A lost response may still have created a durable reservation. Offer recovery in place.
-            try { setAccount(await request('/payments')); } catch { /* preserve the original error */ }
+            try {
+                const data = await active.request();
+                if (active.current()) setAccount(data);
+            } catch { /* preserve the original error */ }
         } finally {
-            setBusy(false);
+            if (active.current()) setBusy(false);
         }
     }
 
     async function openCheckout(attempt) {
+        const active = session.current;
+        if (!active.current()) return;
         setBusy(true);
         setError('');
         try {
-            const { url } = await request('/payments/' + attempt.id + '/checkout', { method: 'POST' });
-            window.location.assign(hostedTestUrl(url, attempt.session));
+            const { url } = await active.request('/' + attempt.id + '/checkout', { method: 'POST' });
+            if (active.current()) navigateToCheckout(hostedTestUrl(url, attempt.session));
         } catch (err) {
+            if (!active.current()) return;
             setError(err.message || 'Could not open test checkout. Check status before retrying.');
             setBusy(false);
         }
@@ -88,7 +110,7 @@ function MemberPayments({ name }) {
                 <span className="pay-badge">{hosted ? 'Stripe test mode' : 'Practice mode'}</span>
             </div>
             <p>Try a checkout, {name}. No money moves and your league roster stays unchanged.</p>
-            {hosted && <p>Checkout opens on Stripe. Use only sandbox payment details and a synthetic email.</p>}
+            {hosted && <p>{checkoutDescription}</p>}
             {error && <p role="alert">{error}</p>}
             {!account && !error && <p role="status">Loading your fees…</p>}
             {account && <div className="pay-columns" aria-busy={busy}>

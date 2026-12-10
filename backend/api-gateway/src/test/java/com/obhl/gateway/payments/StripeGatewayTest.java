@@ -27,10 +27,10 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.DEFINED_PORT,properties={
         "server.address=127.0.0.1","server.port=18301","spring.profiles.active=payment-demo",
         "spring.datasource.url=jdbc:postgresql://127.0.0.1:18342/obhl_payments_demo",
-        "spring.datasource.username=practice","spring.datasource.password=practice",
-        "spring.jpa.show-sql=false","obhl.payments.mode=stripe-test","PAYMENTS_SIGNING_SECRET="+SECRET,
-        "jwt.secret=only-a-local-offline-test-signature-123456789012345678901234567890",
-        "internal.service.key=offline-only","resend.api.key=",
+        "spring.datasource.username=practice","spring.datasource.password=${PAYMENTS_DB_PASSWORD}",
+        "spring.jpa.show-sql=false","obhl.payments.mode=stripe-test",
+        "jwt.secret=${JWT_SECRET}",
+        "internal.service.key=${INTERNAL_SERVICE_KEY}","resend.api.key=",
         "league.service.url=http://127.0.0.1:18349","game.service.url=http://127.0.0.1:18349",
         "stats.service.url=http://127.0.0.1:18349"})
 class StripeGatewayTest {
@@ -83,6 +83,7 @@ class StripeGatewayTest {
                 String id = "cs_test_" + ref.toString().replace("-","");
                 int cents = Integer.parseInt(form.get("line_items[0][price_data][unit_amount]"));
                 response = sessions.computeIfAbsent(id,ignored -> open(id,ref,cents));
+                response.put("success_url",form.get("success_url")).put("cancel_url",form.get("cancel_url"));
                 response.putObject("metadata").put("obhl_reservation",form.get("metadata[obhl_reservation]"));
                 if (loseResponse.getAndSet(false)) status = 503;
             } else {
@@ -105,7 +106,7 @@ class StripeGatewayTest {
         if (key!=null) b.header("Idempotency-Key",key);
         if (body!=null) b.POST(HttpRequest.BodyPublishers.ofString(body));
         if (path.endsWith("/webhook")) b.header("Stripe-Signature",
-                new StripeSignature(SECRET,Clock.systemUTC(),true).sign(body.getBytes(UTF_8)));
+                new StripeSignature(System.getenv("PAYMENTS_SIGNING_SECRET"),Clock.systemUTC(),true).sign(body.getBytes(UTF_8)));
         var response=HTTP.send(b.build(),HttpResponse.BodyHandlers.ofString());
         assertEquals(status,response.statusCode(),path);
         return status==200 ? JSON.readTree(response.body()) : null;
@@ -113,7 +114,18 @@ class StripeGatewayTest {
 
     private String login(String name) throws Exception {
         return call("auth/login",null,JSON.writeValueAsString(Map.of("usernameOrEmail",name,
-                "password","PracticeOnly42!")),null,200).get("token").asText();
+                "password",System.getenv("PAYMENTS_DEMO_PASSWORD"))),null,200).get("token").asText();
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="OBHL_STRIPE_WALKTHROUGH",matches="interactive|verify|record")
+    void walkthrough() throws Exception {
+        loseResponse.set(false);
+        try (var checkout = new WalkthroughFixture(sessions)) {
+            var browser = new ProcessBuilder("node","../../scripts/payments/walkthrough.cjs").inheritIO();
+            browser.environment().put("OBHL_LOCAL_CHECKOUT",checkout.origin());
+            assertEquals(0,browser.start().waitFor());
+        }
     }
 
     @Test void reserveRetryRedirectVerifyReconcileAndBoundRecovery() throws Exception {
@@ -130,6 +142,16 @@ class StripeGatewayTest {
         assertEquals("stripe-test",account.get("provider").asText());
         var reserved=account.get("attempts").get(0);
         assertTrue(reserved.get("session").isNull());
+        String missing="payments/"+reserved.get("id").asText();
+        db.update("UPDATE payment_demo.offers SET available=false WHERE code='winter'");
+        try {
+            call("payments",user,winter,key,403);
+            call(missing+"/checkout",user,"{}",null,403);
+            call(missing+"/reconcile",user,"{}",null,403);
+            assertTrue(call("payments",user,null,null,200).get("attempts").get(0).get("session").isNull());
+        } finally {
+            db.update("UPDATE payment_demo.offers SET available=true WHERE code='winter'");
+        }
         var bound=call("payments",user,winter,key,200);
         assertEquals(reserved.get("id"),bound.get("id"));
         assertEquals(1,sessions.size());
@@ -139,6 +161,15 @@ class StripeGatewayTest {
         assertEquals(22500,remote.get("amount_total").asInt());
         call(path+"/simulate/paid",user,"{}",null,404);
         call(path+"/checkout",other,"{}",null,404);
+        long season = db.queryForObject("SELECT season_id FROM payment_demo.offers WHERE code='winter'",Long.class);
+        String original = db.queryForObject("SELECT status FROM seasons WHERE id=?",String.class,season);
+        db.update("UPDATE seasons SET status='completed' WHERE id=?",season);
+        try {
+            call(path+"/checkout",user,"{}",null,403);
+            assertEquals("pending",call(path+"/reconcile",user,"{}",null,200).get("state").asText());
+        } finally {
+            db.update("UPDATE seasons SET status=? WHERE id=?",original,season);
+        }
         assertEquals(remote.get("url"),call(path+"/checkout",user,"{}",null,200).get("url"));
         if ("true".equals(System.getenv("OBHL_CAPTURE_STRIPE_FIXTURE"))) {
             int exit = new ProcessBuilder("node","../../scripts/payments/stripe-browser.cjs")
@@ -154,8 +185,17 @@ class StripeGatewayTest {
         object.put("livemode",true);
         call("payments/webhook",null,event.toString(),null,400);
         object.put("livemode",false);
-        call("payments/webhook",null,event.toString(),null,204);
-        call("payments/webhook",null,event.toString(),null,204);
+        // Revocation blocks further handoffs but must never hide an already paid provider result.
+        long skater = db.queryForObject("SELECT id FROM users WHERE username='skater'",Long.class);
+        assertEquals(1,db.update("DELETE FROM payment_demo.eligibility WHERE user_id=? AND season_id=?",skater,season));
+        try {
+            call(path+"/checkout",user,"{}",null,403);
+            call("payments/webhook",null,event.toString(),null,204);
+            call("payments/webhook",null,event.toString(),null,204);
+            assertEquals("confirmed",call(path+"/reconcile",user,"{}",null,200).get("registration").asText());
+        } finally {
+            db.update("INSERT INTO payment_demo.eligibility(user_id,season_id) VALUES (?,?)",skater,season);
+        }
         assertEquals("confirmed",call(path+"/reconcile",user,"{}",null,200).get("registration").asText());
         call(path+"/checkout",user,"{}",null,409);
         var fee=call("payments",user,"{\"offer\":\"ice\"}",UUID.randomUUID().toString(),200);

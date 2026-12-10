@@ -34,7 +34,7 @@ class MockControls {
         if (!Set.of("paid","failed","expired").contains(outcome))
             throw new ResponseStatusException(BAD_REQUEST,"Unknown practice result");
         Member member = payments.member(auth,token);
-        var session = mock.finish(ledger.owned(member,id).session(),outcome);
+        var session = ledger.finishMock(member,id,outcome,mock);
         if (!dropDelivery) events.deliverFixture(session);
         return ledger.owned(member,id);
     }

@@ -1,6 +1,8 @@
 // Optional screenshot for StripeGatewayTest. No network route can reach the hosted checkout.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const password = process.env.PAYMENTS_DEMO_PASSWORD;
+assert(password, 'Run this browser exercise via offline-stripe.sh');
 const origin = 'http://127.0.0.1:18374';
 (async () => {
     const browser = await chromium.launch({ channel: 'chrome', headless: true,
@@ -23,7 +25,9 @@ const origin = 'http://127.0.0.1:18374';
         await page.getByRole('button',{name:'Maybe Later'}).click();
         await page.getByRole('button',{name:'Log In',exact:true}).first().click();
         await page.getByPlaceholder('Enter your email or username').fill('skater');
-        await page.getByPlaceholder('Enter your password').fill('PracticeOnly42!');
+        // Playwright errors can include the fill argument. Never print a credential in diagnostics.
+        await page.locator('input[type=password][placeholder="Enter your password"]').fill(password)
+            .catch(() => { throw new Error('Could not fill the masked practice password field'); });
         await page.getByRole('button',{name:'Sign In',exact:true}).click();
         await page.waitForURL('**/dashboard');
         await page.goto(origin + '/account/payments?return=success');

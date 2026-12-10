@@ -2,6 +2,9 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const password = fs.readFileSync(require('node:path').join(__dirname, '.env'), 'utf8')
+    .match(/^PAYMENTS_DEMO_PASSWORD=([a-f0-9]{64})$/m)?.[1];
+assert(password, 'Generate the mock environment before running the browser exercise');
 const origin = 'http://127.0.0.1:18373';
 const out = process.argv[2] || 'payment-evidence';
 fs.mkdirSync(out, { recursive: true });
@@ -26,7 +29,9 @@ fs.mkdirSync(out, { recursive: true });
         await button('Maybe Later');
         await button('Log In');
         await page.getByPlaceholder('Enter your email or username').fill('skater');
-        await page.getByPlaceholder('Enter your password').fill('PracticeOnly42!');
+        // Playwright errors can include the fill argument. Never print a credential in diagnostics.
+        await page.locator('input[type=password][placeholder="Enter your password"]').fill(password)
+            .catch(() => { throw new Error('Could not fill the masked practice password field'); });
         await button('Sign In');
         await page.waitForURL('**/dashboard');
         await page.goto(origin + '/account');

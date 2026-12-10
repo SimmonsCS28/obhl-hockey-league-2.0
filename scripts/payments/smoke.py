@@ -5,6 +5,7 @@ import base64
 import hashlib
 import hmac
 import json
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -27,12 +28,12 @@ def call(path, token=None, data=None, status=200, **headers):
         response = exc
     with response:
         raw = response.read()
-        assert response.status == status, (path, status, response.status, raw[:250])
+        assert response.status == status, (path, status, response.status)
         return json.loads(raw) if raw and status < 300 else None
 
 
 def login(name):
-    return call("auth/login", data={"usernameOrEmail": name, "password": "PracticeOnly42!"})["token"]
+    return call("auth/login", data={"usernameOrEmail": name, "password": keys["PAYMENTS_DEMO_PASSWORD"]})["token"]
 
 
 def start(offer, key=None, status=200, **extra):
@@ -46,6 +47,28 @@ def send(event, status=204, age=0, tamper=False):
                          hashlib.sha256).hexdigest()
     call("payments/webhook", data=raw + (b" " if tamper else b""), status=status,
          **{"Stripe-Signature": f"t={timestamp},v1={signature}"})
+
+
+def fixture_sql(attempt_id, statement):
+    # Only operate on the exact disposable mock reservation created by this smoke run.
+    # Passing SQL on stdin keeps the Compose environment and credentials out of diagnostics.
+    root = Path(__file__).resolve().parents[2]
+    sql = f"""
+        BEGIN;
+        DO $$ BEGIN
+            IF current_database() <> 'obhl_payments_demo'
+               OR NOT EXISTS (SELECT 1 FROM payment_demo.provider WHERE identity='mock')
+               OR NOT EXISTS (SELECT 1 FROM payment_demo.attempts
+                               WHERE id='{uuid.UUID(attempt_id)}' AND offer='ice' AND state='pending')
+            THEN RAISE EXCEPTION 'Expected the fresh mock payment fixture'; END IF;
+        END $$;
+        {statement}
+        COMMIT;
+    """
+    subprocess.run(["docker", "compose", "--env-file", "scripts/payments/.env",
+                    "-f", "docker-compose.payments.yml", "exec", "-T", "postgres", "psql", "-X", "-q",
+                    "-v", "ON_ERROR_STOP=1", "-U", "practice", "-d", "obhl_payments_demo"],
+                   cwd=root, input=sql, text=True, check=True)
 
 
 def b64(value):
@@ -111,13 +134,22 @@ start("winter", status=409)
 print("PASS independent HMAC, freshness, raw bytes, mode, amount, currency, session, replay and ordering")
 for outcome in ("failed", "expired"):
     fee = start("ice")
+    if outcome == "failed":
+        fixture_sql(fee["id"], "UPDATE payment_demo.offers SET available=false WHERE code='ice';")
+        try:
+            call("payments/" + fee["id"] + "/simulate/paid", token, {}, 403)
+        finally:
+            fixture_sql(fee["id"], "UPDATE payment_demo.offers SET available=true WHERE code='ice';")
     result = call("payments/" + fee["id"] + "/simulate/" + outcome, token, {})
     assert result["state"] == outcome and result["registration"] is None
 fee = start("ice")
 path = "payments/" + fee["id"]
-assert call(path + "/simulate/paid?dropDelivery=true", token, {})["state"] == "pending"
+# Reproduce a crash after the mock provider committed but before its ID was attached.
+fixture_sql(fee["id"], f"UPDATE payment_demo.attempts SET session_id=NULL WHERE id='{uuid.UUID(fee['id'])}';")
+resumed = call(path + "/simulate/paid?dropDelivery=true", token, {})
+assert resumed["state"] == "pending" and resumed["session"] == fee["session"]
 for _ in range(2):
     result = call(path + "/reconcile", token, {})
     assert result["state"] == "paid" and result["registration"] is None
 assert len(call("payments", token)["attempts"]) == 5
-print("PASS failed and expired retries, separate fee state, missing callback and repeat reconciliation")
+print("PASS paused offer denial, interrupted attachment recovery, failed and expired retries, separate fee state, missing callback and repeat reconciliation")

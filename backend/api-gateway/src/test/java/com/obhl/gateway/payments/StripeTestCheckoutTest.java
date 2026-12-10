@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
 class StripeTestCheckoutTest {
-    static final String KEY = "sk_test_offlineFixtureOnly1234";
-    static final String SECRET = "whsec_offlineFixtureOnly1234";
+    static final String KEY = "sk_test_" + "0".repeat(24);
+    static final String SECRET = "whsec_" + "0".repeat(24);
     static final ObjectMapper JSON = new ObjectMapper();
 
     static ObjectNode open(String id, UUID reference, int cents) {
@@ -26,8 +26,8 @@ class StripeTestCheckoutTest {
     }
 
     @Test void refusesLiveOrMissingKeysAndWrongSigningSecretsBeforeNetworkAccess() {
-        for (String key : new String[]{"","sk_live_offlineFixtureOnly1234","rk_live_offlineFixtureOnly1234",
-                "pk_test_offlineFixtureOnly1234",KEY+"\n"})
+        for (String key : new String[]{"","sk_live_" + "0".repeat(24),"rk_live_" + "0".repeat(24),
+                "pk_test_" + "0".repeat(24),KEY+"\n"})
             assertThrows(IllegalArgumentException.class,() -> new StripeTestCheckout(JSON,key));
         assertThrows(IllegalArgumentException.class,() -> new StripeTestCheckout(JSON,KEY+"extra",1234));
         assertThrows(IllegalArgumentException.class,() -> new StripeSignature(KEY,Clock.systemUTC(),true));

@@ -97,8 +97,13 @@ jobs:
           java-version: '21'
       - name: Exercise the isolated payment gateway and migration rollback
         run: bash scripts/payments/ci.sh
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
       - name: Exercise Stripe test Checkout against an offline HTTP fixture
         run: bash scripts/payments/offline-stripe.sh
+      - name: Verify the offline browser handoff, signed callback and recovery
+        run: bash scripts/payments/walkthrough.sh verify
 
   required:
     name: CI / required
