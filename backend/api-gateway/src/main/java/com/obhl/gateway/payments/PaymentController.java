@@ -8,8 +8,6 @@ import com.obhl.gateway.util.JwtUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.*;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -17,22 +15,20 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/payments")
-@Profile("payment-demo")
-@ConditionalOnProperty(name="obhl.payments.mode", havingValue="mock")
+@PaymentEnabled
 class PaymentController {
     private final JwtUtil tokens;
     private final PaymentLedger ledger;
-    private final MockCheckout mock;
+
     private final CheckoutEvents events;
 
-    PaymentController(JwtUtil tokens, PaymentLedger ledger, MockCheckout mock, CheckoutEvents events) {
+    PaymentController(JwtUtil tokens, PaymentLedger ledger, CheckoutEvents events) {
         this.tokens=tokens;
         this.ledger=ledger;
-        this.mock=mock;
         this.events=events;
     }
 
-    private Member member(Authentication auth, String authorization) {
+    Member member(Authentication auth, String authorization) {
         try {
             return new Member(tokens.extractAccountId(authorization.substring(7)),auth.getName());
         } catch (RuntimeException ex) {
@@ -53,16 +49,11 @@ class PaymentController {
         return ledger.start(member(auth,token),key,body.get("offer").textValue());
     }
 
-    @PostMapping("/{id}/simulate/{outcome}")
-    Attempt simulate(Authentication auth, @RequestHeader("Authorization") String token,
-                     @PathVariable UUID id, @PathVariable String outcome,
-                     @RequestParam(defaultValue="false") boolean dropDelivery) throws IOException {
-        if (!Set.of("paid","failed","expired").contains(outcome))
-            throw new ResponseStatusException(BAD_REQUEST,"Unknown practice result");
-        Member member = member(auth,token);
-        var session = mock.finish(ledger.owned(member,id).session(),outcome);
-        if (!dropDelivery) events.deliverFixture(session);
-        return ledger.owned(member,id);
+    @PostMapping("/{id}/checkout")
+    ResponseEntity<Map<String,String>> checkout(Authentication auth, @RequestHeader("Authorization") String token,
+                                                  @PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(Map.of("url",ledger.checkout(member(auth,token),id)));
     }
 
     @PostMapping("/{id}/reconcile")

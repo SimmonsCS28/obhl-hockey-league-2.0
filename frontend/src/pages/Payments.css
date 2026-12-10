@@ -72,3 +72,4 @@
 @media (min-width: 1401px) and (max-width: 1600px) {
     .obi-public-layout:has(.pay-wrap) .obi-wordmark { display: none; }
 }
+.pay-wrap .pay-hosted { margin: 14px 12px 10px 0; }

@@ -13,6 +13,8 @@ dc up -d --build --wait --wait-timeout 180 gateway
 python3 scripts/payments/smoke.py
 dc stop gateway
 dc exec -T postgres psql -X -v ON_ERROR_STOP=1 -U practice -d obhl_payments_demo \
+    -f /schema/prototypes/payments/rollback_002.sql \
     -f /schema/prototypes/payments/rollback.sql \
     -f /schema/prototypes/payments/001_payments.sql \
+    -f /schema/prototypes/payments/002_stripe_test.sql \
     -f /schema/prototypes/payments/fixtures.sql

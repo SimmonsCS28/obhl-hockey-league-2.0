@@ -4,7 +4,7 @@ A comprehensive hockey league management system built with microservices archite
 
 ## Try registration and fees locally
 
-Follow the [payment rehearsal guide](docs/payments.md) for a disposable Docker stack, synthetic logins, checks and rollback. Start with `git switch codex/obhl-payments`. The normal stack leaves checkout disabled. No Stripe account or real payment details are needed.
+Follow the [payment rehearsal guide](docs/payments.md) for a disposable Docker stack, synthetic logins, checks and rollback. Start with `git switch codex/obhl-payments`. The normal stack leaves checkout disabled. The default simulator needs no account. The [optional Stripe sandbox guide](docs/stripe-test.md) covers offline tests, approval, later activation and rollback. Live payments are unsupported.
 
 ## Architecture
 

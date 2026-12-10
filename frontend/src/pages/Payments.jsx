@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { request } from '../services/api';
+import { hostedTestUrl } from '../utils/paymentCheckout';
 import './Payments.css';
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -21,7 +22,13 @@ function MemberPayments({ name }) {
     const [account, setAccount] = useState(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
+    const [notice, setNotice] = useState(() => {
+        const result = new URLSearchParams(window.location.search).get('return');
+        if (result === 'cancel') return 'You left checkout. Resume the same attempt or check its status.';
+        if (result === 'success') return 'Back from checkout. Check status below if your payment is still pending.';
+        return '';
+    });
+    const hosted = account?.provider === 'stripe-test';
     const keys = useRef(new Map());
     const history = useRef(null);
 
@@ -45,7 +52,21 @@ function MemberPayments({ name }) {
             history.current?.focus();
         } catch (err) {
             setError(err.message || 'Request interrupted. Reload to check payment history before retrying.');
+            // A lost response may still have created a durable reservation. Offer recovery in place.
+            try { setAccount(await request('/payments')); } catch { /* preserve the original error */ }
         } finally {
+            setBusy(false);
+        }
+    }
+
+    async function openCheckout(attempt) {
+        setBusy(true);
+        setError('');
+        try {
+            const { url } = await request('/payments/' + attempt.id + '/checkout', { method: 'POST' });
+            window.location.assign(hostedTestUrl(url, attempt.session));
+        } catch (err) {
+            setError(err.message || 'Could not open test checkout. Check status before retrying.');
             setBusy(false);
         }
     }
@@ -55,7 +76,7 @@ function MemberPayments({ name }) {
         act('', {
             headers: { 'Idempotency-Key': keys.current.get(code) },
             body: JSON.stringify({ offer: code }),
-        }, 'Choose a practice checkout result below.');
+        }, hosted ? 'Continue to Stripe test checkout below. Use only synthetic test details.' : 'Choose a practice checkout result below.');
     }
 
     const paid = account?.attempts.filter(a => a.state === 'paid').reduce((sum,a) => sum + a.cents,0);
@@ -64,9 +85,10 @@ function MemberPayments({ name }) {
             <Link to="/account">← My account</Link>
             <div className="pay-title-row">
                 <h1 id="pay-title">Registration &amp; fees</h1>
-                <span className="pay-badge">Practice mode</span>
+                <span className="pay-badge">{hosted ? 'Stripe test mode' : 'Practice mode'}</span>
             </div>
             <p>Try a checkout, {name}. No money moves and your league roster stays unchanged.</p>
+            {hosted && <p>Checkout opens on Stripe. Use only sandbox payment details and a synthetic email.</p>}
             {error && <p role="alert">{error}</p>}
             {!account && !error && <p role="status">Loading your fees…</p>}
             {account && <div className="pay-columns" aria-busy={busy}>
@@ -105,6 +127,11 @@ function MemberPayments({ name }) {
                         {a.registration && <p>{registration[a.registration]}</p>}
                         <small>{new Date(a.createdAt).toLocaleDateString()} · Ref {a.id.slice(0,8)}</small>
                         {a.state === 'pending' && <>
+                            {hosted ? (
+                                <button className="pay-primary pay-hosted" disabled={busy} onClick={() => openCheckout(a)}>
+                                    Open Stripe test checkout
+                                </button>
+                            ) : <>
                             <p>Simulate checkout</p>
                             <div className="pay-actions">
                                 <button className="pay-primary" disabled={busy} onClick={() => act('/' + a.id + '/simulate/paid')}>Simulate payment</button>
@@ -117,6 +144,7 @@ function MemberPayments({ name }) {
                                 <button disabled={busy} onClick={() => act('/' + a.id + '/simulate/paid?dropDelivery=true', {},
                                     'Notification skipped. Check status to retrieve the provider result.')}>Skip notification</button>
                             </details>
+                            </>}
                             <button disabled={busy} onClick={() => act('/' + a.id + '/reconcile')}>Check status</button>
                         </>}
                     </article>)}

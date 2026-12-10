@@ -10,7 +10,7 @@ class MockCheckout implements CheckoutProvider {
 
     MockCheckout(JdbcTemplate db) { this.db = db; }
 
-    public Session create(UUID reference, int cents) {
+    public Session create(UUID reference, int cents, UUID proof) {
         String id = "cs_test_" + reference;
         db.update("""
                 INSERT INTO payment_demo.sessions(id,reference,cents,currency,state)

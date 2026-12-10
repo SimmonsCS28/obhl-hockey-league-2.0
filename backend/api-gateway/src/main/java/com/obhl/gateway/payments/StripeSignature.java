@@ -9,14 +9,18 @@ import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-/** Stripe v1 signing envelope for the offline fixture. Always verify the exact bytes before parsing. */
+/** Stripe v1 signing envelope for sandbox events and the offline fixture. Always verify the exact bytes before parsing. */
 final class StripeSignature {
     private final byte[] key;
     private final Clock clock;
 
     StripeSignature(String secret, Clock clock) {
-        if (!secret.matches("[0-9a-f]{64}")) {
-            throw new IllegalArgumentException("Use a fresh local 32-byte hex signing key");
+        this(secret,clock,false);
+    }
+
+    StripeSignature(String secret, Clock clock, boolean stripe) {
+        if (!secret.matches(stripe ? "whsec_[A-Za-z0-9]{16,}" : "[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Supply the signing secret for the selected test provider");
         }
         this.key = secret.getBytes(UTF_8);
         this.clock = clock;

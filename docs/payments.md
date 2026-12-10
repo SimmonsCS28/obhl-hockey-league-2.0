@@ -4,7 +4,7 @@
 
 A member signs in to the existing React app, opens **Account Settings → Registration & fees**, and tries a winter registration and an extra ice fee. All names, dates and USD prices in this exercise are examples. Both practice accounts are eligible for the two C League offers, once each. Confirmation exists only in the practice ledger. No membership, roster, staff payout, donation or external registration changes.
 
-The only provider is a local simulation of a subset of Stripe Checkout. There is no Stripe SDK, hosted checkout, card form, outbound payment request, account requirement or live switch. Leave DaySmart and the existing registration import alone. Cole reviews this prototype via PR. A launch, deployment, external account, spending, migration or customer data access requires separate explicit approval.
+The default provider simulates Checkout locally with no account, keys from Stripe or outbound payment requests. A separate [Stripe sandbox adapter](stripe-test.md) can open hosted test Checkout after approval and explicit configuration. There is no live switch. Leave DaySmart and the existing registration import alone. Cole reviews this prototype via PR. A launch, deployment, external account, spending, migration or customer data access requires separate explicit approval.
 
 ## Run from a clean checkout
 
@@ -49,7 +49,9 @@ See [the example](../scripts/payments/.env.example) and [the standalone Compose 
 
 Stop Vite with Ctrl+C. In the repository root, define the same `dc` shell function as above. Run `dc down` to retain practice history. Remove the frontend flag and restart Vite to hide the route. The ordinary gateway has no payment beans or public callback exception.
 
-On a fresh volume [initialization](../scripts/payments/init/init.sh) runs the regular schema followed by [the opt-in migration](../database/prototypes/payments/001_payments.sql) and [fixtures](../database/prototypes/payments/fixtures.sql). These files deliberately sit outside the shared deployment migrations. No production migration is proposed. The scripts refuse a database other than `obhl_payments_demo`. Initialization only runs on a fresh volume.
+On a fresh volume [initialization](../scripts/payments/init/init.sh) runs the regular schema followed by [the opt-in migration](../database/prototypes/payments/001_payments.sql), [durable checkout reservations](../database/prototypes/payments/002_stripe_test.sql) and [fixtures](../database/prototypes/payments/fixtures.sql). These files deliberately sit outside the shared deployment migrations. No production migration is proposed. The scripts refuse a database other than `obhl_payments_demo`. Initialization only runs on a fresh volume.
+
+For a pre-adapter mock volume, stop the gateway and apply only `002_stripe_test.sql` with the same psql invocation below, then rebuild the gateway. [Rollback 002](../database/prototypes/payments/rollback_002.sql) restores the old mock session constraint only after every reservation has a session. It refuses Stripe-bound volumes.
 
 For a clean retry, the following **erases practice payment history** and reapplies the schema. It preserves the synthetic accounts and league fixture. To discard the entire disposable stack instead, run `dc down -v` with this project only.
 
@@ -58,6 +60,7 @@ dc stop gateway
 dc exec -T postgres psql -X -v ON_ERROR_STOP=1 -U practice -d obhl_payments_demo \
   -f /schema/prototypes/payments/rollback.sql \
   -f /schema/prototypes/payments/001_payments.sql \
+  -f /schema/prototypes/payments/002_stripe_test.sql \
   -f /schema/prototypes/payments/fixtures.sql
 dc up -d --wait gateway
 ```
@@ -79,7 +82,7 @@ The repository already terminates JWT authentication at the Spring gateway and s
 | Verified paid completion or asynchronous success | Paid | Confirmed in practice | Paid receipt only |
 | Asynchronous failure or expiry | Failed or expired | Cancelled in practice | Retry allowed |
 
-Terminal states cannot regress. A retry after failure or expiry creates another attempt. Refunds, disputes, partial payments, capacity holds, waitlists and actual roster placement are outside this model.
+The table includes mock-only asynchronous cases. The optional Stripe adapter accepts card completion and expiry. Terminal states cannot regress. A retry after failure or expiry creates another attempt. Refunds, disputes, partial payments, capacity holds, waitlists and actual roster placement are outside this model.
 
 ## Validation on December 10, 2026
 
@@ -87,8 +90,8 @@ Run these from the repository root. Use a fresh fixture for each complete pass. 
 
 | Command or exercise | Observed result |
 | --- | --- |
-| `cd backend/api-gateway && sh gradlew --no-daemon --max-workers=2 test bootJar` in Java 21 | 136 tests passed, none skipped. Includes signature and disabled-mode checks. |
-| `cd frontend && npm ci && npm run lint && npm test && npm run build` | 32 tests passed. Lint had 14 existing warnings and zero errors. Vite built with a large bundle warning. |
+| `cd backend/api-gateway && sh gradlew --no-daemon --max-workers=2 test bootJar` in Java 21 | 138 ordinary tests passed. The additional PostgreSQL adapter test runs separately with `bash scripts/payments/offline-stripe.sh` and passed locally. |
+| `cd frontend && npm ci && npm run lint && npm test && npm run build` | 33 tests passed. Lint had 14 existing warnings and zero errors. Vite built with a large bundle warning. |
 | `dc up -d --build --wait` and rollback sequence above | Gateway, league and PostgreSQL healthy. Fresh initialization, populated ledger rollback and reapplication exercised. |
 | `python3 scripts/payments/smoke.py` | Real JWT login, stale identity and cross-league denial, registration cancellation, concurrent retries, foreign access denial, tamper and replay handling, provider mismatches, failed/expired retries and recovery passed. HMAC generated independently in Python. |
 | [Browser exercise](../scripts/payments/browser.cjs) | Desktop Chrome sign-in, account navigation, registration, missed fee notification, reconciliation, reload and 390 px receipt layout. Third-party browser requests blocked. See linked images and video. |
@@ -108,7 +111,7 @@ NODE_PATH="$tools/node_modules" node scripts/payments/browser.cjs "$tools/eviden
 
 Cole must approve the scope via PR. Confirm who can collect league funds, the current registration system of record, fee ownership, eligibility, waivers, capacity rules, refund authority and how exceptions reach staff. Keep existing registration and imports unchanged until a separately reviewed cutover and rollback exist.
 
-If authorized later, implement a separate adapter using [Stripe Checkout fulfillment](https://docs.stripe.com/checkout/fulfillment), [idempotent requests](https://docs.stripe.com/api/idempotent_requests) and [verified webhook delivery](https://docs.stripe.com/webhooks). Begin only with approved test credentials. Persist a pending attempt and outbox before external I/O, pass its UUID as the provider idempotency key and client reference, and handle retries and abandoned sessions. Use hosted payment entry, the official SDK on raw callback bytes, an isolated HTTPS endpoint, rotated secrets and explicit account, mode and API-version checks. Queue verified notifications durably, handle asynchronous methods, reconcile outstanding sessions on a schedule and compare settlement, refund and dispute reports with the ledger. Test provider outages and replay across restarts. Define access controls, retention, alert ownership and incident procedures before any real charges.
+Use the [sandbox checklist](stripe-test.md) for optional future provider testing. Before real charges, design an independently reviewed production integration with durable background reconciliation, exception handling, restricted operator tooling, access and retention policies, account recovery and settlement reporting.
 
 No actual Stripe account, Stripe delivery, settlement, DaySmart behavior, production capacity or live deployment was tested. This rehearsal cannot establish merchant ownership, compliance or launch readiness.
 

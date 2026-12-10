@@ -5,20 +5,20 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import com.fasterxml.jackson.databind.*;
 import java.io.IOException;
 import java.util.*;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
-@Profile("payment-demo")
-@ConditionalOnProperty(name="obhl.payments.mode", havingValue="mock")
+@PaymentEnabled
 class CheckoutEvents {
     private final StripeSignature signatures;
     private final ObjectMapper mapper;
     private final PaymentLedger ledger;
 
-    CheckoutEvents(StripeSignature signatures, ObjectMapper mapper, PaymentLedger ledger) {
+    private final CheckoutProvider provider;
+
+    CheckoutEvents(StripeSignature signatures, ObjectMapper mapper, PaymentLedger ledger, CheckoutProvider provider) {
+        this.provider=provider;
         this.signatures=signatures;
         this.mapper=mapper;
         this.ledger=ledger;
@@ -45,6 +45,13 @@ class CheckoutEvents {
             JsonNode event = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readTree(raw);
             JsonNode obj = event.path("data").path("object");
+            if (provider.mode().equals("stripe-test") &&
+                    (!obj.path("livemode").isBoolean() || obj.path("livemode").booleanValue()
+                    || !StripeTestCheckout.testId(obj.path("id").asText())
+                    || !StripeTestCheckout.VERSION.equals(event.path("api_version").asText())
+                    || event.hasNonNull("account")
+                    || !Set.of("checkout.session.completed","checkout.session.expired")
+                        .contains(event.path("type").asText()))) throw invalid();
             String eventId = event.path("id").asText();
             String status = obj.path("payment_status").asText();
             String state = switch (event.path("type").asText()) {
@@ -69,7 +76,9 @@ class CheckoutEvents {
                 throw invalid();
             var session = new CheckoutProvider.Session(obj.path("id").asText(),
                     UUID.fromString(obj.path("client_reference_id").asText()),obj.path("amount_total").intValue(),
-                    obj.path("currency").asText(),state);
+                    obj.path("currency").asText(),state,null,
+                    provider.mode().equals("stripe-test")
+                            ? UUID.fromString(obj.path("metadata").path("obhl_reservation").asText()) : null);
             ledger.apply(eventId,HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(raw)),session);
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
