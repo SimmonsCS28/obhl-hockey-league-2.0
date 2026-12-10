@@ -67,7 +67,10 @@ assert {o["code"] for o in account["offers"]} == {"winter", "ice"}
 assert all(o["league"] == "C" for o in account["offers"])
 start("winter", status=400, cents=1, userId=1)
 start("closed", status=400)
+start("winter-d", status=400)  # valid offer, wrong league
 call("payments", token, {"offer": "winter"}, 400)
+cancelled = start("winter")
+assert call("payments/" + cancelled["id"] + "/simulate/expired", token, {})["registration"] == "cancelled"
 key = str(uuid.uuid4())
 with ThreadPoolExecutor(5) as pool:
     attempts = list(pool.map(lambda _: start("winter", key), range(5)))
@@ -80,7 +83,7 @@ path = "payments/" + a["id"]
 call(path + "/simulate/paid", other, {}, 404)
 call(path + "/reconcile", other, {}, 404)
 assert all(row["id"] != a["id"] for row in call("payments", other)["attempts"])
-print("PASS login, immutable account ownership, catalog pricing, concurrent retries and duplicate prevention")
+print("PASS login, immutable account ownership, league denial, cancellation, catalog pricing, concurrent retries and duplicate prevention")
 obj = dict(id=a["session"], object="checkout.session", mode="payment", client_reference_id=a["id"],
            amount_total=22500, currency="usd", payment_status="unpaid")
 event = dict(id="evt_pending", livemode=False, type="checkout.session.completed", data={"object": obj})
@@ -116,5 +119,5 @@ assert call(path + "/simulate/paid?dropDelivery=true", token, {})["state"] == "p
 for _ in range(2):
     result = call(path + "/reconcile", token, {})
     assert result["state"] == "paid" and result["registration"] is None
-assert len(call("payments", token)["attempts"]) == 4
+assert len(call("payments", token)["attempts"]) == 5
 print("PASS failed and expired retries, separate fee state, missing callback and repeat reconciliation")

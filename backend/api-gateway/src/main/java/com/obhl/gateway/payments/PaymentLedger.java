@@ -44,21 +44,24 @@ class PaymentLedger {
                 r.getString("registration"),r.getTimestamp("created_at").toInstant());
     }
 
-    private List<Offer> offers() {
-        return db.query("""
+    private List<Offer> offers(Member member, String selected) {
+        // On checkout, lock the selected price, session and eligibility through the snapshot.
+        String sql = """
                 SELECT o.code,o.label,o.kind,l.code,c.name,o.cents
                 FROM payment_demo.offers o JOIN seasons s ON s.id=o.season_id
                 JOIN calendar_sessions c ON c.id=s.session_id
                 JOIN league_definitions l ON l.id=s.league_definition_id
-                WHERE o.available AND s.type='LEAGUE' AND s.status IN ('upcoming','active')
-                ORDER BY o.kind DESC,o.code
-                """, (r,n) -> new Offer(r.getString(1),r.getString(2),r.getString(3),
-                        r.getString(4),r.getString(5),r.getInt(6)));
+                JOIN payment_demo.eligibility e ON e.season_id=s.id
+                WHERE e.user_id=? AND o.available AND s.type='LEAGUE' AND s.status IN ('upcoming','active')
+                """ + (selected == null ? "ORDER BY o.kind DESC,o.code" : "AND o.code=? FOR SHARE");
+        Object[] params = selected == null ? new Object[]{member.id()} : new Object[]{member.id(),selected};
+        return db.query(sql, (r,n) -> new Offer(r.getString(1),r.getString(2),r.getString(3),
+                        r.getString(4),r.getString(5),r.getInt(6)),params);
     }
 
     Account account(Member member) {
         authorize(member,false);
-        return new Account(offers(),db.query("""
+        return new Account(offers(member,null),db.query("""
                 SELECT * FROM payment_demo.attempts WHERE user_id=? ORDER BY created_at DESC
                 """,PaymentLedger::read,member.id()));
     }
@@ -84,9 +87,7 @@ class PaymentLedger {
                 SELECT id FROM payment_demo.attempts WHERE user_id=? AND offer=? AND state IN ('pending','paid')
                 """,member.id(),code).isEmpty())
             throw new ResponseStatusException(CONFLICT,"Already started or paid. Check your history.");
-        // Lock this catalog row until its price, league session and description are snapshotted.
-        db.queryForList("SELECT code FROM payment_demo.offers WHERE code=? FOR SHARE",code);
-        Offer offer = offers().stream().filter(o -> o.code().equals(code)).findFirst()
+        Offer offer = offers(member,code).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST,"This fee is unavailable"));
         UUID id = UUID.randomUUID();
         var session = provider.create(id,offer.cents());

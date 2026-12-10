@@ -4,6 +4,12 @@ DO $$ BEGIN
     IF current_database() <> 'obhl_payments_demo' THEN RAISE EXCEPTION 'Requires isolated payment demo'; END IF;
 END $$;
 CREATE SCHEMA payment_demo;
+-- Eligibility precedes registration. It grants no league roles or roster access.
+CREATE TABLE payment_demo.eligibility (
+    user_id bigint NOT NULL REFERENCES users(id),
+    season_id bigint NOT NULL REFERENCES seasons(id),
+    PRIMARY KEY (user_id,season_id)
+);
 CREATE TABLE payment_demo.offers (
     code text PRIMARY KEY,
     season_id bigint NOT NULL REFERENCES seasons(id),
