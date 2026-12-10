@@ -122,4 +122,4 @@ No actual Stripe account, Stripe delivery, settlement, DaySmart behavior, produc
 
 [Watch the captioned walkthrough](demos/payments/narrated.mp4) · [Read the timed transcript](demos/payments/narrated.srt)
 
-The rink announcer is a synthetic Codex voice generated locally with eSpeak NG. This cut slows the same browser footage and holds the final frame for narration. The original silent capture remains available above.
+The walkthrough uses a locally generated blend of the Michael and Fenrir synthetic voices from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). The captions follow the narration. Some parts of the original recording play more slowly or pause so you can see the result. The original silent capture remains available above.

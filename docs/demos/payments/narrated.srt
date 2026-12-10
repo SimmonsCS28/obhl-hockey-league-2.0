@@ -1,19 +1,23 @@
 1
-00:00:00,450 --> 00:00:05,191
-Cole, this is Codex. Welcome to the practice checkout.
+00:00:00,155 --> 00:00:04,702
+Here's winter registration and an
+extra ice fee, all in one account.
 
 2
-00:00:05,261 --> 00:00:10,762
-The server prices registration. A verified mock payment confirms it.
+00:00:05,122 --> 00:00:08,645
+The league sets the price.
+I'll confirm a practice payment.
 
 3
-00:00:10,832 --> 00:00:15,459
-Now we deliberately lose the notification for the extra ice fee.
+00:00:09,055 --> 00:00:13,154
+Now let's pay for extra ice,
+but hold back the notification.
 
 4
-00:00:15,529 --> 00:00:19,921
-Check status recovers the receipt. No second charge.
+00:00:13,588 --> 00:00:16,770
+Check status finds the payment
+without charging again.
 
 5
-00:00:19,991 --> 00:00:24,241
-Total real dollars collected? Zero. A shutout.
+00:00:17,188 --> 00:00:20,285
+Refresh the page, and both receipts are still there.

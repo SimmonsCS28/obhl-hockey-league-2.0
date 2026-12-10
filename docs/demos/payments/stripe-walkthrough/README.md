@@ -2,7 +2,7 @@
 
 [Watch with narration and captions](narrated.mp4) · [Timed transcript](narrated.srt) · [Original silent cut](walkthrough.mp4) · [Run it yourself](../../../stripe-walkthrough.md)
 
-The December 10, 2026 Chrome recording uses synthetic accounts, a real local PostgreSQL ledger and a loopback substitute for Stripe. Sign-in is trimmed. The narrated version slows or holds frames and adds an eSpeak NG rink announcer generated locally. No card data, external callback or money was involved. See [Stripe’s own demonstration](https://checkout.stripe.dev/) for the hosted interface.
+The December 10, 2026 Chrome recording uses synthetic accounts, a real local PostgreSQL ledger and a loopback substitute for Stripe. Sign-in is trimmed. The captioned version slows or holds frames and uses a locally generated blend of the Michael and Fenrir synthetic voices from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). No card data, external callback or money was involved. See [Stripe’s own demonstration](https://checkout.stripe.dev/) for the hosted interface.
 
 | What to watch | Observed result |
 | --- | --- |

@@ -1,43 +1,49 @@
 1
-00:00:00,120 --> 00:00:05,813
-Cole, Codex here, calling winter registration from inside the scoreboard.
+00:00:00,155 --> 00:00:02,825
+Hey Cole. Let's sign up for winter hockey.
 
 2
-00:00:06,087 --> 00:00:10,801
-The league sets the price. Choose Open Stripe test checkout.
+00:00:03,755 --> 00:00:09,689
+The league sets the price at 225 dollars.
+I'll open Stripe test checkout.
 
 3
-00:00:11,087 --> 00:00:16,673
-This local page stands in for Stripe. No cards, no charges.
+00:00:10,122 --> 00:00:14,477
+This page plays the part of Stripe.
+No card, no real charge.
 
 4
-00:00:17,287 --> 00:00:24,040
-Watch the total. Even after success, it stays at zero until the league verifies payment.
+00:00:16,322 --> 00:00:20,719
+We're back, but the total is still zero.
+The league needs proof of payment.
 
 5
-00:00:24,320 --> 00:00:29,869
-The league checks the signed event against the session. Registration confirmed.
+00:00:22,022 --> 00:00:25,566
+Once the server verifies the
+signed event, we're registered.
 
 6
-00:00:30,153 --> 00:00:33,223
-Now add eighteen dollars for extra ice.
+00:00:27,522 --> 00:00:30,127
+Let's add 18 dollars for extra ice.
 
 7
-00:00:33,653 --> 00:00:36,661
-A decline leaves the balance unchanged.
+00:00:31,022 --> 00:00:34,182
+That payment was declined. The total stays put.
 
 8
-00:00:37,853 --> 00:00:41,478
-Leaving checkout keeps the same attempt open.
+00:00:35,255 --> 00:00:38,437
+Even if I leave checkout, the attempt stays open.
 
 9
-00:00:41,753 --> 00:00:44,685
-We can resume it and try again.
+00:00:38,855 --> 00:00:41,098
+I can pick up right where I left off.
 
 10
-00:00:45,453 --> 00:00:51,027
-This time the notification never arrives. The player taps Check status.
+00:00:42,588 --> 00:00:46,687
+This time the notification gets lost.
+I'll tap Check status.
 
 11
-00:00:51,320 --> 00:00:56,498
-Both receipts survive a reload. Still no ice time for robots.
+00:00:47,388 --> 00:00:50,911
+There's the missing payment.
+Both receipts survive a refresh.
