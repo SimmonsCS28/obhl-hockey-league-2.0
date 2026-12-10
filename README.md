@@ -1,5 +1,7 @@
 # OBHL Hockey League 2.0
 
+[Monitoring deployment plan](docs/monitoring-deployment.md) · [Monthly cost estimate](docs/monitoring-costs.md) · [Rehearse deployment and rollback](docs/monitoring-rehearsal.md) · [Narrated walkthrough](docs/demos/observability/deployment/README.md)
+
 [Run the optional local observability demo](docs/observability.md) with Java 21 and Docker Compose. It uses disposable data, two real services, and local dashboards. Normal application startup leaves telemetry disabled.
 
 

@@ -49,6 +49,9 @@ jobs:
           trap 'python3 demo.py down' EXIT
           python3 demo.py up
           python3 smoke.py
+          python3 demo.py down
+          python3 demo.py app-up
+          python3 -u rehearsal.py run
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

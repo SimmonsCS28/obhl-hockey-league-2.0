@@ -1,6 +1,7 @@
 """Manage fresh credentials for the isolated Compose demo. Never print their values."""
 import argparse
 import json
+import os
 from pathlib import Path
 import secrets
 import subprocess
@@ -9,6 +10,16 @@ import subprocess
 HERE = Path(__file__).resolve().parent
 FILES = ("spring.datasource.password", "jwt.secret", "internal.service.key")
 PROJECT = "obhl-observe-demo"
+
+
+def local_only():
+    # An explicit Docker context takes precedence over DOCKER_HOST.
+    endpoint = os.environ.get("DOCKER_HOST") if not os.environ.get("DOCKER_CONTEXT") else None
+    endpoint = endpoint or subprocess.check_output(
+        ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+        cwd=HERE, text=True).strip()
+    if not endpoint.startswith(("unix://", "npipe://")):
+        raise RuntimeError("Use a local Docker socket only")
 
 
 def generate(directory):
@@ -31,8 +42,9 @@ def discard(directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["up", "down"])
+    parser.add_argument("action", choices=["up", "app-up", "down"])
     action = parser.parse_args().action
+    local_only()
     compose = ["docker", "compose", "-f", "compose.yaml", "-p", PROJECT]
     containers = subprocess.check_output(
         [*compose, "ps", "-aq"], cwd=HERE, text=True).split()
@@ -42,7 +54,9 @@ def main():
         if Path(labels["com.docker.compose.project.working_dir"]).resolve() != HERE:
             raise SystemExit("Another checkout owns this demo. Stop it from that checkout first.")
     directory = HERE / ".demo-secrets"
-    if action == "up":
+    if (HERE / ".rehearsal").exists():
+        raise SystemExit("Detach the separate collectors with 'python3 rehearsal.py rollback' first.")
+    if action in ("up", "app-up"):
         if containers or directory.exists():
             raise SystemExit("Run 'python3 demo.py down' before starting a fresh demo.")
         for service in ("api-gateway", "league-service"):
@@ -50,7 +64,8 @@ def main():
             if not jar.is_file():
                 raise SystemExit(f"Build the {service} bootJar first.")
         generate(directory)
-        subprocess.run([*compose, "up", "-d"], cwd=HERE, check=True)
+        services = ["gateway", "league"] if action == "app-up" else []
+        subprocess.run([*compose, "up", "-d", *services], cwd=HERE, check=True)
     else:
         # Keep the files if Docker cannot stop the stack. A retry can safely finish.
         subprocess.run([*compose, "down"], cwd=HERE, check=True)

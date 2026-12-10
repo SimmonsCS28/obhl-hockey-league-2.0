@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 docker compose config -q
+python3 rehearsal.py check
 # Mount only public rule inputs, even when a demo is running.
 files=()
 for file in prometheus.yml alerts.yml alerts.test.yml alertmanager.yml; do

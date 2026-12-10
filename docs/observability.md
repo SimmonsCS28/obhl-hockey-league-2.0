@@ -2,6 +2,12 @@
 
 This prototype is for review in [#104](https://github.com/SimmonsCS28/obhl-hockey-league-2.0/issues/104). Cole must approve decisions and release steps. The demo uses disposable data. Never point it at a real database. No schema migration, purchased service, public dashboard, or outbound notification is required.
 
+## Deployment review
+
+[Proposed infrastructure and rollout](monitoring-deployment.md) · [Monthly costs and calculator](monitoring-costs.md) · [Attach, replace and remove collectors](monitoring-rehearsal.md) · [Narrated deployment evidence](demos/observability/deployment/README.md)
+
+The separate rehearsal requires authenticated dashboard access and tests replacement and rollback. The combined developer demo below starts everything together. Run one at a time. Both require a local Docker engine and a checkout it can mount.
+
 ## Reproduce from a clean checkout
 
 Use Java 21, Python 3, Docker Compose v2 and an internet connection for the initial dependency and image downloads. Run these commands at the repository root.
