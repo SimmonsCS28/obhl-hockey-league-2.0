@@ -1,0 +1,43 @@
+1
+00:00:00,120 --> 00:00:05,813
+Cole, Codex here, calling winter registration from inside the scoreboard.
+
+2
+00:00:06,087 --> 00:00:10,801
+The league sets the price. Choose Open Stripe test checkout.
+
+3
+00:00:11,087 --> 00:00:16,673
+This local page stands in for Stripe. No cards, no charges.
+
+4
+00:00:17,287 --> 00:00:24,040
+Watch the total. Even after success, it stays at zero until the league verifies payment.
+
+5
+00:00:24,320 --> 00:00:29,869
+The league checks the signed event against the session. Registration confirmed.
+
+6
+00:00:30,153 --> 00:00:33,223
+Now add eighteen dollars for extra ice.
+
+7
+00:00:33,653 --> 00:00:36,661
+A decline leaves the balance unchanged.
+
+8
+00:00:37,853 --> 00:00:41,478
+Leaving checkout keeps the same attempt open.
+
+9
+00:00:41,753 --> 00:00:44,685
+We can resume it and try again.
+
+10
+00:00:45,453 --> 00:00:51,027
+This time the notification never arrives. The player taps Check status.
+
+11
+00:00:51,320 --> 00:00:56,498
+Both receipts survive a reload. Still no ice time for robots.

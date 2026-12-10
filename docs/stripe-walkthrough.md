@@ -1,6 +1,6 @@
 # Try the Stripe Checkout handoff locally
 
-[Watch the silent recording](demos/payments/stripe-walkthrough/walkthrough.mp4) · [See the local checkout](demos/payments/stripe-walkthrough/simulator.png) · [Review the registration receipt](demos/payments/stripe-walkthrough/confirmed.png)
+[Watch the narrated walkthrough](demos/payments/stripe-walkthrough/narrated.mp4) · [See screenshots and the request sequence](demos/payments/stripe-walkthrough/README.md) · [Watch the silent recording](demos/payments/stripe-walkthrough/walkthrough.mp4) · [See the local checkout](demos/payments/stripe-walkthrough/simulator.png) · [Review the registration receipt](demos/payments/stripe-walkthrough/confirmed.png)
 
 **Want to see Stripe’s hosted design?** Open [Stripe’s official Checkout demo](https://checkout.stripe.dev/) separately. That external site is independent of OBHL. The walkthrough below runs the league app and its Stripe test adapter against a local simulator with no card fields. It cannot demonstrate Stripe’s hosted page, card authentication or settlement.
 
