@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { request } from '../services/api';
+import { openAccountSession } from '../utils/accountSession';
 import logo from '../assets/images/buzzard-logo.png';
 import './MerchStore.css';
 
 const money = cents => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-const post = (path, body) => request('/merch/' + path, { method: 'POST', body: JSON.stringify(body) });
 const labels = {
     OPEN: 'Open', COMPLETE: 'Complete', CANCELLED: 'Cancelled',
     MOCK_PAID: 'Mock paid', MOCK_DECLINED: 'Mock declined', MOCK_VOID: 'Mock voided',
@@ -76,7 +75,13 @@ function Receipt({ order, counter, update, busy }) {
 }
 
 export default function MerchStore() {
-    const { isAdmin } = useAuth();
+    const { user, isAdmin } = useAuth();
+    return <MemberStore key={user.id} memberId={user.id} isAdmin={isAdmin} />;
+}
+
+function MemberStore({ memberId, isAdmin }) {
+    const session = useRef(null);
+    const [changed, setChanged] = useState(false);
     const [catalog, setCatalog] = useState([]);
     const [orders, setOrders] = useState([]);
     const [queue, setQueue] = useState([]);
@@ -89,14 +94,25 @@ export default function MerchStore() {
     const count = cart.reduce((sum, l) => sum + l.quantity, 0);
     const total = cart.reduce((sum, l) => sum + l.quantity * l.unitCents, 0);
 
-    useEffect(() => {
-        let current = true;
-        Promise.all([request('/merch/catalog'), request('/merch/orders'), isAdmin ? request('/merch/queue') : []])
+    useLayoutEffect(() => {
+        const active = openAccountSession(memberId, 'merch', () => {
+            setOrders([]);
+            setQueue([]);
+            setCart([]);
+            setChanged(true);
+        });
+        session.current = active;
+        Promise.all([active.request('/catalog'), active.request('/orders'), isAdmin ? active.request('/queue') : []])
             .then(([products, mine, pending]) => {
-                if (current) { setCatalog(products); setOrders(mine); setQueue(pending); }
-            }).catch(() => { if (current) setError('Store unavailable. Check the local merch-demo profile and reload.'); });
-        return () => { current = false; };
-    }, [isAdmin]);
+                if (active.current()) { setCatalog(products); setOrders(mine); setQueue(pending); }
+            }).catch(() => { if (active.current()) setError('Store unavailable. Check the local merch-demo profile and reload.'); });
+        return () => active.close();
+    }, [memberId, isAdmin]);
+
+    if (changed) return <section className="ms-store">
+        <p role="alert">Your sign-in changed or expired. Reload to check the current account before continuing.</p>
+        <button onClick={() => window.location.reload()}>Reload account</button>
+    </section>;
 
     function change(next) {
         setCart(next.filter(l => l.quantity > 0));
@@ -118,11 +134,14 @@ export default function MerchStore() {
     }
 
     async function submit(path, body) {
+        const active = session.current;
+        if (!active.current()) return;
         setBusy(true);
         setError('');
         setMessage('');
         try {
-            const receipt = await post(path, body);
+            const receipt = await active.request('/' + path, { method: 'POST', body: JSON.stringify(body) });
+            if (!active.current()) return;
             if (body) {
                 change(receipt.payment === 'MOCK_DECLINED' ? cart : []);
                 setDecline(false);
@@ -130,11 +149,16 @@ export default function MerchStore() {
             setMessage('#' + receipt.id.slice(0, 8).toUpperCase() + ' · ' + labels[receipt.payment] + ' · ' +
                 labels[receipt.fulfillment] + '. No money moved.');
             try {
-                setOrders(await request('/merch/orders'));
-                if (isAdmin) setQueue(await request('/merch/queue'));
-            } catch { setError('Saved. Reload to refresh order status.'); }
-        } catch (err) { setError(err.message + ' Check your orders before changing the cart.'); }
-        finally { setBusy(false); }
+                const [mine, pending] = await Promise.all([
+                    active.request('/orders'), isAdmin ? active.request('/queue') : [],
+                ]);
+                if (active.current()) { setOrders(mine); setQueue(pending); }
+            } catch { if (active.current()) setError('Saved. Reload to refresh order status.'); }
+        } catch (err) {
+            if (active.current()) setError(err.message + ' Check your orders before changing the cart.');
+        } finally {
+            if (active.current()) setBusy(false);
+        }
     }
 
     const update = (id, action) => submit((action === 'cancel' ? 'orders/' : 'queue/') + id + '/' + action);
