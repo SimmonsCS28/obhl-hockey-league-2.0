@@ -46,8 +46,8 @@ jobs:
         run: |
           (cd backend/league-service && bash ./gradlew --no-daemon bootJar)
           cd deploy/observability
-          trap 'docker compose down' EXIT
-          docker compose up -d
+          trap 'python3 demo.py down' EXIT
+          python3 demo.py up
           python3 smoke.py
       - name: Upload test reports
         if: always()

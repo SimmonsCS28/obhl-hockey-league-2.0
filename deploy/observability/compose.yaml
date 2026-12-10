@@ -6,7 +6,8 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_PASSWORD: disposable-only
+      POSTGRES_PASSWORD_FILE: /run/secrets/spring.datasource.password
+    secrets: [spring.datasource.password]
     tmpfs: [/var/lib/postgresql/data]
     healthcheck:
       test: [CMD, pg_isready, -U, postgres]
@@ -21,13 +22,13 @@ services:
     command: [java, -jar, /demo/league.jar]
     volumes:
       - ../../backend/league-service/build/libs/obhl-league-service-1.0.0.jar:/demo/league.jar:ro
+    secrets: [spring.datasource.password, internal.service.key]
     environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_PROFILES_ACTIVE: observability
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: disposable-only
       SPRING_JPA_HIBERNATE_DDL_AUTO: create
-      INTERNAL_SERVICE_KEY: disposable-only
     logging: *log
   gateway:
     image: eclipse-temurin:21-jre-alpine
@@ -37,16 +38,15 @@ services:
     volumes:
       - ../../backend/api-gateway/build/libs/obhl-api-gateway-1.0.0.jar:/demo/gateway.jar:ro
     ports: ["127.0.0.1:18200:8000"]
+    secrets: [spring.datasource.password, internal.service.key, jwt.secret]
     environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_PROFILES_ACTIVE: observability
       MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
       OBHL_INTERACTIONS_ENABLED: ${OBHL_INTERACTIONS_ENABLED:-true}
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: disposable-only
       SPRING_JPA_HIBERNATE_DDL_AUTO: none
-      JWT_SECRET: disposable-only-no-real-accounts-allowed
-      INTERNAL_SERVICE_KEY: disposable-only
       LEAGUE_SERVICE_URL: http://league:8001
       GAME_SERVICE_URL: http://127.0.0.1:8002
       STATS_SERVICE_URL: http://127.0.0.1:8003
@@ -98,3 +98,10 @@ services:
     logging: *log
 volumes:
   metrics:
+secrets:
+  spring.datasource.password:
+    file: ./.demo-secrets/spring.datasource.password
+  internal.service.key:
+    file: ./.demo-secrets/internal.service.key
+  jwt.secret:
+    file: ./.demo-secrets/jwt.secret

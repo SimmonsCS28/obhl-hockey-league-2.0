@@ -14,9 +14,13 @@ done
 python3 -m unittest discover -s scripts/tests -v
 cd deploy/observability
 bash check.sh
-docker compose up -d
+python3 demo.py up
 python3 smoke.py
 ```
+
+Each `demo.py up` generates independent 256-bit database, JWT and service credentials locally. The files live in the ignored, owner-only `.demo-secrets/` directory. Compose mounts only the files each service needs. PostgreSQL reads its password file and Spring imports the mounted configuration tree. Values stay out of Compose configuration, shell arguments and CI output. Local administrators and container operators can still read them. Never copy these files into a build, commit, screenshot or report. Use synthetic data only.
+
+Use `python3 demo.py down` before a new run, including after interrupted startup. It stops the stack before deleting those files. A gateway stop/start during the outage drill keeps the same credentials. If upgrading an older demo, stop the old stack first. Discard its credentials and replace them anywhere they were independently reused.
 
 Only the gateway and league JARs are needed for Compose. Build both **before** starting it. The league creates empty tables in a temporary PostgreSQL 16 instance. No host database, real account, seed dump, email provider, or separately running OBHL stack is used. Game and stats are intentionally absent. This is a telemetry harness and cannot exercise every page. Run smoke checks with the demo idle so the click delta is deterministic. Allow two minutes for startup and the first scrape.
 
@@ -104,4 +108,4 @@ Run `python3 outage.py` from the demo directory after smoke for an automated loc
 
 ### Stop and roll back
 
-Stop Vite. In `deploy/observability`, use `docker compose down`. This discards the disposable database. The named metrics volume survives. Use `docker compose down -v` **only** to erase this demo's metrics too. Remove browser and server interaction switches, rebuild the frontend, remove the observability profile from participating services and restart via the approved procedure. Restore any prior access-log, routing and scrape configuration. Verify no click POSTs, no scrape listener, and normal API responses. There are no persistent application schema changes to reverse.
+Stop Vite. In `deploy/observability`, use `python3 demo.py down`. This removes the generated credentials and discards the disposable database. The named metrics volume survives. Use `docker compose down -v` **only** to erase this demo's metrics too. Remove browser and server interaction switches, rebuild the frontend, remove the observability profile from participating services and restart via the approved procedure. Restore any prior access-log, routing and scrape configuration. Verify no click POSTs, no scrape listener, and normal API responses. There are no persistent application schema changes to reverse.

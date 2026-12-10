@@ -8,6 +8,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 
+from demo import FILES
+
 
 def request(port, path, body=None, headers=None, expected=(200,)):
     req = Request(f"http://127.0.0.1:{port}{path}", data=body, headers=headers or {})
@@ -55,6 +57,20 @@ def rows(service):
             yield event
 
 
+def check_credentials():
+    # Capture only in memory. Never include the inspected content or values in failures.
+    values = [(Path(".demo-secrets") / name).read_bytes() for name in FILES]
+    assert len(set(values)) == 3 and all(len(value) == 64 for value in values)
+    containers = subprocess.check_output(["docker", "compose", "ps", "-q"], text=True).split()
+    for command in (["docker", "compose", "config"],
+                    ["docker", "inspect", "--format", "{{json .Config.Env}}", *containers],
+                    ["docker", "compose", "logs", "--no-color"]):
+        output = subprocess.check_output(command, stderr=subprocess.STDOUT)
+        if any(value in output for value in values):
+            raise AssertionError("Generated demo credential appeared in configuration or logs")
+    print("Generated credentials absent from rendered Compose, container configuration and demo logs.")
+
+
 def main():
     forged = str(uuid4())
     headers, _ = eventually(lambda: request(18200, "/api/v1/seasons", headers={"X-Request-ID": forged}))
@@ -92,6 +108,7 @@ def main():
             query(panel["targets"][0]["expr"])
         print("Provisioned dashboard and valid queries:", dashboard["title"])
     request(18293, "/-/ready")
+    check_credentials()
 
 
 if __name__ == "__main__":
