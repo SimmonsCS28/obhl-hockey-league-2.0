@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api, { request } from '../services/api';
-import { leagueRules, rulesForGame } from './livescore/gameRules';
+import { leagueRules, penaltyLengths, rulesForGame } from './livescore/gameRules';
 import ChocolateMilkPicker from './livescore/ChocolateMilkPicker';
 import './LiveScoreEntry.css';
 
@@ -17,6 +17,12 @@ const PENALTY_TYPES = [
     "Spearing", "Throwing Stick", "Tripping", "Unnecessary Roughness",
     "Unsportsmanlike Conduct"
 ];
+
+const PENALTY_LENGTH_OPTIONS = penaltyLengths.map(({ clock, lengths }) => (
+    <optgroup key={clock} label={clock}>
+        {lengths.map(([minutes, name]) => <option key={minutes} value={minutes}>{minutes} min ({name})</option>)}
+    </optgroup>
+));
 
 function LiveScoreEntry(props) {
     const {
@@ -98,7 +104,8 @@ function LiveScoreEntry(props) {
     // Penalty modal state
     const [penaltyTeam, setPenaltyTeam] = useState('home');
     const [penaltyPlayer, setPenaltyPlayer] = useState('');
-    const [penaltyMinutes, setPenaltyMinutes] = useState(2);
+    // The length the scorekeeper picked, or null to follow the clock (see newPenaltyMinutes).
+    const [penaltyMinutes, setPenaltyMinutes] = useState(null);
     const [penaltyDescription, setPenaltyDescription] = useState('');
     const [penaltyOtherDescription, setPenaltyOtherDescription] = useState('');
     const [penaltyClock, setPenaltyClock] = useState('');
@@ -490,6 +497,9 @@ function LiveScoreEntry(props) {
 
     const periodCapLabel = (period) => `${periodMaxMin(period)}:00`;
 
+    const newPenaltyMinutes = penaltyMinutes ?? rules.minorMinutes(
+        currentPeriod, parseTime(penaltyClock, currentPeriod), Math.abs(homeScore - awayScore));
+
     // Goal/penalty creation already flips the backend game status to in_progress
     // (GameEventService.createEvent) — this just keeps local UI state (the Start Game
     // banner, the parent's game list) in sync without a second round-trip.
@@ -623,7 +633,7 @@ function LiveScoreEntry(props) {
             time: clock,
             player: formatPlayerLabel(player),
             playerId: player.id,
-            minutes: penaltyMinutes,
+            minutes: newPenaltyMinutes,
             description: finalDescription,
             playerResolved: true
         };
@@ -961,7 +971,7 @@ function LiveScoreEntry(props) {
 
     const resetPenaltyForm = () => {
         setPenaltyPlayer('');
-        setPenaltyMinutes(2);
+        setPenaltyMinutes(null);
         setPenaltyDescription('');
         setPenaltyOtherDescription('');
         setPenaltyClock('');
@@ -1006,7 +1016,7 @@ function LiveScoreEntry(props) {
     const openPenaltyModal = (team) => {
         setPenaltyTeam(team);
         setPenaltyPlayer('');
-        setPenaltyMinutes(2);
+        setPenaltyMinutes(null);
         setPenaltyDescription('');
         setPenaltyOtherDescription('');
         setPenaltyClock('');
@@ -1408,12 +1418,11 @@ function LiveScoreEntry(props) {
                             )}
 
                             <label className="sk-modal-label">Duration</label>
-                            <select className="sk-modal-select" value={penaltyMinutes} onChange={(e) => setPenaltyMinutes(parseInt(e.target.value))}>
-                                <option value={2}>2 min (Minor)</option>
-                                <option value={3}>3 min</option>
-                                <option value={4}>4 min (Double Minor)</option>
-                                <option value={6}>6 min (Major)</option>
-                                <option value={10}>10 min (Misconduct)</option>
+                            {/* Re-picking the length already shown fires no change event, so leaving the field counts as a pick. */}
+                            <select className="sk-modal-select" value={newPenaltyMinutes}
+                                onChange={(e) => setPenaltyMinutes(parseInt(e.target.value))}
+                                onBlur={(e) => setPenaltyMinutes(parseInt(e.target.value))}>
+                                {PENALTY_LENGTH_OPTIONS}
                             </select>
 
                             <div className="sk-modal-actions">
@@ -1510,11 +1519,7 @@ function LiveScoreEntry(props) {
                                     <label className="sk-modal-label">Duration</label>
                                     <select className="sk-modal-select" value={editPenMinutes}
                                         onChange={(e) => setEditPenMinutes(parseInt(e.target.value))}>
-                                        <option value={2}>2 min (Minor)</option>
-                                        <option value={3}>3 min</option>
-                                        <option value={4}>4 min (Double Minor)</option>
-                                        <option value={6}>6 min (Major)</option>
-                                        <option value={10}>10 min (Misconduct)</option>
+                                        {PENALTY_LENGTH_OPTIONS}
                                     </select>
 
                                     <div className="sk-modal-row">
