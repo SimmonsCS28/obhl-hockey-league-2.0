@@ -1,6 +1,8 @@
 # Multi-league data model
 
-The multi-league schema through migration 077 connects each player to a stable identity and each league assignment to a calendar session. The two views below show the competition and membership records used by the multi-league site. For the broader schema through migration 070, see the [December 1 database ERD](https://claude.ai/artifact/3xDgbDARgaEzowPQburzqH).
+The multi-league schema through migration 078 connects each player to a stable identity and each league assignment to a calendar session. The two views below show the competition and membership records used by the multi-league site. For the broader schema through migration 070, see the [December 1 database ERD](https://claude.ai/artifact/3xDgbDARgaEzowPQburzqH).
+
+For the iPhone and Android client, see the [phone app architecture and delivery plan](phone-app.md).
 
 ## Data model ERD
 

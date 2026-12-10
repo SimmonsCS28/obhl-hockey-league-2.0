@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "OBHL",
+    "slug": "obhl-phone",
+    "version": "0.1.0",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "org.oldbuzzardleague.obhl.preview"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./icon-foreground.png",
+          "imageWidth": 200,
+          "backgroundColor": "#0b0c0f"
+        }
+      ]
+    ],
+    "scheme": "obhl",
+    "extra": {
+      "eas": {
+        "projectId": "dbfb26d1-b286-4aa6-86f6-91c3b7591fee"
+      }
+    },
+    "owner": "oldbuzzardleague",
+    "icon": "./icon.png",
+    "android": {
+      "package": "org.oldbuzzardleague.obhl.preview",
+      "adaptiveIcon": {
+        "foregroundImage": "./icon-foreground.png",
+        "monochromeImage": "./icon-monochrome.png",
+        "backgroundColor": "#10151b"
+      },
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE"
+      ]
+    },
+    "backgroundColor": "#0b0c0f"
+  }
+}
