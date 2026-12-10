@@ -22,6 +22,8 @@ import {
   changeGame,
   clockTime,
   canPractice,
+  minorLength,
+  penaltyLengths,
   practiceTeams,
   periods,
   scenarios,
@@ -61,7 +63,7 @@ function playerLabel(player) {
     'Player ' + player.id
   );
 }
-function Options({ values, selected, choose, label, club }) {
+function Options({ values, selected, choose, label, club, names }) {
   return (
     <View style={styles.options}>
       {values.map((value) => {
@@ -72,7 +74,9 @@ function Options({ values, selected, choose, label, club }) {
           <Pressable
             key={value}
             accessibilityRole="button"
-            accessibilityLabel={label + ' ' + (player ? playerLabel(player) : value)}
+            accessibilityLabel={[label, player ? playerLabel(player) : value, names?.[value]]
+              .filter(Boolean)
+              .join(' ')}
             accessibilityState={{ selected: active }}
             onPress={() => choose(value)}
             style={[
@@ -86,9 +90,9 @@ function Options({ values, selected, choose, label, club }) {
             <Text style={[styles.bold, active && { color: textOn(fill) }]}>
               {player ? (player.number == null ? '–' : '#' + player.number) : value}
             </Text>
-            {player && (
+            {(player || names) && (
               <Text style={[s.detail, { textAlign: 'center' }, active && { color: textOn(fill) }]}>
-                {player.name}
+                {player ? player.name : names[value]}
               </Text>
             )}
           </Pressable>
@@ -98,7 +102,7 @@ function Options({ values, selected, choose, label, club }) {
   );
 }
 
-function EventForm({ clubs, initial, editing, save, remove, cancel }) {
+function EventForm({ clubs, events, initial, editing, save, remove, cancel }) {
   const [event, setEvent] = useState(initial);
   const [digits, setDigits] = useState((initial.clock || '').replace(':', ''));
   const clock = clockTime(digits, event.period);
@@ -106,6 +110,8 @@ function EventForm({ clubs, initial, editing, save, remove, cancel }) {
   const ids = club.players.map((p) => p.id);
   const update = (patch) => setEvent((previous) => ({ ...previous, ...patch }));
   const goal = event.kind === 'Goal';
+  // Suggest the right minor for the clock until the scorer picks a length.
+  const minutes = event.minutes ?? minorLength(event.period, clock, events);
   const assists = event.assists || [];
   function assist(playerId) {
     if (assists.includes(playerId)) update({ assists: assists.filter((n) => n !== playerId) });
@@ -196,18 +202,32 @@ function EventForm({ clubs, initial, editing, save, remove, cancel }) {
                   ].map((name) => ({ name, id: name }))}
                   choose={(item) => update({ reason: item.name })}
                 />
-                <Text style={s.body}>Minutes</Text>
-                <Options
-                  label="Minutes"
-                  values={[2, 4, 5, 10]}
-                  selected={event.minutes}
-                  choose={(minutes) => update({ minutes })}
-                />
+                {penaltyLengths.map(({ clock: when, names }) => (
+                  <View key={when} style={{ gap: 8 }}>
+                    <Text style={s.body}>{when} · Minutes</Text>
+                    {when === 'Stop time' && (
+                      <Text style={s.detail}>
+                        Overtime, and the last 3 minutes of the third unless a team leads by 4.
+                      </Text>
+                    )}
+                    <Options
+                      label={when}
+                      names={names}
+                      values={Object.keys(names).map(Number)}
+                      selected={minutes}
+                      choose={(length) => update({ minutes: length })}
+                    />
+                  </View>
+                ))}
               </>
             )}
           </>
         )}
-        <Button title="Save play" disabled={clock === null} onPress={() => save({ ...event, clock })} />
+        <Button
+          title="Save play"
+          disabled={clock === null}
+          onPress={() => save({ ...event, clock, ...(event.kind === 'Penalty' && { minutes }) })}
+        />
         {editing && <Button secondary title="Remove play" onPress={remove} />}
         <Button secondary title="Cancel" onPress={cancel} />
       </ScrollView>
@@ -318,13 +338,14 @@ function PracticeGame({ scenario, clubs, league, storageKey: key }) {
   }
   function add(kind, team) {
     const event = { kind, team, period: game.period };
-    if (kind === 'Penalty') edit({ event: { ...event, minutes: 2, reason: 'Tripping' } });
+    if (kind === 'Penalty') edit({ event: { ...event, reason: 'Tripping' } });
     else apply({ type: 'add', event });
   }
   if (editor)
     return (
       <EventForm
         clubs={clubs}
+        events={game.events}
         initial={editor.event}
         editing={editor.index != null}
         cancel={() => edit(null)}

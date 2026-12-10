@@ -7,6 +7,8 @@ import {
   practiceTeams,
   changeGame,
   clockTime,
+  minorLength,
+  penaltyLengths,
   scenarios,
   totals,
 } from '../src/scorebook.mjs';
@@ -45,6 +47,25 @@ test('penalties affect only the selected team minutes', () => {
   assert.equal(totals(game.events, 0).minutes, 0);
   assert.equal(totals(game.events, 1).minutes, 4);
   assert.equal(totals(game.events, 1).shots, 1);
+});
+
+test('a minor is 3 minutes on the running clock and 2 once the clock stops', () => {
+  const tied = scenarios[1].initial.events;
+  const goal = { kind: 'Goal', team: 0, period: '2' };
+  const upThree = [...tied, goal, goal, goal];
+  const upFour = [...upThree, goal];
+  assert.equal(minorLength('1', '2:00', tied), 3);
+  assert.equal(minorLength('3', '3:01', tied), 3);
+  assert.equal(minorLength('3', '3:00', tied), 2);
+  assert.equal(minorLength('3', '0:45', upThree), 2);
+  assert.equal(minorLength('3', '0:45', upFour), 3);
+  assert.equal(minorLength('3', '', tied), 3);
+  assert.equal(minorLength('3', null, tied), 3);
+  assert.equal(minorLength('OT', '', tied), 2);
+  assert.deepEqual(
+    penaltyLengths.map(({ names }) => Object.keys(names).map(Number)),
+    [[3, 6], [2, 4, 5], [10]],
+  );
 });
 
 test('the final is locked until reopened and a correction reconciles period totals', () => {

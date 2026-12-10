@@ -48,6 +48,22 @@ export function totals(events, team) {
   };
 }
 
+// League game rules 2, 5 and 14b.
+export const penaltyLengths = [
+  { clock: 'Running time', names: { 3: 'Minor', 6: 'Major' } },
+  { clock: 'Stop time', names: { 2: 'Minor', 4: 'Double minor', 5: 'Major' } },
+  { clock: 'Any time', names: { 10: 'Misconduct' } },
+];
+
+// The clock stops in overtime, and in the last three minutes of the third unless a team leads by four.
+export function minorLength(period, clock, events) {
+  if (period === 'OT') return 2;
+  if (period !== '3' || !clock) return 3;
+  const [minutes, seconds] = clock.split(':').map(Number);
+  const lead = Math.abs(totals(events, 0).goals - totals(events, 1).goals);
+  return minutes * 60 + seconds <= 180 && lead < 4 ? 2 : 3;
+}
+
 // Derive the scoreboard from the event list so edits and undo always reconcile.
 export function changeGame(game, action) {
   if (game.final) return action.type === 'reopen' ? { ...game, final: false } : game;
