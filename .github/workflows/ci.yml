@@ -91,6 +91,9 @@ jobs:
       - name: Run Python helper tests
         run: python3 -m unittest discover -s scripts/tests -v
 
+      - name: Exercise the isolated payment gateway and migration rollback
+        run: bash scripts/payments/ci.sh
+
   required:
     name: CI / required
     if: always()

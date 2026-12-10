@@ -2,6 +2,10 @@
 
 A comprehensive hockey league management system built with microservices architecture.
 
+## Try registration and fees locally
+
+Follow the [payment rehearsal guide](docs/payments.md) for a disposable Docker stack, synthetic logins, checks and rollback. Start with `git switch codex/obhl-payments`. The normal stack leaves checkout disabled. No Stripe account or real payment details are needed.
+
 ## Architecture
 
 [Data model ERD and multi-league architecture](arch/README.md#data-model-erd)

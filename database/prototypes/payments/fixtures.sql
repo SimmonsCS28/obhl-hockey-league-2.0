@@ -1,0 +1,21 @@
+-- Disposable local accounts. The public practice password is documented in the runbook.
+BEGIN;
+DO $$ BEGIN
+    IF current_database() <> 'obhl_payments_demo' THEN RAISE EXCEPTION 'Requires isolated payment demo'; END IF;
+END $$;
+INSERT INTO users(username,email,first_name,last_name,password_hash)
+SELECT name,name||'@example.invalid','Demo',name,'$2b$12$8jLlSm4HnOnekHABsEimlejLM5YQW2srFtiLCJhAVti/H3PR6wvCq'
+FROM (VALUES ('skater'),('teammate')) AS accounts(name) ON CONFLICT (username) DO NOTHING;
+INSERT INTO calendar_sessions(code,name,start_date,end_date)
+VALUES ('payment-demo','Winter practice season','2030-01-01','2030-03-31') ON CONFLICT DO NOTHING;
+INSERT INTO seasons(name,start_date,end_date,session_id,league_definition_id)
+SELECT 'Winter practice season',c.start_date,c.end_date,c.id,l.id
+FROM calendar_sessions c CROSS JOIN league_definitions l
+WHERE c.code='payment-demo' AND l.code='C' ON CONFLICT DO NOTHING;
+INSERT INTO payment_demo.offers(code,season_id,label,kind,cents)
+SELECT code_key,s.id,label,kind,cents FROM seasons s
+JOIN calendar_sessions c ON c.id=s.session_id JOIN league_definitions l ON l.id=s.league_definition_id
+CROSS JOIN (VALUES ('winter','Winter registration','registration',22500),
+                   ('ice','Extra ice session','fee',1800)) AS items(code_key,label,kind,cents)
+WHERE c.code='payment-demo' AND l.code='C';
+COMMIT;

@@ -1,0 +1,111 @@
+# Registration and fees rehearsal
+
+[Tracking issue #105](https://github.com/SimmonsCS28/obhl-hockey-league-2.0/issues/105) · [Offers](demos/payments/offers.png) · [Receipts](demos/payments/receipts.png) · [Phone width](demos/payments/mobile.png) · [Short recording](demos/payments/checkout.mp4)
+
+A member signs in to the existing React app, opens **Account Settings → Registration & fees**, and tries a winter registration and an extra ice fee. All names, dates and USD prices in this exercise are examples. Any active practice account can buy either offer once. Confirmation exists only in the practice ledger. No membership, roster, staff payout, donation or external registration changes.
+
+The only provider is a local simulation of a subset of Stripe Checkout. There is no Stripe SDK, hosted checkout, card form, outbound payment request, account requirement or live switch. Leave DaySmart and the existing registration import alone. Cole reviews this prototype via PR. A launch, deployment, external account, spending, migration or customer data access requires separate explicit approval.
+
+## Run from a clean checkout
+
+Use Docker with Compose v2, Node 22, npm, OpenSSL and Python 3.9+. Run from the repository root. The first build downloads dependencies. Use a private browser window and only the synthetic logins below. Ports 18300 and 18373 must be free.
+
+```sh
+git fetch origin
+git switch codex/obhl-payments
+# First run only. Keep the generated file local and reuse it on subsequent runs.
+(umask 077
+ for key in JWT_SECRET INTERNAL_SERVICE_KEY PAYMENTS_SIGNING_SECRET; do
+   printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
+ done > scripts/payments/.env)
+dc() { docker compose --env-file scripts/payments/.env -f docker-compose.payments.yml "$@"; }
+dc up -d --build --wait
+cd frontend
+npm ci
+VITE_PAYMENT_DEMO=true OBHL_API_PROXY_TARGET=http://127.0.0.1:18300 \
+  npm run dev -- --host 127.0.0.1 --port 18373 --strictPort
+```
+
+Open [the local app](http://127.0.0.1:18373/rules), dismiss the optional donation prompt and sign in as **skater** with **PracticeOnly42!**. On small screens use the menu. Open [Account Settings](http://127.0.0.1:18373/account) and follow the registration link. This isolated stack starts PostgreSQL 16, the gateway and league service. Unrelated dashboard widgets that need game or stats services can be unavailable.
+
+1. Choose **Start registration** and **Simulate payment**. Reload to verify the confirmed practice registration.
+2. Choose **Review fee**. Expand **Test a missing notification**, choose **Skip notification**, then **Check status**. The provider has already recorded payment. Reconciliation updates the ledger once. Repeating a delivery cannot double the total.
+3. To explore a retry, choose **Decline** or **Expire** on a pending checkout before paying. The closed attempt stays in history. A new attempt gets a new reference.
+4. Sign in separately as **teammate** to check isolation. Both synthetic users share the practice password. Reserve this second account for the HTTP smoke test if running it.
+
+### Settings and isolation
+
+See [the example](../scripts/payments/.env.example) and [the standalone Compose file](../docker-compose.payments.yml). Run this file by itself. Its own project and volume contain synthetic data. PostgreSQL has no host port. The only published container port binds to loopback. Email credentials are empty. No production settings or files are required. Keep these public practice credentials off shared hosts and tunnels.
+
+| Setting | Effect |
+| --- | --- |
+| `SPRING_PROFILES_ACTIVE=payment-demo` and `OBHL_PAYMENTS_MODE=mock` | Both required for controllers, provider and signature-only callback. The provider also checks the database name. Compose sets both. |
+| `PAYMENTS_SIGNING_SECRET` | Exactly 64 lowercase hex characters for local HMAC tests. Never use a Stripe key. |
+| `JWT_SECRET`, `INTERNAL_SERVICE_KEY` | Independent generated gateway credentials for this stack. |
+| `VITE_PAYMENT_DEMO=true` | Shows the protected route and account link. The gateway independently enforces access. |
+| `OBHL_API_PROXY_TARGET` | Vite forwards local API requests to the isolated gateway. |
+
+### Stop, migrate and roll back
+
+Stop Vite with Ctrl+C. In the repository root, define the same `dc` shell function as above. Run `dc down` to retain practice history. Remove the frontend flag and restart Vite to hide the route. The ordinary gateway has no payment beans or public callback exception.
+
+On a fresh volume [initialization](../scripts/payments/init/init.sh) runs the regular schema followed by [the opt-in migration](../database/prototypes/payments/001_payments.sql) and [fixtures](../database/prototypes/payments/fixtures.sql). These files deliberately sit outside the shared deployment migrations. No production migration is proposed. The scripts refuse a database other than `obhl_payments_demo`. Initialization only runs on a fresh volume.
+
+For a clean retry, the following **erases practice payment history** and reapplies the schema. It preserves the synthetic accounts and league fixture. To discard the entire disposable stack instead, run `dc down -v` with this project only.
+
+```sh
+dc stop gateway
+dc exec -T postgres psql -X -v ON_ERROR_STOP=1 -U practice -d obhl_payments_demo \
+  -f /schema/prototypes/payments/rollback.sql \
+  -f /schema/prototypes/payments/001_payments.sql \
+  -f /schema/prototypes/payments/fixtures.sql
+dc up -d --wait gateway
+```
+
+## Trust boundaries and recovery
+
+The repository already terminates JWT authentication at the Spring gateway and shares PostgreSQL across the league services. The prototype uses that boundary and the existing account shell. The normal deployment can rebuild the gateway and frontend after a push to main. Keep this PR in draft until reviewed and keep both switches off outside this isolated rehearsal.
+
+* `GET /api/v1/payments` reads only the signed-in member's history. The signed immutable subject must still match the active username. A guessed attempt ID returns 404 for another member, including on simulation and reconciliation.
+* `POST /api/v1/payments` accepts one offer code and a UUID `Idempotency-Key`. The server resolves the open league session, amount in integer cents and fixed USD currency. It snapshots the amount, description and season. It rejects extra fields, including client prices and account IDs. The catalog is deliberately open to every active demo member for the two seeded offers. It models neither actual eligibility nor outstanding member-specific debt.
+* A per-user row lock serializes concurrent starts. Reusing a key with another offer returns 409. Retrying the same operation returns its existing attempt. A partial unique index prevents a second pending or paid purchase even with a fresh key. The mock provider uses the attempt UUID as the stable checkout reference.
+* `POST /api/v1/payments/{id}/simulate/{paid|failed|expired}` is a practice control limited to the owner. It commits provider state separately, then feeds a signed synthetic event through the same verifier as the callback. With `?dropDelivery=true`, delivery is deliberately skipped. No redirect or browser assertion settles a payment.
+* `POST /api/v1/payments/webhook` is the only signature-authenticated exception, active only in the demo. It bounds the body to 64 KiB and checks Stripe-style v1 HMAC over timestamp, dot and raw bytes, constant-time comparison and a five-minute clock window before parsing JSON. It rejects live events, inconsistent statuses and unknown types. The transaction locks the attempt, checks reference, session ID, amount, currency and independent provider state, then records the event ID and payload digest with the transition. Exact repeats return success. ID collisions, stale conflicting transitions and mismatched amounts cannot grant a registration. No raw payload or card details are stored.
+* If a notification is lost, **Check status** calls `POST /api/v1/payments/{id}/reconcile`. It retrieves the durable provider snapshot and applies the same checks and transition in a transaction. A mismatch returns a conflict. Keep the registration pending and investigate the reference. Never mark paid from a screenshot. Recovery is manual and per member in this prototype.
+
+| Provider result | Payment | Registration | Separate fee |
+| --- | --- | --- | --- |
+| Created or completed but unpaid | Pending | Awaiting payment | No registration |
+| Verified paid completion or asynchronous success | Paid | Confirmed in practice | Paid receipt only |
+| Asynchronous failure or expiry | Failed or expired | Cancelled in practice | Retry allowed |
+
+Terminal states cannot regress. A retry after failure or expiry creates another attempt. Refunds, disputes, partial payments, capacity holds, waitlists and actual roster placement are outside this model.
+
+## Validation on December 10, 2026
+
+Run these from the repository root. Use a fresh fixture for each complete pass. The HTTP and browser scripts use separate accounts. The existing required CI workflow runs gateway JUnit, frontend checks and the new [real PostgreSQL HTTP and rollback exercise](../scripts/payments/ci.sh) on an ephemeral runner. The following results are local.
+
+| Command or exercise | Observed result |
+| --- | --- |
+| `cd backend/api-gateway && sh gradlew --no-daemon --max-workers=2 test bootJar` in Java 21 | 136 tests passed, none skipped. Includes signature and disabled-mode checks. |
+| `cd frontend && npm ci && npm run lint && npm test && npm run build` | 32 tests passed. Lint had 14 existing warnings and zero errors. Vite built with a large bundle warning. |
+| `dc up -d --build --wait` and rollback sequence above | Gateway, league and PostgreSQL healthy. Fresh initialization, populated ledger rollback and reapplication exercised. |
+| `python3 scripts/payments/smoke.py` | Real JWT login, stale identity denial, concurrent retries, foreign access denial, tamper and replay handling, provider mismatches, failed/expired retries and recovery passed. HMAC generated independently in Python. |
+| [Browser exercise](../scripts/payments/browser.cjs) | Desktop Chrome sign-in, account navigation, registration, missed fee notification, reconciliation, reload and 390 px receipt layout. Third-party browser requests blocked. See linked images and video. |
+
+To reproduce the optional recording, install Google Chrome and run the following with Vite still running. The script writes its own screenshots and WebM to the output directory. The linked MP4 is a desktop excerpt slowed to two-thirds speed for readability. A resized desktop browser does not establish physical phone or assistive technology coverage.
+
+```sh
+tools=$(mktemp -d)
+npm install --prefix "$tools" playwright@1.65.2
+"$tools/node_modules/.bin/playwright" install ffmpeg
+NODE_PATH="$tools/node_modules" node scripts/payments/browser.cjs "$tools/evidence"
+```
+
+## Decisions before any provider pilot
+
+Cole must approve the scope via PR. Confirm who can collect league funds, the current registration system of record, fee ownership, eligibility, waivers, capacity rules, refund authority and how exceptions reach staff. Keep existing registration and imports unchanged until a separately reviewed cutover and rollback exist.
+
+If authorized later, implement a separate adapter using [Stripe Checkout fulfillment](https://docs.stripe.com/checkout/fulfillment), [idempotent requests](https://docs.stripe.com/api/idempotent_requests) and [verified webhook delivery](https://docs.stripe.com/webhooks). Begin only with approved test credentials. Persist a pending attempt and outbox before external I/O, pass its UUID as the provider idempotency key and client reference, and handle retries and abandoned sessions. Use hosted payment entry, the official SDK on raw callback bytes, an isolated HTTPS endpoint, rotated secrets and explicit account, mode and API-version checks. Queue verified notifications durably, handle asynchronous methods, reconcile outstanding sessions on a schedule and compare settlement, refund and dispute reports with the ledger. Test provider outages and replay across restarts. Define access controls, retention, alert ownership and incident procedures before any real charges.
+
+No actual Stripe account, Stripe delivery, settlement, DaySmart behavior, production capacity or live deployment was tested. This rehearsal cannot establish merchant ownership, compliance or launch readiness.
