@@ -8,6 +8,8 @@ import java.util.Objects;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.obhl.gateway.observability.Correlation;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -42,6 +44,11 @@ public class PlayerRowSyncService {
     private static final Logger log = LoggerFactory.getLogger(PlayerRowSyncService.class);
 
     private final RestTemplate restTemplate = new RestTemplate(new HttpComponentsClientHttpRequestFactory());
+
+    @Autowired(required = false)
+    void instrument(Correlation correlation) {
+        correlation.instrument(restTemplate);
+    }
 
     @Value("${stats.service.url:http://localhost:8003}")
     private String statsServiceUrl;

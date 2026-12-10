@@ -2,6 +2,8 @@ package com.obhl.gateway.controller;
 
 import java.util.Map;
 
+import com.obhl.gateway.observability.Correlation;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -25,6 +27,11 @@ import jakarta.servlet.http.HttpServletRequest;
 public class SeasonProxyController {
 
         private final RestTemplate restTemplate;
+
+        @Autowired(required = false)
+        void instrument(Correlation correlation) {
+            correlation.instrument(restTemplate);
+        }
 
         @Value("${league.service.url:http://localhost:8001}")
         private String leagueServiceUrl;

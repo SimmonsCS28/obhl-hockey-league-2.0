@@ -1,5 +1,8 @@
 # OBHL Hockey League 2.0
 
+[Run the optional local observability demo](docs/observability.md) with Java 21 and Docker Compose. It uses disposable data, two real services, and local dashboards. Normal application startup leaves telemetry disabled.
+
+
 A comprehensive hockey league management system built with microservices architecture.
 
 ## Architecture

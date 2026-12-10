@@ -2,6 +2,8 @@ package com.obhl.gateway.controller;
 
 import java.util.Map;
 
+import com.obhl.gateway.observability.Correlation;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -32,6 +34,12 @@ public class PlayerProxyController {
         private static final java.util.regex.Pattern SINGLE_ROW = java.util.regex.Pattern.compile("/players/(\\d+)/?$");
 
         private final RestTemplate restTemplate;
+
+        @Autowired(required = false)
+        void instrument(Correlation correlation) {
+            correlation.instrument(restTemplate);
+        }
+
         private final PlayerProfileService profileService;
         private final ObjectMapper objectMapper;
 

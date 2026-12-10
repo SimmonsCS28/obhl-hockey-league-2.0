@@ -3,6 +3,8 @@ package com.obhl.gateway.controller;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
+import com.obhl.gateway.observability.Correlation;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -53,6 +55,12 @@ public class TournamentProxyController {
     private static final String NOT_FOUND_BODY = "{\"error\":\"Tournament not found\"}";
 
     private final RestTemplate restTemplate;
+
+    @Autowired(required = false)
+    void instrument(Correlation correlation) {
+        correlation.instrument(restTemplate);
+    }
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${league.service.url:http://localhost:8001}")
