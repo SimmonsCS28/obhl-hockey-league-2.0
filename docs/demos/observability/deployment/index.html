@@ -25,9 +25,9 @@ p{margin:6px 0 12px}.kicker{color:#236859;margin-top:24px}
 .node{border-top:1px solid #d7e0e5;padding:10px 0 5px}.node b{display:block}.node span,.small,footer{font-size:15px;color:#485f6b}
 .bridge{text-align:center;align-self:center;font-size:15px;padding:4px 7px}.bridge b{display:block;color:#076c5a}.line{font-size:34px;color:#09715d;line-height:1.25}
 .notice{border-left:4px solid #ba6420;padding:12px 17px;background:#fff4e1;color:#56350d;font-size:16px}
-.grid{display:grid;grid-template-columns:1.16fr 1fr;gap:22px;margin-bottom:17px}
+.grid{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:22px;margin-bottom:17px}
 .inputs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-label{font-size:15px;font-weight:660;display:block}.wide{grid-column:1/-1}
+[hidden]{display:none!important}label{min-width:0;font-size:15px;font-weight:660;display:block}.wide{grid-column:1/-1}
 select,input{display:block;margin-top:5px;width:100%;min-width:0;font:inherit;color:#143142;background:#f9fbfc;border:1px solid #859ba7;border-radius:5px;padding:9px}
 :focus-visible{outline:3px solid #b25012;outline-offset:2px}select:disabled{opacity:.65}
 .total{background:#133345;color:white;border:none}
@@ -35,7 +35,7 @@ select,input{display:block;margin-top:5px;width:100%;min-width:0;font:inherit;co
 .total .row{padding:8px 0;border-bottom:1px solid #466070;font-variant-numeric:tabular-nums}
 .total .small{color:#d0dfe5;margin-top:14px}.row b{white-space:nowrap}
 footer{margin:19px 0 5px}footer a{margin-right:18px}
-@media(max-width:800px){main{padding:16px}header{align-items:flex-start;flex-direction:column}nav a{padding:6px 9px}.grid,.map,.rail{grid-template-columns:1fr}.rail{gap:6px}.arrow{transform:rotate(90deg);justify-self:start;font-size:18px}.bridge{padding:15px}.line{transform:rotate(-90deg)}.paper,.box{padding:15px}.inputs{grid-template-columns:1fr}.row{flex-wrap:wrap}footer a{display:block;margin:8px 0}}
+@media(max-width:800px){main{padding:16px}header{align-items:flex-start;flex-direction:column}nav a{padding:6px 9px}.grid,.map,.rail{grid-template-columns:1fr}.rail{gap:6px}.arrow{transform:rotate(90deg);justify-self:start;font-size:18px}.bridge{padding:15px}.line{transform:rotate(90deg)}.paper,.box{padding:15px}.inputs{grid-template-columns:1fr}.row{flex-wrap:wrap}footer a{display:block;margin:8px 0}}
 @media print{header nav{display:none}body{background:white}main{padding:0}.rail,.total,.total .small,.total .tag,.rail small{color:#152e41;background:white}}
 </style>
 </head>
@@ -43,39 +43,39 @@ footer{margin:19px 0 5px}footer a{margin-right:18px}
 <main>
 <header><b>OBHL &nbsp; / &nbsp; Engineering review</b><nav aria-label="Review sections"><a href="#plan">Deployment</a><a href="#cost">Monthly cost</a></nav></header>
 <section id="plan">
-<div class="kicker">Proposed pilot &nbsp; / &nbsp; Separate monitoring host</div>
-<h1>How monitoring reaches the league</h1>
-<p class="lead">Cole reviews the PR. Merge, infrastructure and deployment each need explicit approval. The existing release job delivers the app. An operator would install the monitoring project separately.</p>
-<div class="rail" aria-label="Existing release path">
-<div><b>GitHub Actions</b><small>Eligible main revision</small></div><span class="arrow">→</span>
-<div><b>Production approval</b><small>Check the release SHA</small></div><span class="arrow">→</span>
-<div><b>AWS Systems Manager</b><small>Short-lived AWS access via OIDC</small></div><span class="arrow">→</span>
-<div><b>League EC2 host</b><small>Host script rebuilds Compose</small></div>
+<div class="kicker">Proposed pilot &nbsp; / &nbsp; Existing EC2 instance</div>
+<h1>Two Compose projects on the league host</h1>
+<p class="lead">Up to four scorekeepers enter games. Most visitors browse schedules or search. The estimate of fewer than 500 peak connections still needs a load check during games and builds. Start on this host only if it has room.</p>
+<div class="rail" aria-label="Approval and proposed release steps">
+<div><b>Cole reviews on GitHub</b><small>Separate approval for rollout</small></div><span class="arrow">→</span>
+<div><b>Measure spare capacity</b><small>CPU, memory, disk and latency</small></div><span class="arrow">→</span>
+<div><b>Instrument the gateway</b><small>Keep optional clicks off</small></div><span class="arrow">→</span>
+<div><b>Attach monitoring</b><small>Check alerts and rollback</small></div>
 </div>
 <div class="map">
-<article class="box"><div class="tag">Existing host + proposed instrumentation</div><h2>League application</h2>
-<div class="node"><b>Public HTTPS → nginx</b><span>React site and gateway API. No public metrics route.</span></div>
-<div class="node"><b>Gateway → league, game and stats</b><span>Request IDs link local JSON logs. Optional clicks become bounded counters. PostgreSQL stays here.</span></div>
-<div class="node"><b>Private relay → gateway on 9101</b><span>Allow only the metrics path. Require a trusted scraper certificate. Keep the raw listener on loopback.</span></div></article>
-<div class="bridge"><b>Prometheus pulls</b><div class="line" aria-hidden="true">⟵</div>Private route<br>Mutual TLS<br>Every 30 seconds</div>
-<article class="box new"><div class="tag">Proposed &nbsp; / &nbsp; Independent Compose project</div><h2>Monitoring host</h2>
-<div class="node"><b>Prometheus → encrypted disk</b><span>Keep up to 7 days or 512 MB of blocks. Reserve extra space for writes and compaction.</span></div>
-<div class="node"><b>Grafana → Prometheus</b><span>Operators sign in through a private tunnel. Two dashboards cover gateway health and Home actions.</span></div>
-<div class="node"><b>Alertmanager → approved receiver</b><span>Choose an owner. Test delivery and recovery. The local rehearsal sends no external notifications.</span></div></article>
+<article class="box"><div class="tag">Application project</div><h2>League traffic</h2>
+<div class="node"><b>Public HTTPS → nginx</b><span>Test limits on public reads before enforcement. Protect scoring on shared rink Wi-Fi. Large floods need upstream filtering.</span></div>
+<div class="node"><b>Gateway → league, game and stats</b><span>Request IDs link rotating local logs. Keep PostgreSQL and its network separate from monitoring.</span></div>
+<div class="node"><b>Gateway metrics on a private interface</b><span>Bind port 9101 only to the scrape bridge. Publish no metrics port. Use one gateway sidecar only if stricter path isolation is needed.</span></div></article>
+<div class="bridge"><b>One direct scrape</b><div class="line" aria-hidden="true">⟵</div>Dedicated private<br>Docker bridge<br>Every 30 seconds</div>
+<article class="box new"><div class="tag">Standalone monitoring project</div><h2>Metrics and alerts</h2>
+<div class="node"><b>Prometheus reads the gateway directly</b><span>Only Prometheus joins the scrape bridge from this project. Keep up to 7 days or 512 MB of blocks. Reserve space for writes and compaction.</span></div>
+<div class="node"><b>Authenticated Grafana → Prometheus</b><span>Bind Grafana to host loopback. Operators sign in through a private tunnel. No OpenTelemetry collector or second EC2 instance is needed.</span></div>
+<div class="node"><b>Alertmanager → approved receiver</b><span>Choose an owner and test delivery and recovery. The local rehearsal sends no external notifications.</span></div></article>
 </div>
-<div class="notice"><b>Cover host loss separately.</b> Run an independent HTTPS and heartbeat check outside both hosts. To roll back collection, detach the monitor and close relay access while the league keeps serving.</div>
+<div class="notice"><b>Check from outside the host.</b> A host outage takes local alerts down too. Use an independent HTTPS probe and a missing-heartbeat alert. If the league slows down, detach monitoring and reassess placement.</div>
 </section>
 <section id="cost" hidden>
 <div class="kicker">Planning estimate &nbsp; / &nbsp; US East (N. Virginia) &nbsp; / &nbsp; 10 December 2026</div>
 <h1>What would monitoring add each month?</h1>
-<p class="lead">Compare incremental infrastructure in USD. The existing league bill stays separate. Change the assumptions to include networking, alert delivery and operator time.</p>
+<p class="lead">With spare capacity, the league host adds $0 in cloud resources. An optional 10 GB of gp3 costs $0.80 per month. Compare a separate host only if capacity or reliability calls for one. All figures are in USD.</p>
 <div class="grid">
 <div class="paper"><div class="inputs">
-<label class="wide">Where the collectors run<select id="host"><option value="reuse">Existing machine with spare capacity</option><option value="small" selected>Separate EC2 · t3.small · 2 GiB</option><option value="medium">Separate EC2 · t3.medium · 4 GiB</option></select></label>
-<label class="wide">Connectivity for the new host<select id="net"><option value="existing">Existing private route and egress</option><option value="ip">One billed public IPv4 address</option><option value="nat">New public NAT gateway and its IPv4</option></select></label>
-<label>Running hours / month<input id="hours" type="number" min="0" max="744" step="any" value="730"></label>
-<label>Added gp3 GB, including boot<input id="disk" type="number" min="0" step="any" value="20"></label>
-<label>GB through new NAT<input id="traffic" type="number" min="0" step="any" value="0" disabled></label>
+<label class="wide">Where monitoring runs<select id="host"><option value="reuse" selected>Existing league host</option><option value="small">Separate EC2 · t3.small · 2 GiB</option><option value="medium">Separate EC2 · t3.medium · 4 GiB</option></select></label>
+<label class="wide" id="networkField" hidden>Connectivity for the fallback host<select id="net"><option value="existing">Existing private route and egress</option><option value="ip">One billed public IPv4 address</option><option value="nat">New public NAT gateway and its IPv4</option></select></label>
+<label id="hoursField" hidden>Running hours / month<input id="hours" type="number" min="0" max="744" step="any" value="730"></label>
+<label><span id="diskLabel">Added gp3 storage (GB)</span><input id="disk" type="number" min="0" step="any" value="0"></label>
+<label id="trafficField" hidden>GB through new NAT<input id="traffic" type="number" min="0" step="any" value="0" disabled></label>
 <label>Other monthly charges ($)<input id="other" type="number" min="0" step="any" value="0"></label>
 <label>Operator hours / month<input id="labor" type="number" min="0" step="any" value="0"></label>
 <label>Hourly labor rate ($)<input id="rate" type="number" min="0" step="any" value="50"></label>
@@ -84,7 +84,7 @@ footer{margin:19px 0 5px}footer a{margin-right:18px}
 <div class="tag">Added infrastructure per month</div><div class="amount" id="bill"></div>
 <div id="lines"></div><p id="assumption" class="small"></p>
 </div></div>
-<div class="notice"><b>Budget separately.</b> Enter any external probe, alert delivery, backups, transfer, CPU credits, tax and support under other charges. Allow an illustrative 8–16 hours once for setup. Recheck prices and capacity before spending.</div>
+<div class="notice"><b>Budget separately.</b> Enter any external probe, alert delivery, backups, transfer, CPU credits, tax and support under other charges. Estimate one-time setup separately. Recheck prices and capacity before spending.</div>
 </section>
 <footer><a href="../../../monitoring-deployment.md">Rollout and rollback</a><a href="../../../monitoring-costs.md">Rates and assumptions</a><a href="../../../monitoring-rehearsal.md">Run the local rehearsal</a></footer>
 </main>
@@ -101,6 +101,9 @@ function show(){
 const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});
 function render(){
  const host=el('host').value,reuse=host==='reuse',net=reuse?'existing':el('net').value;
+ el('networkField').hidden=el('hoursField').hidden=reuse;
+ el('trafficField').hidden=net!=='nat';
+ el('diskLabel').textContent=reuse?'Added gp3 storage (GB)':'Added gp3 GB, including boot';
  el('net').disabled=el('hours').disabled=reuse;
  el('traffic').disabled=net!=='nat';
  const lines=el('lines');lines.replaceChildren();
@@ -117,10 +120,10 @@ function render(){
   const row=document.createElement('div');row.className='row';row.textContent=label;
   const amount=document.createElement('b');amount.textContent=money(n);row.append(amount);lines.append(row);
  }
- el('assumption').textContent=(reuse?'Reuse assumes capacity, disk beyond the added amount and connectivity are available. ':'Linux On-Demand with direct same-zone private scraping. ')+'Storage is billed for a full month. Any new address or NAT stays allocated for 730 hours even if compute stops. Totals use unrounded inputs.';
+ el('assumption').textContent=(reuse?'The current league bill stays separate. Verify spare capacity during a game and a rebuild. Unpriced items such as an independent probe are excluded. ':'Fallback estimate for Linux On-Demand with same-zone private scraping. Any new address or NAT stays allocated for 730 hours even if compute stops. ')+'Storage is billed for a full month. Totals use unrounded inputs.';
 }
 // Keep like-for-like network and disk costs when comparing instance sizes.
-let usingExisting=false;
+let usingExisting=el('host').value==='reuse';
 const choices={existing:{disk:'0',net:'existing'},dedicated:{disk:'20',net:'existing'}};
 el('host').addEventListener('change',()=>{
  const next=el('host').value==='reuse';

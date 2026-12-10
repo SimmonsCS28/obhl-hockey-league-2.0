@@ -1,31 +1,27 @@
 1
-00:00:00,120 --> 00:00:10,572
-Cole, Codex here. GitHub Actions ships the league app. The proposed monitor runs separately, with a private, authenticated connection.
+00:00:00,120 --> 00:00:10,935
+Cole, Codex here. With at most four scorekeepers, keep monitoring on the league host. Two Docker projects let us stop monitoring independently.
 
 2
-00:00:10,853 --> 00:00:19,618
-Here is the local deployment. We attached three monitoring containers to a running demo. Anonymous dashboard access was denied.
+00:00:11,220 --> 00:00:23,189
+Here is the local drill. Prometheus scrapes one private interface. The application network can reach the league API, but its connection to the metrics port is refused.
 
 3
-00:00:19,887 --> 00:00:27,241
-Grafana reads Prometheus. One synthetic schedule click gives us a sample we can track through a restart.
+00:00:23,453 --> 00:00:33,608
+One schedule click gives us a test sample. A new warning also catches a single observed server error on a game update, even on a quiet night.
 
 4
-00:00:27,520 --> 00:00:36,282
-We replaced all three monitoring containers. The original sample survived on disk, and the league gateway kept its start time.
+00:00:33,887 --> 00:00:41,128
+We replaced the monitoring containers. The original sample survived, and the league gateway kept running.
 
 5
-00:00:36,553 --> 00:00:45,422
-Now we remove monitoring. The sampled league requests still succeeded. No production infrastructure took part in this drill.
+00:00:41,420 --> 00:00:50,737
+Now monitoring is gone. The league still answers. An outside uptime check matters because losing the host would silence local alerts.
 
 6
-00:00:45,687 --> 00:00:54,925
-With existing private networking, a small separate host and disk cost about seventeen dollars a month, before labor and extras.
+00:00:51,020 --> 00:01:02,356
+With spare capacity, the target is zero extra hosting dollars. Ten more gigabytes would add about eighty cents a month. Check disk and memory during a build.
 
 7
-00:00:55,220 --> 00:01:03,531
-A new network gateway pushes that above fifty three dollars before traffic. Check the existing route before buying anything.
-
-8
-00:01:03,820 --> 00:01:12,529
-Start locally. Measure game night and build load. Pick an alert owner and test an outside probe before the puck drops.
+00:01:02,620 --> 00:01:13,789
+Protect public traffic upstream when needed. Test limits before enforcing them. Four scorekeepers on the same rink Wi-Fi should never get a collective penalty.

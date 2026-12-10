@@ -32,11 +32,23 @@ class RequestTelemetry extends OncePerRequestFilter {
     private static final Logger LOG = LoggerFactory.getLogger("obhl.telemetry");
     private static final Set<String> AREAS = Set.of("auth", "games", "teams", "players", "stats",
             "seasons", "tournaments", "announcements", "telemetry", "health");
+    private static final Set<String> GAME_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
+    private static final String GAME_FAILURES = "obhl.game.operation.failures";
     private final MeterRegistry meters;
     private final AtomicBoolean warned = new AtomicBoolean();
 
     RequestTelemetry(MeterRegistry meters) {
         this.meters = meters;
+        // Give a quiet rink a zero baseline before the first failure. Retry registration on an observed failure.
+        try {
+            meters.counter(GAME_FAILURES);
+        } catch (RuntimeException unavailable) {
+            warnOnce();
+        }
+    }
+
+    private void warnOnce() {
+        if (warned.compareAndSet(false, true)) LOG.warn("gateway_measurement_failed");
     }
 
     private static String area(String uri) {
@@ -63,6 +75,11 @@ class RequestTelemetry extends OncePerRequestFilter {
                 int status = completed ? response.getStatus() : 500;
                 long nanos = System.nanoTime() - start;
                 String family = status >= 100 && status < 600 ? status / 100 + "xx" : "other";
+                boolean failedGameOperation = "games".equals(area) && GAME_METHODS.contains(request.getMethod())
+                        && "5xx".equals(family);
+                if (failedGameOperation) {
+                    meters.counter(GAME_FAILURES).increment();
+                }
                 meters.counter("obhl.requests", "area", area, "family", family).increment();
                 Timer.builder("obhl.duration").tag("area", area)
                         .serviceLevelObjectives(Duration.ofMillis(50), Duration.ofMillis(250),
@@ -71,12 +88,12 @@ class RequestTelemetry extends OncePerRequestFilter {
                 // Interaction counts are aggregates only. Do not produce a per-click event log.
                 if (!"telemetry".equals(area)) {
                     LOG.atInfo().addKeyValue("area", area).addKeyValue("status", status)
-                            .addKeyValue("duration_ms", nanos / 1_000_000).log("gateway_request");
+                            .addKeyValue("duration_ms", nanos / 1_000_000).log(failedGameOperation ? "game_operation_failed" : "gateway_request");
                 }
             } catch (RuntimeException unavailable) {
                 // Preserve the application response or original exception. Never log arbitrary
                 // exception text or create a second log storm while instrumentation is broken.
-                if (warned.compareAndSet(false, true)) LOG.warn("gateway_measurement_failed");
+                warnOnce();
             } finally {
                 if (previous == null) MDC.remove(KEY);
                 else MDC.put(KEY, previous);

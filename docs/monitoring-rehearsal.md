@@ -4,11 +4,11 @@ This drill is a local review of [#104](https://github.com/SimmonsCS28/obhl-hocke
 
 The first project runs PostgreSQL, league and gateway. Start it once with the observability profile enabled. The gateway already has a private management listener and a separate internal scrape bridge. The second project joins **only Prometheus** to that bridge. Grafana and Alertmanager stay on the monitoring network. The collector never joins the application database network. No container mounts the Docker socket. The host-side operator uses the local Docker CLI.
 
-Network membership is the limit of this isolation test. The demo gateway binds its management port on all container interfaces. Its database and league peers can also reach 9101. The collector can reach the gateway API on 8000. The proposed hosted design restricts the listener and adds a path-specific authenticated relay. Never treat the demo bridge as an access policy.
+In this rehearsal Spring resolves the dedicated Docker alias `gateway-metrics` at startup and binds the management listener to that interface. The helper verifies a real scrape from the monitoring network. From a database-network peer it also checks that the normal API responds and the management connection is refused. The collector can still reach the gateway API on 8000 and the gateway can reach Prometheus on 9090. A hosted rollout must restrict that access and verify isolation after every rebuild. The combined developer demo uses a broader listener to support its single network layout.
 
 Only [Grafana](http://127.0.0.1:18230) is published by the monitoring project, on loopback with authentication. The existing demo API remains on loopback port 18200. Neither Prometheus, Alertmanager nor the management listener gets a host port. The [combined development demo](observability.md) has different access settings. Stop that demo from its own checkout before beginning this drill.
 
-[Proposed hosted rollout](monitoring-deployment.md) · [Monthly costs](monitoring-costs.md) · [Screenshots, narrated walkthrough and observed results](demos/observability/deployment/README.md)
+[Proposed hosted rollout](monitoring-deployment.md) · [Resource comparison](monitoring-footprint.md) · [Monthly costs](monitoring-costs.md) · [Screenshots, narrated walkthrough and observed results](demos/observability/deployment/README.md)
 
 ## Run the rehearsal
 
@@ -26,7 +26,7 @@ python3 demo.py app-up
 python3 -u rehearsal.py attach
 ```
 
-The attach step waits for an actual gateway-to-league read, checks the existing network membership and starts a randomly named monitoring project. It verifies anonymous access returns 401, authenticates as the local reviewer, checks both provisioned dashboards and executes their queries through Grafana. It also checks four alert rules and local Alertmanager discovery. Finally it sends one synthetic schedule click and records its value and exact Prometheus scrape timestamp. Expect about two scrape intervals plus startup.
+The attach step waits for an actual gateway-to-league read, checks the existing network membership and starts a randomly named monitoring project. It verifies anonymous access returns 401, authenticates as the local reviewer, checks both provisioned dashboards and executes their queries through Grafana. It also checks five alert rules, the zero baseline for failed game operations and local Alertmanager discovery. Finally it sends one synthetic schedule click and records its value and exact Prometheus scrape timestamp. Expect about two scrape intervals plus startup.
 
 Open [Home interactions](http://127.0.0.1:18230/d/interactions) and [Gateway health](http://127.0.0.1:18230/d/gateway). Sign in as `reviewer` using the generated password from `.rehearsal/dashboard`. Read it privately. Never print it in a shared terminal or include it in evidence. This disposable account initializes Grafana as an administrator. The host directory is owner-only and ignored by Git. Only the password file is mounted read-only into Grafana, with read permission for the container's separate Linux UID. Local administrators and Docker operators can still read it. The script bypasses HTTP proxies, refuses redirects, and keeps credentials out of command arguments and normal output.
 

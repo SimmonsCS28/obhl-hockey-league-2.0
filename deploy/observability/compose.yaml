@@ -31,7 +31,11 @@ services:
       SPRING_JPA_HIBERNATE_DDL_AUTO: create
     logging: *log
   gateway:
-    networks: [default, scrape]
+    networks:
+      default: {}
+      scrape:
+        # Resolves to the scrape interface even if Docker reallocates its address.
+        aliases: [gateway-metrics]
     image: eclipse-temurin:21-jre-alpine
     depends_on:
       db: { condition: service_healthy }
@@ -43,7 +47,7 @@ services:
     environment:
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       SPRING_PROFILES_ACTIVE: observability
-      MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
+      MANAGEMENT_SERVER_ADDRESS: ${DEMO_MANAGEMENT_BIND:-0.0.0.0}
       OBHL_INTERACTIONS_ENABLED: ${OBHL_INTERACTIONS_ENABLED:-true}
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
       SPRING_DATASOURCE_USERNAME: postgres

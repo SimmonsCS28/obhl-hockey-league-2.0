@@ -7,6 +7,12 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: Check the private scrape target and gateway process
+      # A single failed game operation matters even if there are only four scorekeepers.
+      - alert: GameOperationFailed
+        expr: sum(increase(obhl_game_operation_failures_total{job="gateway"}[5m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: A game operation returned a server error. Check its request ID and verify any saved changes.
       - alert: GatewayErrors
         expr: |
           (sum(increase(obhl_requests_total{area!~"health|telemetry",family="5xx"}[5m])) /

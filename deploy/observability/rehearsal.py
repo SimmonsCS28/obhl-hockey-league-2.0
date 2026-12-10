@@ -192,6 +192,20 @@ def scalar(expr, at=None):
     return float(rows[0]["value"][1])
 
 
+def check_listener():
+    # From the existing app network, prove the gateway resolves and serves its
+    # normal API, then require TCP refusal on its management port. A 401/404
+    # would still mean a listener was reachable. No application data is printed.
+    probe = [*APP, "exec", "-T", "db", "wget", "-T", "4", "-O", "/dev/null"]
+    subprocess.run([*probe, "http://gateway:8000/api/v1/seasons"], cwd=HERE,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    blocked = subprocess.run([*probe, "http://gateway:9101/actuator/prometheus"],
+                             cwd=HERE, capture_output=True, text=True)
+    require(blocked.returncode != 0 and "connection refused" in blocked.stderr.lower(),
+            "Expected management connection refusal from the application network")
+    report("App network reached the league API but could not connect to the metrics port.")
+
+
 def verify(project, after):
     check_bridge(gateway()[0], container("prometheus", compose(project)))
     wait(lambda: api("/api/user").get("login") == "reviewer", "authenticated Grafana")
@@ -199,6 +213,7 @@ def verify(project, after):
     report("Anonymous dashboard access denied (401). Reviewer login accepted.")
     wait(lambda: scalar('timestamp(up{job="gateway"})') >= after and scalar('up{job="gateway"}') == 1,
          "a fresh healthy scrape")
+    check_listener()
     count = 0
     for uid in ("gateway", "interactions"):
         dashboard = api("/api/dashboards/uid/" + uid)["dashboard"]
@@ -208,9 +223,13 @@ def verify(project, after):
                 query(target["expr"])
                 count += 1
     rules = api(PROXY + "rules")["data"]["groups"]
-    require(sum(len(group["rules"]) for group in rules) == 4, "Expected four alert rules")
+    names = {rule["name"] for group in rules for rule in group["rules"]}
+    require(names == {"GatewayScrapeMissing", "GatewayErrors", "GatewaySlow", "GatewaySeriesBudget",
+                      "GameOperationFailed"}, "Missing or unexpected monitoring rules")
+    require(scalar('obhl_game_operation_failures_total{job="gateway"}') == 0,
+            "Expected a zero baseline for failed game operations on the idle demo")
     wait(lambda: api(PROXY + "alertmanagers")["data"]["activeAlertmanagers"], "local Alertmanager discovery")
-    report(f"Private scrape healthy. Both provisioned dashboards, {count} queries and four rules verified.")
+    report(f"Private scrape healthy. Both provisioned dashboards, {count} queries and five rules verified.")
 
 
 def save(state):

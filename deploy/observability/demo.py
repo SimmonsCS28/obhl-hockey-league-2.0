@@ -65,7 +65,11 @@ def main():
                 raise SystemExit(f"Build the {service} bootJar first.")
         generate(directory)
         services = ["gateway", "league"] if action == "app-up" else []
-        subprocess.run([*compose, "up", "-d", *services], cwd=HERE, check=True)
+        # The independent project scrapes over a dedicated interface. Only the
+        # combined developer demo scrapes through the default application network.
+        bind = "gateway-metrics" if action == "app-up" else "0.0.0.0"
+        subprocess.run([*compose, "up", "-d", *services], cwd=HERE, check=True,
+                       env={**os.environ, "DEMO_MANAGEMENT_BIND": bind})
     else:
         # Keep the files if Docker cannot stop the stack. A retry can safely finish.
         subprocess.run([*compose, "down"], cwd=HERE, check=True)

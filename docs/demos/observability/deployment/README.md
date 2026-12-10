@@ -8,15 +8,15 @@ The video uses timed screenshots from the December 10 local drill, the proposed 
 
 Read the [release plan](../../../monitoring-deployment.md) and [pricing assumptions](../../../monitoring-costs.md). Open [index.html](index.html) from a local checkout in a browser to change host size, disk, egress, extras and labor. GitHub displays its source. The file needs no server, sign-in or network.
 
-![Existing application delivery and proposed private monitoring path](topology.png)
+![Two Compose projects on the same league host](topology.png)
 
 ## What ran locally
 
-The rehearsal used two Compose projects on a developer machine. The application already had the instrumentation and internal scrape network when the drill began. The three changes below sampled 74 successful gateway-to-league reads out of 74. Each also passed a separate HTTP check afterward. Sampling cannot exclude interruptions between requests. This does not time an application rollout or prove cross-host transport, production capacity, notification delivery or recovery after a host failure.
+The rehearsal used two Compose projects on a developer machine. The application already had the instrumentation and internal scrape network when the drill began. The three changes below sampled 90 successful gateway-to-league reads out of 90. Each also passed a separate HTTP check afterward. Sampling cannot exclude interruptions between requests. This does not time an application rollout or prove cross-host transport, production capacity, notification delivery or recovery after a host failure.
 
 ### 1. Attach collectors
 
-The helper required a successful authenticated dashboard request, rejected anonymous access, exercised 11 dashboard queries and checked four loaded alert rules. One allowed action increased the schedule counter by one. At capture time the short-window rate panel had no data yet. The counter was the assertion.
+The helper required a successful authenticated dashboard request, rejected anonymous access, exercised 11 dashboard queries and checked five loaded alert rules. From the application network the normal API responded while the management connection was refused. The private collector saw the zero baseline for failed game operations. One allowed action increased the schedule counter by one. At capture time the short-window rate panel had no data yet. The counter was the assertion.
 
 ![Attach output and service checks](attach.png)
 
@@ -36,11 +36,11 @@ The rehearsal removed its own disposable metrics volume, credentials and monitor
 
 ### 4. Check the budget before selecting a host
 
-The example starts with a separate Linux t3.small and 20 GB gp3. Compare the same host with existing connectivity and with an illustrative new public NAT gateway. Labor and unpriced services are excluded from these screenshots.
+Default to the existing league host with enough spare capacity, one private scrape and independent outage detection. The second image illustrates why networking deserves a separate estimate only if a move to another host becomes necessary. Labor and unpriced services are excluded. See the [local footprint comparison](../../../monitoring-footprint.md) and [game-night protection plan](../../../game-night-protection.md).
 
-![Small private host with existing networking](costs.png)
+![Existing host with no new infrastructure](costs.png)
 
-![Same host with an additional public NAT gateway](nat.png)
+![Fallback only, a separate small host with a new public NAT gateway](nat.png)
 
 ## Repeat the visual checks
 
@@ -61,5 +61,3 @@ python3 deploy/observability/demo.py app-up
 node "$media/capture.cjs" "$qa/drill"
 python3 deploy/observability/demo.py down
 ```
-
-The recording preceded a local Docker endpoint preflight added to the demo launcher. The check rejects explicit remote endpoints. It does not change the measured operations. CI runs the underlying lifecycle without the optional browser capture.

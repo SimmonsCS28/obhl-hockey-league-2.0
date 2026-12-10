@@ -44,6 +44,32 @@ class TelemetryTest {
     }
 
     @Test
+    void gameOperationFailuresStartAtZeroAndNeverTagTheGameOrMember() throws Exception {
+        var filter = new RequestTelemetry(meters);
+        var failures = meters.get("obhl.game.operation.failures").counter();
+        assertEquals(0, failures.count());
+        assertTrue(failures.getId().getTags().isEmpty());
+        String game = "/api/v1/games/42/events";
+        for (String method : java.util.List.of("POST", "PUT", "PATCH", "DELETE")) {
+            filter.doFilter(new MockHttpServletRequest(method, game), new MockHttpServletResponse(),
+                    (req, res) -> ((MockHttpServletResponse) res).setStatus(503));
+        }
+        assertEquals(4, failures.count());
+        filter.doFilter(new MockHttpServletRequest("GET", game), new MockHttpServletResponse(),
+                (req, res) -> ((MockHttpServletResponse) res).setStatus(500));
+        filter.doFilter(new MockHttpServletRequest("POST", "/api/v1/teams"), new MockHttpServletResponse(),
+                (req, res) -> ((MockHttpServletResponse) res).setStatus(500));
+        for (int code : new int[]{200, 403, 429}) {
+            filter.doFilter(new MockHttpServletRequest("POST", game), new MockHttpServletResponse(),
+                    (req, res) -> ((MockHttpServletResponse) res).setStatus(code));
+        }
+        assertEquals(4, failures.count());
+        assertThrows(IOException.class, () -> filter.doFilter(new MockHttpServletRequest("PUT", game),
+                new MockHttpServletResponse(), (req, res) -> { throw new IOException("synthetic"); }));
+        assertEquals(5, failures.count());
+    }
+
+    @Test
     void failedMeterCannotChangeAnApplicationResponse() throws Exception {
         var broken = org.mockito.Mockito.mock(io.micrometer.core.instrument.MeterRegistry.class);
         var response = new MockHttpServletResponse();
@@ -68,6 +94,12 @@ class TelemetryTest {
             var event = events.list.getFirst();
             assertEquals("gateway_request", event.getFormattedMessage());
             assertFalse(event.getKeyValuePairs().toString().contains("private-canary"));
+            new RequestTelemetry(meters).doFilter(new MockHttpServletRequest("POST", "/api/v1/games/private-canary"),
+                    new MockHttpServletResponse(), (req, res) -> ((MockHttpServletResponse) res).setStatus(503));
+            var failure = events.list.getLast();
+            assertEquals("game_operation_failed", failure.getFormattedMessage());
+            assertNotNull(failure.getMDCPropertyMap().get(RequestTelemetry.KEY));
+            assertFalse(failure.getKeyValuePairs().toString().contains("private-canary"));
             assertEquals(java.util.List.of("area", "status", "duration_ms"),
                     event.getKeyValuePairs().stream().map(pair -> pair.key).toList());
         } finally {

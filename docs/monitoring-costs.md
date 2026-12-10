@@ -2,7 +2,9 @@
 
 **Planning estimate · December 10, 2026 · USD · US East (N. Virginia)**
 
-Start at **$0 in new cloud resources** for the local rehearsal. Prefer an existing trusted separate machine if it has spare capacity and a secure route. Otherwise use **about $17/month** as the starting infrastructure estimate for an isolated 2 GiB pilot on existing private networking. Allow **about $32/month** for 4 GiB if measurement warrants it. These figures exclude staff time and the extras below. Cole has not selected a host or authorized spending.
+**Target $0/month in added infrastructure.** Run the small monitoring project on the league host if game-night and rebuild measurements allow it. Use existing disk or allow about $0.80/month for an additional 10 GB of gp3. Keep one independent uptime check off the host. Confirm whether existing equipment or an approved service can provide it. Labor, any paid probe and additional protection are separate costs. No spending has been authorized.
+
+The league expects four or fewer concurrent scorekeepers and fewer than 500 peak connections, mostly for browsing schedules and searching. One bounded gateway scrape is sufficient for this pilot. See the [synthetic resource comparison](monitoring-footprint.md). Consider the separate-host estimates below only if resource contention persists or the league requires history to survive loss of the application host.
 
 [Deployment and rollback](monitoring-deployment.md) · [Open the calculator from a checkout](demos/observability/deployment/index.html)
 
@@ -14,12 +16,12 @@ Assume Linux x86 shared tenancy, On-Demand, 730 hours, one region, standard gp3 
 
 | Placement | Compute | Added storage | Monthly subtotal | Decision |
 | --- | ---: | ---: | ---: | --- |
-| Local review or existing separate machine with capacity, disk and connectivity | $0 | $0 | **$0.00** | Existing hardware, electricity and staff time still matter. |
+| Existing league host with spare capacity and disk | $0 | $0 | **$0.00** | Preferred pilot. Confirm independent outage detection. |
 | Existing league host, spare CPU/RAM, add 10 GB gp3 | $0 | $0.80 | **$0.80** | $0 with enough existing disk. Shares the app’s outage and build pressure. Measure first. |
-| Separate t3.small, 2 GiB | $15.18 | $1.60 | **$16.78** | Small pilot. Verify OS overhead and sustained CPU credits. |
+| Separate t3.small, 2 GiB | $15.18 | $1.60 | **$16.78** | Fallback only. Verify OS overhead and sustained CPU credits. |
 | Separate t3.medium, 4 GiB | $30.37 | $1.60 | **$31.97** | More memory if the small pilot is tight. Both sizes have two burstable vCPUs. |
 
-One billed public IPv4 adds **$3.65/month**, taking the two new-host cases to **$20.43** and **$35.62**. An address is optional and grants no permission to expose dashboards. Equivalent annual private-host estimates are $201.41 and $383.62 using unrounded monthly costs. If the league instance itself requires resizing, price the actual old-to-new hourly difference separately. No current SKU or available free disk is assumed.
+**Fallback networking only.** One billed public IPv4 adds **$3.65/month**, taking the two new-host cases to **$20.43** and **$35.62**. An address is optional and grants no permission to expose dashboards. Equivalent annual private-host estimates are $201.41 and $383.62 using unrounded monthly costs. If the league instance itself requires resizing, price the actual old-to-new hourly difference separately. No current SKU or available free disk is assumed.
 
 ## Inputs and sources
 
@@ -31,8 +33,8 @@ One billed public IPv4 adds **$3.65/month**, taking the two new-host cases to **
 
 ## Volume and labor sensitivity
 
-One target at a 30-second interval produces 86,400 scrapes per 30 days. At an illustrative 32 KiB response that is about 2.83 decimal GB before transport overhead and compression, or about $0.06 across two charged AZ endpoints. Measure actual bytes. With 400 retained target samples per scrape the ceiling is 1.152 million per day, plus Prometheus-generated series. Seven days or 512 MB of blocks limits retention. WAL, head, compaction, logs, images and backups sit outside that block limit. Keep 2 GiB of additional working room and watch actual growth. No remote log ingestion or click warehouse is priced.
+The default local Docker scrape incurs no EC2 transfer fee. One target at a 30-second interval produces 86,400 scrapes per 30 days. At an illustrative 32 KiB response that is about 2.83 decimal GB before transport overhead and compression, or about $0.06 across two charged AZ endpoints. Measure actual bytes. With 400 retained target samples per scrape the ceiling is 1.152 million per day, plus Prometheus-generated series. Seven days or 512 MB of blocks limits retention. WAL, head, compaction, logs, images and backups sit outside that block limit. Keep 2 GiB of additional working room and watch actual growth. No remote log ingestion or click warehouse is priced.
 
-For planning only, allow **8–16 engineering hours once** for private access, hardening, release integration, drills and operator handoff if networking already exists. Allow **1–2 hours/month** for patches, checking delivery and reviewing capacity, plus incidents. At an illustrative $50/hour this adds $400–800 once and $50–100/month. A private small pilot then represents roughly **$67–117/month** including routine labor, before other extras. Volunteer time may have no cash charge. Replace these assumptions with the operator’s estimates. New networking or identity integration needs a separate estimate.
+For planning only, allow **8–16 engineering hours once** for private access, hardening, release integration, drills and operator handoff if networking already exists. Allow **1–2 hours/month** for patches, checking delivery and reviewing capacity, plus incidents. At an illustrative $50/hour this adds $400–800 once and $50–100/month. With existing infrastructure, that represents **$50–100/month in routine labor** even if incremental hosting is zero. Volunteer time may have no cash charge. Replace these assumptions with the operator’s estimates. New networking or identity integration needs a separate estimate.
 
 Approve a ceiling only after confirming placement, peak headroom, ingress and egress, external coverage, an owner and the actual rates. Review the first bill and compare measured resource use against the [stop rules](monitoring-deployment.md).
