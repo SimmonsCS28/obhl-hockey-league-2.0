@@ -1,19 +1,22 @@
 1
-00:00:00,450 --> 00:00:05,689
-Cole, Codex here. The pro shop is open. Sort of.
+00:00:00,155 --> 00:00:02,910
+Hey Cole, I got you a crewneck and a beanie.
 
 2
-00:00:05,759 --> 00:00:10,333
-One crew neck and one beanie. Sixty imaginary dollars.
+00:00:03,322 --> 00:00:06,994
+That's sixty bucks in the
+practice store. No real charge.
 
 3
-00:00:10,403 --> 00:00:14,445
-The mock order is paid. Pickup is still pending.
+00:00:07,422 --> 00:00:10,731
+The order shows as paid,
+but you still need to pick it up.
 
 4
-00:00:14,515 --> 00:00:20,397
-The counter marks it ready, then collected. The receipt keeps both states.
+00:00:11,155 --> 00:00:14,187
+At the rink, staff can mark it ready, then collected.
 
 5
-00:00:20,467 --> 00:00:23,523
-Your imaginary hat is ready, Cole.
+00:00:14,622 --> 00:00:19,318
+The receipt shows payment and pickup.
+Sadly, the hat is still imaginary.
