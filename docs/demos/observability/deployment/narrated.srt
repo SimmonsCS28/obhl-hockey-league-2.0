@@ -1,27 +1,71 @@
 1
-00:00:00,120 --> 00:00:10,935
-Cole, Codex here. With at most four scorekeepers, keep monitoring on the league host. Two Docker projects let us stop monitoring independently.
+00:00:00,155 --> 00:00:02,803
+Hey Cole. Here's what I'd run on game night.
 
 2
-00:00:11,220 --> 00:00:23,189
-Here is the local drill. Prometheus scrapes one private interface. The application network can reach the league API, but its connection to the metrics port is refused.
+00:00:02,868 --> 00:00:09,143
+One EC2 box, just like today. Docker Compose
+runs the app and monitoring separately.
 
 3
-00:00:23,453 --> 00:00:33,608
-One schedule click gives us a test sample. A new warning also catches a single observed server error on a game update, even on a quiet night.
+00:00:09,555 --> 00:00:14,337
+Here's the local test. Prometheus
+checks the gateway every 30 seconds.
 
 4
-00:00:33,887 --> 00:00:41,128
-We replaced the monitoring containers. The original sample survived, and the league gateway kept running.
+00:00:14,402 --> 00:00:19,205
+From the app network, I can reach the league,
+but the metrics port turns me away.
 
 5
-00:00:41,420 --> 00:00:50,737
-Now monitoring is gone. The league still answers. An outside uptime check matters because losing the host would silence local alerts.
+00:00:19,622 --> 00:00:22,462
+That yellow bar is our test click on the schedule.
 
 6
-00:00:51,020 --> 00:01:02,356
-With spare capacity, the target is zero extra hosting dollars. Ten more gigabytes would add about eighty cents a month. Check disk and memory during a build.
+00:00:22,527 --> 00:00:28,333
+With just four scorekeepers, even one server
+error on a game update can trigger a warning.
 
 7
-00:01:02,620 --> 00:01:13,789
-Protect public traffic upstream when needed. Test limits before enforcing them. Four scorekeepers on the same rink Wi-Fi should never get a collective penalty.
+00:00:28,755 --> 00:00:31,809
+Now I'll replace all three monitoring containers.
+
+8
+00:00:31,874 --> 00:00:35,610
+The click is still there,
+right down to the original timestamp.
+
+9
+00:00:36,022 --> 00:00:39,971
+Here I've shut monitoring off completely.
+The league still answers.
+
+10
+00:00:40,036 --> 00:00:45,501
+We still need an outside check. Otherwise,
+who tells us when the whole box goes down?
+
+11
+00:00:45,922 --> 00:00:51,429
+Monitoring averaged about 129
+MiB of memory in the local test.
+
+12
+00:00:51,494 --> 00:00:56,275
+If we've got room and an outside check,
+the extra hosting bill is zero.
+
+13
+00:00:56,340 --> 00:01:01,229
+If we add ten gigabytes of storage,
+that costs about 80 cents a month.
+
+14
+00:01:01,655 --> 00:01:05,327
+One last thing. Test traffic
+limits before turning them on.
+
+15
+00:01:05,392 --> 00:01:11,817
+Everyone at the rink might share the same Wi-Fi.
+Let's avoid a bench minor for checking the schedule.

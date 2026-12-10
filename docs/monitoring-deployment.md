@@ -10,6 +10,12 @@ Jordan expects at most four concurrent scorekeepers, mostly schedule browsing an
 
 ![Two Compose projects on the existing EC2 host](demos/observability/deployment/topology.png)
 
+## What Cole needs to decide
+
+Keep the existing EC2 and Docker Compose deployment. The league needs one private scrape target. Compose already lets us stop monitoring without stopping score entry. Kubernetes would add a control plane to operate on the same machine, and a failure of that machine would still take down both projects.
+
+For the pilot, confirm spare capacity during a game and a build, choose who gets alerts, and arrange an outside uptime check. Leave the hosted pilot off until those checks and approvals are in place. The rest of this guide covers installation, verification and rollback for the operator.
+
 ## Keep collection simple
 
 * **Application project.** [Host nginx](../deploy/oldbuzzardhockey.nginx) handles HTTPS. The [existing Compose stack](../docker-compose.yml) serves React, the gateway, league, game, stats and PostgreSQL. Spring emits bounded request metrics and correlated JSON logs. Retain and rotate logs locally. Keep optional Home interaction counters off pending privacy approval.

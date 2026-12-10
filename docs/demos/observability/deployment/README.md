@@ -2,7 +2,7 @@
 
 [Watch the narrated walkthrough](narrated.mp4) · [Read the captions](narrated.srt) · [See the command output](results.txt) · [Run the rehearsal](../../../monitoring-rehearsal.md)
 
-The video uses timed screenshots from the December 10 local drill, the proposed topology and the offline calculator. The command panels format actual helper output plus Docker service and HTTP checks. The Grafana screenshot comes from the authenticated local dashboard. The announcer is a synthetic eSpeak NG voice. No AWS resources were configured.
+The video uses timed screenshots from the December 10 local drill, the proposed topology and the offline calculator. The command panels format actual helper output plus Docker service and HTTP checks. The Grafana screenshot comes from the authenticated local dashboard. The narrator speaks with a locally generated blend of the Michael and Fenrir synthetic voices from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). No AWS resources were configured.
 
 ## Proposed hosting
 
