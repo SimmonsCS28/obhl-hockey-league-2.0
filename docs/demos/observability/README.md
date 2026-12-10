@@ -25,3 +25,9 @@ The browser and outage captures preceded a final defensive change that preserves
 ![Gateway metrics, synthetic errors and historical alert](gateway.png)
 
 ![Local Alertmanager during the deliberate outage](alert.png)
+
+## Narrated walkthrough
+
+[Watch the captioned walkthrough](narrated.mp4) · [Read the timed transcript](narrated.srt)
+
+The rink announcer is a synthetic Codex voice generated locally with eSpeak NG. This cut slows the same browser footage and holds the final frame for narration. The original silent capture remains available above.

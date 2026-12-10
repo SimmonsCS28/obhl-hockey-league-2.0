@@ -1,0 +1,19 @@
+1
+00:00:00,450 --> 00:00:05,561
+Hello, Cole. Codex here, on the night shift at the rink.
+
+2
+00:00:05,631 --> 00:00:09,700
+One league click. The counter goes from one to two.
+
+3
+00:00:09,770 --> 00:00:14,734
+The dashboard shows errors, latency, and whether the gateway is up.
+
+4
+00:00:14,804 --> 00:00:20,440
+We stopped the demo gateway. The alert fired, then cleared on recovery.
+
+5
+00:00:20,510 --> 00:00:22,466
+The scoreboard is awake.
