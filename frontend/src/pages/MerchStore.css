@@ -1,0 +1,65 @@
+.ms-store { max-width: 1200px; margin: auto; padding: 32px 24px 72px; text-align: left; }
+.ms-store a { color: var(--obi-accent); text-decoration: underline; text-underline-offset: 4px; }
+.ms-store :is(button,a,select,input):focus-visible { outline: 3px solid #83caed; outline-offset: 3px; }
+.ms-head, .ms-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ms-head { margin: 28px 0 20px; flex-wrap: wrap; align-items: end; }
+.ms-head nav { display: flex; gap: 20px; flex-wrap: wrap; }
+.ms-store p, .ms-store small { color: var(--obi-text-secondary); }
+.ms-store .ms-note { color: var(--obi-icy); margin-bottom: 26px; }
+.ms-layout { display: grid; grid-template-columns: 2.6fr 1fr; align-items: start; gap: 22px; }
+.ms-products { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.ms-product, .ms-cart, .ms-receipt { border: 1px solid var(--obi-card-border); border-radius: 12px; background: var(--obi-bg-card); overflow: hidden; }
+.ms-art { width: 100%; display: block; background: #d4e2ea; }
+.ms-tee { background: #96aebe; }
+.ms-hat { background: #e7dfcd; }
+.ms-pad, .ms-receipt { padding: 20px; }
+.ms-store h2, .ms-store h3 { margin: 0; font-family: var(--obi-font-display); line-height: 1.2; }
+.ms-store h2 { font-size: 26px; }
+.ms-product small { text-transform: uppercase; letter-spacing: 2px; font-size: 12px; }
+.ms-product h2 { margin: 5px 0; }
+.ms-store button, .ms-store select { min-height: 44px; background: #24313f; color: #fff; border: 1px solid #465669; font: inherit; }
+.ms-store button { font-weight: 700; }
+.ms-store button:hover:not(:disabled) { border-color: var(--obi-accent); }
+.ms-store button:disabled { opacity: .55; cursor: default; }
+.ms-product label { display: block; margin: 18px 0 12px; }
+.ms-store select { padding: 6px 10px; border-radius: 5px; }
+.ms-product select, .ms-product button, .ms-store .ms-primary { width: 100%; }
+.ms-product select { display: block; margin-top: 4px; }
+.ms-store .ms-primary { color: #10151a; background: var(--obi-accent); border: 0; }
+.ms-store .ms-quiet { background: transparent; color: var(--obi-icy); text-decoration: underline; border: none; }
+.ms-line, .ms-total { margin-top: 16px; border-top: 1px solid var(--obi-card-border); padding-top: 16px; }
+.ms-line .ms-row + .ms-row { margin-top: 8px; }
+.ms-check { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 8px 0; }
+.ms-check input { width: 18px; height: 18px; accent-color: var(--obi-accent); }
+.ms-total { font-size: 18px; }
+.ms-store section[id] { scroll-margin-top: 95px; }
+.ms-history { margin-top: 34px; }
+.ms-receipt { max-width: 720px; margin: 12px 0; }
+.ms-receipt ul { padding-left: 20px; }
+.ms-receipt strong, .ms-store [role=status] { color: #a6d6bd; }
+.ms-store [role=alert] { color: #ffabab; overflow-wrap: anywhere; }
+.ms-store [role=status]:empty { margin: 0; }
+@media (max-width: 1000px) { .ms-layout { grid-template-columns: 1fr; } }
+@media (max-width: 670px) {
+    .ms-store { padding: 20px 16px 42px; }
+    .ms-products { grid-template-columns: 1fr; }
+    .ms-product { display: grid; grid-template-columns: 38% 1fr; }
+    .ms-art { height: 100%; }
+    .ms-pad { padding: 14px; }
+    .ms-product label { margin: 8px 0; }
+    .ms-product h2 { font-size: 22px; }
+    .ms-head nav a { padding: 9px 0; }
+}
+/* Keep the shared menu reachable with wide fallback fonts and the seasonal crest. */
+@media (max-width: 460px) {
+    .obi-public-layout:has(.ms-store) .obi-header-inner { padding-inline: 14px; gap: 8px; }
+    .obi-public-layout:has(.ms-store) .obi-brand { gap: 7px; }
+    .obi-public-layout:has(.ms-store) .obi-brand-logo { height: 30px; }
+    .obi-public-layout:has(.ms-store) .obi-wordmark-top { font-size: 16px; }
+    .obi-public-layout:has(.ms-store) .obi-wordmark-sub { font-size: 10px; letter-spacing: 3px; }
+}
+@media (min-width: 1401px) {
+    .obi-public-layout:has(.ms-store) .obi-header-inner { max-width: 1600px; gap: 10px; }
+    .obi-public-layout:has(.ms-store) .obi-nav-link { padding-inline: 6px; letter-spacing: .5px; }
+    .obi-public-layout:has(.ms-store) .obi-wordmark { display: none; }
+}

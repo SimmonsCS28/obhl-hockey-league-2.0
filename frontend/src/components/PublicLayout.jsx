@@ -169,6 +169,8 @@ function PublicLayout() {
                                 <>
                                     <Link to="/dashboard">My Dashboard</Link>
                                     <Link to="/account">Account Settings</Link>
+                                    {import.meta.env.VITE_MERCH_DEMO === 'true' &&
+                                        <Link to="/account/store">League store (demo)</Link>}
                                 </>
                             ) : (
                                 <>

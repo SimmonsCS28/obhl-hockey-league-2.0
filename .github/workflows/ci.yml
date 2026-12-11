@@ -40,6 +40,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Test and build executable JAR
         run: bash ./gradlew --no-daemon test bootJar
+      - name: Verify mock merchandise checkout and rollback on disposable PostgreSQL
+        if: matrix.service == 'api-gateway'
+        run: |
+          pg_bin=$(pg_config --bindir)
+          PATH="$pg_bin:$PATH" bash ../../scripts/merch/demo.sh --check
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -72,6 +77,13 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Verify browser Back refreshes the store order history
+        env:
+          VITE_MERCH_DEMO: 'true'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/obhl-review-browser" --no-fund --no-audit playwright@1.65.2
+          npm run build
+          NODE_PATH="$RUNNER_TEMP/obhl-review-browser/node_modules" node ../scripts/tests/account-back.cjs merch
 
   repository:
     name: Repository checks

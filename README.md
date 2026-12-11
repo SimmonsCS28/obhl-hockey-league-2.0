@@ -18,6 +18,12 @@ A comprehensive hockey league management system built with microservices archite
 - **Containerization**: Docker & Docker Compose
 - **Build Tool**: Gradle
 
+## Local merchandise demo
+
+On the merchandise branch, use Java 21, Node 22 and PostgreSQL 16 with pgcrypto. From the repository root run `(cd frontend && npm ci)`, then `bash scripts/merch/demo.sh`. Sign in with the temporary credentials it prints and visit [the local store](http://127.0.0.1:18473/account/store). This creates a separate local database. All checkout and pickup actions are simulated.
+
+See [the store guide](docs/merch.md) for the design options, setup, screenshots, recording, tests and rollback. The normal app leaves this demo disabled.
+
 ## Quick Start
 
 ### Prerequisites
