@@ -17,4 +17,21 @@ java {
 }
 application { mainClass = 'com.obhl.demo.substitutes.LocalServer' }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-test { useJUnitPlatform() }
+test {
+    useJUnitPlatform()
+    dependsOn installDist
+    def installedJar = layout.buildDirectory.file("install/${project.name}/lib/${tasks.jar.archiveFileName.get()}")
+    inputs.file(installedJar)
+    systemProperty 'obhl.installedJar', installedJar.get().asFile.absolutePath
+}
+
+// Serve the same league assets and stylesheets used by CoordinatorDashboard.jsx.
+tasks.named('processResources') {
+    from('../../frontend/src') {
+        include 'styles/theme.css', 'styles/obi.css', 'index.css', 'App.css'
+        include 'components/common/UserPill.css', 'components/coordinator/Coordinator.css'
+        include 'assets/images/buzzard-logo.png', 'assets/images/buzzard-banner.png', 'assets/images/Hg5oI1.jpg'
+        into 'web/brand/site'
+    }
+    from('../obhl-web-assets/fonts') { into 'web/brand/fonts' }
+}

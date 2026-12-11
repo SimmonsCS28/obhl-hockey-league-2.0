@@ -2,7 +2,9 @@
 
 A confirmed goalie or the coordinator can report a callout for one game. A local worker releases the eligible goalie pool and asks one person at a time. The game’s target rating determines the order. Same-league membership breaks rating-distance ties. The fixture includes a conflict, an opted-out person, and the original sick goalie to exercise exclusions.
 
-The first eligible reply fills this game. Passing advances immediately. An unanswered invitation advances at its deadline. The worker stops offering at the game cutoff, sends a single escalation to the coordinator if the pool is exhausted, and preserves active requests and the simulated email outbox across process restarts. The goalie’s role or rating never appears in a public player directory.
+The first eligible reply fills this game. Passing advances immediately. An unanswered invitation advances at its deadline. The worker stops offering at the game cutoff, sends a single escalation to the coordinator if the pool is exhausted, and preserves active requests and the simulated email outbox across process restarts. The real league’s Coordinator Console supplies the header, assignment rows, goalie pool styling, brand mark and banner. The shared Saira fonts are bundled for offline review.
+
+[Watch the narrated walkthrough](evidence/review.mp4) · [Captions](evidence/review.srt) · [View the Goalie Coordinator Console on main](evidence/site-reference.png). The reference is from a local build of `0a4117e` with synthetic accounts and the year-round theme. [Browser style measurements](evidence/site-style-check.json).
 
 ## Run locally
 
@@ -30,11 +32,9 @@ OBHL_GOALIE_DATA="$(mktemp -d)" OBHL_GOALIE_OFFER_SECONDS=4 \
 
 ## Evidence
 
-[Watch the narrated goalie review](evidence/review.mp4) · [Captions](evidence/review.srt)
-
 [Browser walkthrough](evidence/goalie-walkthrough.mp4) · [Ranked pool](evidence/goalie-ranked.png) · [Recipient inbox](evidence/goalie-invitation.png) · [Confirmed game](evidence/goalie-confirmed.png) · [390px phone layout](evidence/goalie-phone.png)
 
-The walkthrough uses the actual loopback HTTP server, a fresh on-disk fixture, and Chrome. The 13 tests cover domain rules and persistence, including cross-account replies, duplicate delivery suppression, expiry, cutoff and escalation. To repeat the browser capture with Playwright installed, run `node prototypes/goalie-replacement/tests/walkthrough.cjs` against a running fresh server. The driver writes screenshots and a WebM. The attached MP4 is a transcode. A phone-sized browser viewport was used for the phone screenshot.
+The walkthrough uses the actual loopback HTTP server, a fresh on-disk fixture and Chrome. Gradle packages the existing frontend coordinator and global styles with its original brand assets. Scheduling, Goalie Management and My inbox are functional views in the local demo. The 14 tests cover domain rules and persistence, including the shipped league styles and assets, cross-account replies, duplicate delivery suppression, expiry, cutoff and escalation. To repeat the browser capture with Playwright installed, run `node prototypes/goalie-replacement/tests/walkthrough.cjs` against a running fresh server. At 1280 × 900 the header, logo, upper wordmark, banner title and role tab matched the existing coordinator screen in measured font family, size, weight, color and height. See the [captured shell measurements](evidence/shell-styles.json). The driver writes screenshots and a WebM. The attached MP4 is a transcode. A phone-sized browser viewport was used for the phone screenshot.
 
 ## Integration for Cole’s review
 

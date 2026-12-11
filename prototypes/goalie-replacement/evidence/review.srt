@@ -26,10 +26,10 @@ Taylor gets the first invitation.
 When Taylor passes, the next offer goes to Blake.
 
 7
-00:00:19,340 --> 00:00:20,099
+00:00:19,340 --> 00:00:20,059
 Blake accepts.
 
 8
-00:00:20,099 --> 00:00:24,652
-The coordinator sees the replacement and its
-history on this game’s sheet.
+00:00:20,059 --> 00:00:24,375
+The coordinator’s game sheet now shows Blake in
+goal for the Herons.

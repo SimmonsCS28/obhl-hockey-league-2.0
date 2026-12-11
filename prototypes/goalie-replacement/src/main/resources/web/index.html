@@ -1,6 +1,26 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Goalie replacements · OBHL</title><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
-<body><header><div><img src="bird.png" alt=""><b>OLD BUZZARD HOCKEY</b></div><label>Demo account <select id="persona" aria-label="Demo account"><option value="">Choose an account</option></select></label></header>
-<main><div class="kicker">GAME NIGHT &nbsp; / &nbsp; GOALIE DESK</div><h1>Goalie replacements</h1><p id="notice" aria-live="polite"></p><div id="board"><section><h2>Choose a demo account</h2><p>Use Lee Banks to report a sick call, Robin Ellis to coordinate, or a substitute to answer an invitation.</p></section></div></main>
-<footer>Local rehearsal · Fictional game and players · Email delivery is simulated</footer></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Goalie scheduling · OBHL</title>
+<link rel="stylesheet" href="brand/fonts/fonts.css"><link rel="stylesheet" href="brand/site/styles/theme.css">
+<link rel="stylesheet" href="brand/site/styles/obi.css"><link rel="stylesheet" href="brand/site/index.css"><link rel="stylesheet" href="brand/site/App.css">
+<link rel="stylesheet" href="brand/site/components/common/UserPill.css">
+<link rel="stylesheet" href="brand/site/components/coordinator/Coordinator.css">
+<link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
+<body><div id="root" class="cc-page">
+<header class="cc-header"><div class="cc-header-inner">
+  <a href="/" class="cc-header-brand"><img class="cc-header-logo" src="brand/site/assets/images/buzzard-logo.png" alt="OBHL"><span class="cc-header-wordmark"><span class="cc-wordmark-top">OLD BUZZARD</span><span class="cc-wordmark-sub">HOCKEY LEAGUE</span></span></a>
+  <div class="cc-header-nav"><label class="obi-user-pill demo-account"><span class="obi-pill-avatar" id="initials">OB</span><span class="demo-account-label">Demo account</span><select id="persona" aria-label="Demo account"><option value="">Choose account</option></select></label></div>
+</div></header>
+<section class="cc-banner"><img class="cc-banner-bg" alt="" src="brand/site/assets/images/buzzard-banner.png"><div class="cc-banner-overlay"></div>
+  <div class="cc-banner-inner cc-banner-inner--split"><div class="cc-banner-headings">
+  <div class="cc-banner-eyebrow"><span id="role-badge" class="cc-banner-badge">Coordinator</span><span class="cc-banner-label">Assignment Console</span></div>
+  <h1 id="hero" class="cc-banner-title">Coordinator Console</h1><p id="intro" class="cc-banner-sub">Manage goalie callouts and replacement assignments for the next game.</p></div>
+  <button id="inbox-toggle" type="button" class="cc-notify-open" hidden>✉ My inbox</button></div>
+</section>
+<div id="nav" class="cc-nav-stack" hidden><nav class="cc-subnav-bar" aria-label="Goalie assignments"><div class="cc-tabs-inner">
+  <button id="schedule-nav" class="cc-nav-link" type="button">Scheduling</button>
+  <button id="pool-nav" class="cc-nav-link" type="button" hidden>Goalie Management</button>
+</div></nav><div class="cc-tabs-bar"><div class="cc-tabs-inner"><button type="button" id="role-tab" class="cc-role-tab is-active">Goalie Coordinator</button></div></div></div>
+<main class="cc-content"><div id="notice" role="status" aria-live="polite"></div>
+<div id="board"><div class="cc-section-hd">Review accounts</div><div class="cc-empty">Choose Lee Banks to report a callout or Robin Ellis to manage goalie replacements.</div></div></main>
+<footer class="cc-footer"><div class="cc-footer-inner">Local review · Synthetic roster and simulated email delivery</div></footer></div></body></html>

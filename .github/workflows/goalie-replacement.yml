@@ -4,6 +4,13 @@ on:
     branches: [main]
     paths:
       - 'prototypes/goalie-replacement/**'
+      - 'prototypes/obhl-web-assets/**'
+      - 'frontend/src/styles/**'
+      - 'frontend/src/index.css'
+      - 'frontend/src/App.css'
+      - 'frontend/src/components/common/UserPill.css'
+      - 'frontend/src/assets/images/**'
+      - 'frontend/src/components/coordinator/Coordinator.css'
       - '.github/workflows/goalie-replacement.yml'
   workflow_dispatch:
 permissions:
