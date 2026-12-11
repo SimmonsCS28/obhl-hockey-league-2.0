@@ -22,3 +22,12 @@ We can see slow requests and errors.
 00:00:17,018 --> 00:00:21,650
 In a separate drill, we stopped the gateway.
 The alert cleared when it came back.
+
+6
+00:00:22,595 --> 00:00:26,587
+Cole, if it spikes too soon and
+drops straight back down, relax.
+
+7
+00:00:27,052 --> 00:00:28,933
+Happens to plenty of servers.

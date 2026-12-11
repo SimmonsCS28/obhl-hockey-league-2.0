@@ -46,26 +46,29 @@ We still need an outside check. Otherwise,
 who tells us when the whole box goes down?
 
 11
-00:00:45,922 --> 00:00:51,429
-Monitoring averaged about 129
-MiB of memory in the local test.
+00:00:45,922 --> 00:00:52,005
+Monitoring averaged about 125 MiB
+of memory in the latest local test.
 
 12
-00:00:51,494 --> 00:00:56,275
+00:00:52,070 --> 00:00:56,851
 If we've got room and an outside check,
 the extra hosting bill is zero.
 
 13
-00:00:56,340 --> 00:01:01,229
+00:00:56,916 --> 00:01:01,805
 If we add ten gigabytes of storage,
 that costs about 80 cents a month.
 
 14
-00:01:01,655 --> 00:01:05,327
-One last thing. Test traffic
-limits before turning them on.
+00:01:02,222 --> 00:01:08,070
+Test traffic limits before turning them on.
+Everyone at the rink might share the same Wi-Fi.
 
 15
-00:01:05,392 --> 00:01:11,817
-Everyone at the rink might share the same Wi-Fi.
-Let's avoid a bench minor for checking the schedule.
+00:01:09,028 --> 00:01:11,805
+Cole, I can't promise it'll stay up all night.
+
+16
+00:01:12,270 --> 00:01:14,683
+That's why we check every thirty seconds.
