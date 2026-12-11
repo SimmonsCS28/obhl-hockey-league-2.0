@@ -2,6 +2,8 @@
 
 A local review app for one Herons–Otters game. Each team has its own attendance and skater coverage. Goalie coverage runs independently. The Java worker advances the goalie queue and tracks skater volunteers, approvals, and the projected game result. All demo accounts, records and mailboxes are synthetic.
 
+[Watch the narrated review](evidence/review.mp4) · [Captions](evidence/review.srt)
+
 ## Run
 
 Use JDK 21 (as in the repository CI) and run from the repository root. The first build downloads Gradle dependencies.
