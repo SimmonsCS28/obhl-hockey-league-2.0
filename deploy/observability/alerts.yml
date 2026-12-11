@@ -1,0 +1,39 @@
+groups:
+  - name: gateway
+    rules:
+      - alert: GatewayScrapeMissing
+        expr: up{job="gateway"} == 0 or absent(up{job="gateway"})
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: Check the private scrape target and gateway process
+      # A single failed game operation matters even if there are only four scorekeepers.
+      - alert: GameOperationFailed
+        expr: sum(increase(obhl_game_operation_failures_total{job="gateway"}[5m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: A game operation returned a server error. Check its request ID and verify any saved changes.
+      - alert: GatewayErrors
+        expr: |
+          (sum(increase(obhl_requests_total{area!~"health|telemetry",family="5xx"}[5m])) /
+            sum(increase(obhl_requests_total{area!~"health|telemetry"}[5m])) > 0.05)
+          and sum(increase(obhl_requests_total{area!~"health|telemetry"}[5m])) >= 20
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: More than 5% server errors with sustained traffic
+      - alert: GatewaySlow
+        expr: |
+          (sum(rate(obhl_duration_seconds_bucket{area!~"health|telemetry",le=~"1|1[.]0"}[5m])) /
+            sum(rate(obhl_duration_seconds_count{area!~"health|telemetry"}[5m])) < 0.95)
+          and sum(increase(obhl_duration_seconds_count{area!~"health|telemetry"}[5m])) >= 20
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: More than 5% of requests exceed one second
+      - alert: GatewaySeriesBudget
+        expr: scrape_samples_post_metric_relabeling{job="gateway"} > 300
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: Inspect metric labels before reaching the 400 sample cap
