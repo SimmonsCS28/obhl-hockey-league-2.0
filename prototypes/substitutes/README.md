@@ -21,9 +21,9 @@ Open [the local game](http://127.0.0.1:8765/). Switch demo accounts to exercise 
 
 ## Player view and GM view
 
-Choose a rostered skater. Find the next game's time, opponent and rink, then tap **Going**. Change the response later if plans change. A member updates their own attendance. The GM sees a live breakdown of confirmed, out, undecided and unanswered players for their team.
+Choose a rostered skater. The game shows two buttons, **Going** and **Out**. Either tap saves immediately. The GM sees the team grouped by Going, Out and No reply.
 
-The demo starts with six confirmed home skaters and five away. Seven is the minimum for deciding whether to use a skater sub. The count includes confirmed roster skaters and accepted game-only skater assignments. Goalies, undecided players, unanswered invitations and volunteers waiting on a GM decision contribute zero. A later RSVP can take the team above seven without canceling an existing assignment.
+The demo starts with six confirmed home skaters and five away. Seven is the minimum for deciding whether to use a skater sub. The count includes confirmed roster skaters and accepted game-only skater assignments. Goalies, unanswered RSVPs, unanswered invitations and volunteers waiting on a GM decision contribute zero. A later RSVP can take the team above seven without canceling an existing assignment.
 
 ## A skater is needed
 

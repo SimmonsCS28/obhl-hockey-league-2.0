@@ -121,8 +121,11 @@ final class SkaterDesk {
         switch (cmd.action()) {
             case "attendance" -> {
                 Rsvp response;
-                try { response = Rsvp.valueOf(Objects.requireNonNullElse(cmd.response(),"").toUpperCase(Locale.ROOT)); }
-                catch (IllegalArgumentException e) { throw new IllegalArgumentException("Choose going, out or undecided"); }
+                response = switch (Objects.requireNonNullElse(cmd.response(),"").toLowerCase(Locale.ROOT)) {
+                    case "going" -> Rsvp.GOING;
+                    case "out" -> Rsvp.OUT;
+                    default -> throw new IllegalArgumentException("Choose Going or Out");
+                };
                 next = PlayerCoverage.rsvp(before,person.account(),response,now);
                 if (!before.equals(next)) touched.put(person.account(),now);
             }
@@ -234,7 +237,7 @@ final class SkaterDesk {
             var row=new LinkedHashMap<String,Object>();
             row.put("id",side);
             row.put("name",name(side));
-            for (String response:List.of("going","out","undecided","no-reply")) {
+            for (String response:List.of("going","out","no-reply")) {
                 row.put(response.equals("no-reply")?"noReply":response,
                         entries.stream().filter(p->rsvp(team,p.account()).equals(response)).count());
             }

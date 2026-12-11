@@ -4,12 +4,12 @@ These browser recordings use one fictional Herons–Otters game, the Java protot
 
 | Journey | Watch | Inspect |
 | --- | --- | --- |
-| A rostered skater taps Going and changes their response | [Phone attendance](attendance.mp4) | [Saved RSVP](member-going.png) |
+| A rostered skater chooses Going or Out. An unanswered game shows No reply | [Phone attendance](attendance.mp4) | [Saved RSVP](member-going.png) |
 | A GM reviews team attendance, invites exact-rating players across leagues, and both game GMs approve a volunteer after attendance drops below seven | [Team board and approvals](player.mp4) | [GM roster](gm-attendance.png) · [Volunteer invitation](player-invitation.png) · [Approval blocked at seven](seven-blocks-approval.png) · [Review an interested skater](gm-reviews-interest.png) · [Approved for this game](player-confirmed.png) |
 | The opposing GM denies a different volunteer. The short team's GM previews, cancels and then deliberately fields that player while forfeiting the game | [Forfeit decision](forfeit.mp4) | [Confirmation and consequences](forfeit-confirmation.png) · [Recorded demo result](forfeit-recorded.png) |
 | The assigned goalie reports sick. The first eligible goalie passes and the next accepts | [Goalie coverage](goalie.mp4) | [Coordinator's offer preview](goalie-offer.png) · [Recipient inbox](goalie-inbox.png) |
 
-The final run passed 19 checks across 18 workflow actions, with zero unexpected external page requests and zero browser errors. It also confirmed that a rostered member can change attendance after the local forfeit without reversing the result. The [machine-readable results](results.json) list the checked transitions and action names. The server chose the acting person from the selected local session. The browser run restricted page requests to the local fixture. It also checked that the first goalie's sample email could not be read from the second goalie's session.
+The final run passed 21 checks across 18 workflow actions, with zero unexpected external page requests and zero browser errors. It also confirmed that a rostered member can change attendance after the local forfeit without reversing the result. The [machine-readable results](results.json) list the checked transitions and action names. The server chose the acting person from the selected local session. The browser run restricted page requests to the local fixture. It also checked that the first goalie's sample email could not be read from the second goalie's session.
 
 ## Repeat the browser checks
 

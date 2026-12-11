@@ -881,17 +881,13 @@ strong {
   .attendance-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .rsvp-actions .btn {
-    min-width: 0;
-  }
-  .rsvp-actions .btn.rsvp-going {
-    flex: 1 0 100%;
+  .rsvp-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .your-game .rsvp-actions .btn {
-    min-height: 46px;
-  }
-  .your-game .rsvp-actions .btn.rsvp-going {
-    min-height: 52px;
+    min-width: 0;
+    min-height: 50px;
   }
   .tabs .tab {
     flex: auto;

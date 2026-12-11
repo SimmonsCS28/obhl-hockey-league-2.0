@@ -1,6 +1,9 @@
 package com.obhl.demo.substitutes;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.obhl.attendance.Attendance;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.obhl.gateway.substitutes.SubstituteWorkflow;
@@ -56,9 +59,11 @@ final class CoordinatorStore implements AutoCloseable {
                 var tree = JSON.readTree(file.toFile());
                 if (tree.path("schema").asInt(-1) != 3)
                     throw new IOException("Earlier or unknown fixture schema. Choose a new OBHL_SUBS_DATA directory to preserve the previous rehearsal.");
+                boolean migrated = migrateAttendance(tree);
                 db = JSON.treeToValue(tree, Snapshot.class);
                 if (db.start == null || db.requests == null || db.mail == null || db.events == null || db.skaters == null)
                     throw new IOException("Incomplete demo data snapshot");
+                if (migrated) save(db);
             } else {
                 save(new Snapshot(3, initialStart, Map.of(), List.of(), List.of(), SkaterDesk.seed(initialStart)));
             }
@@ -68,6 +73,30 @@ final class CoordinatorStore implements AutoCloseable {
             lockChannel.close();
             throw e;
         }
+    }
+
+    // The previous fixture allowed an explicit Undecided. The current UI treats
+    // those entries as unanswered. Only the regular skater reply and its timestamp change.
+    private static boolean migrateAttendance(JsonNode tree) {
+        JsonNode skaters = tree.path("skaters");
+        JsonNode touched = skaters.path("touched");
+        boolean changed = false;
+        for (String side : SkaterDesk.SIDES) {
+            JsonNode attendance = skaters.path("teams").path(side).path("attendance");
+            if (!(attendance instanceof ObjectNode replies)) continue;
+            List<String> unanswered = new ArrayList<>();
+            replies.properties().forEach(entry -> {
+                JsonNode value = entry.getValue();
+                if (value.isTextual() && Attendance.storedReply(value.textValue()).isEmpty())
+                    unanswered.add(entry.getKey());
+            });
+            for (String account : unanswered) {
+                replies.remove(account);
+                if (touched instanceof ObjectNode timestamps) timestamps.remove(account);
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     private void save(Snapshot next) throws IOException {

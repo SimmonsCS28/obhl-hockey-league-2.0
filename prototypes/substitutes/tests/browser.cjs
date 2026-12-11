@@ -208,6 +208,12 @@ const reports = [],
           'no-reply',
           'Use a fresh server data directory.',
         );
+        check(
+          'An unanswered RSVP presents exactly Going and Out',
+          (await p.locator('.rsvp-actions button').allTextContents()).join(
+            '|',
+          ) === 'Going|Out',
+        );
         await shot('member-next-game');
         s = await step('Going');
         check(
@@ -260,6 +266,12 @@ const reports = [],
       }) => {
         await login('home', true);
         let s = await read();
+        check(
+          'GM roster groups distinguish only Going, Out and No reply',
+          (
+            await p.locator('.roster-lines .roster-row b').allTextContents()
+          ).join('|') === 'Going|Out|No reply',
+        );
         await shot('gm-attendance');
         check(
           'Home GM sees their named roster grouped by response and aggregate opponent attendance',
@@ -406,10 +418,10 @@ const reports = [],
         await shot('forfeit-recorded');
         await hold(700);
         await login('h7');
-        s = await step('Undecided');
+        s = await step('Going');
         check(
           'A rostered player can still update attendance after the game forfeit without reversing its result',
-          s.attendance.myResponse === 'undecided' &&
+          s.attendance.myResponse === 'going' &&
             s.game.outcome?.loser === 'Otters',
         );
       },

@@ -53,12 +53,12 @@ class PlayerCoverageTest {
     }
 
     @Test
-    void tracksOnlyOwnRosteredSkatersGoingAndDistinguishesUndecidedFromNoResponse() {
+    void tracksOnlyOwnRosteredSkatersGoingAndDistinguishesOutFromNoResponse() {
         State none = fresh(200, 300, true);
         assertEquals(0, going(none));
         assertFalse(none.attendance().containsKey(1L));
-        State marked = rsvp(none, 1, Rsvp.UNDECIDED, NOW);
-        assertEquals(Rsvp.UNDECIDED, marked.attendance().get(1L));
+        State marked = rsvp(none, 1, Rsvp.OUT, NOW);
+        assertEquals(Rsvp.OUT, marked.attendance().get(1L));
         assertEquals(0, going(marked));
         State attending = rsvp(marked, 1, Rsvp.GOING, NOW);
         assertSame(attending, rsvp(attending, 1, Rsvp.GOING, NOW));

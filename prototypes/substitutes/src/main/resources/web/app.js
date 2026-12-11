@@ -182,7 +182,6 @@
   const rsvpNames = {
     going: 'Going',
     out: 'Out',
-    undecided: 'Undecided',
     'no-reply': 'No reply',
   };
   const staff = () =>
@@ -242,7 +241,7 @@
     if (!team)
       return '<section class="panel"><p>There is no roster assignment for this account.</p></section>';
     const closed = Date.parse(state.now) >= Date.parse(g.cutoff);
-    const choices = ['going', 'out', 'undecided']
+    const choices = ['going', 'out']
       .map((k) =>
         btn(
           rsvpNames[k],
@@ -320,8 +319,6 @@
       ' going</span><span>' +
       h(t.out) +
       ' out</span><span>' +
-      h(t.undecided) +
-      ' undecided</span><span>' +
       h(t.noReply) +
       ' no reply</span>' +
       (t.subCount

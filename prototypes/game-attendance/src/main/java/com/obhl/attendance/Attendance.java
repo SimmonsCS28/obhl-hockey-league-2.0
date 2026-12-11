@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /** Game-team attendance. The caller supplies the signed-in account and scopes every collection to one game and team. */
@@ -14,7 +15,12 @@ public final class Attendance {
 
     private Attendance() {}
 
-    public enum Rsvp { GOING, OUT, UNDECIDED }
+    public enum Rsvp { GOING, OUT }
+
+    /** Decode persisted replies. The retired undecided value is equivalent to an unanswered game. */
+    public static Optional<Rsvp> storedReply(String value) {
+        return "UNDECIDED".equalsIgnoreCase(value) ? Optional.empty() : Optional.of(Rsvp.valueOf(value));
+    }
 
     public record Member(long accountId, boolean goalie) {
         public Member {

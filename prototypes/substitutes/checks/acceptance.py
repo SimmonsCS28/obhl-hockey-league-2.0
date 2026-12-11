@@ -128,6 +128,9 @@ def test_attendance_and_race(command, directory):
         home, away = service.user("home"), service.user("away")
         member = service.user("h7")
         assert headcount(home.call("/api/state"), "home") == 6
+        for obsolete in ("undecided", "maybe"):
+            blocked(lambda: member.act("player", "attendance", response=obsolete))
+        assert headcount(home.call("/api/state"), "home") == 6
         assert all(not t["roster"] for t in member.call("/api/state")["attendance"]["teams"])
         member.act("player", "attendance", response="going")
         member.act("player", "attendance", response="going")
