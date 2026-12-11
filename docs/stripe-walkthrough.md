@@ -6,7 +6,7 @@
 
 ## Open the interactive walkthrough
 
-Start Docker and install Compose v2, Java 21, Node 22 with npm, Python 3.9+, OpenSSL and Google Chrome. Free loopback ports 18301, 18342 and 18373. Stop any other payments demo using those ports. From this repository run
+Start Docker and install Compose v2, Java 21, Node 22 with npm, Python 3.9+, OpenSSL and Google Chrome. Use a checkout in a directory Docker Desktop can mount. Free loopback ports 18301, 18342 and 18373. Stop any other payments demo using those ports. From this repository run
 
 ```sh
 git fetch origin
@@ -24,7 +24,7 @@ First use can download build dependencies, browser tooling and a PostgreSQL imag
 
 The strip belongs to the test driver and targets the most recently opened session. Use **Check status** for another attempt. In a fresh run you can also expire an open session and deliver its event or check status. Expiry releases the reservation. See [eligibility and recovery](payment-eligibility.md).
 
-Close the dedicated window to stop. On normal exit the launcher removes only its own temporary Compose project and database volume. If interrupted, identify the exact `obhl-stripe-fixture-<pid>` project shown at startup with `docker compose ls -a`. Stop only that project’s leftover container and remove only its disposable practice volume. The ordinary mock and optional sandbox volumes are separate.
+Close the dedicated window to stop. On normal exit the launcher removes only its own temporary Compose project and database volume. If interrupted, identify the exact `obhl-stripe-fixture-<random suffix>` project shown at startup with `docker compose ls -a`. Stop only that project’s leftover container and remove only its disposable practice volume. The ordinary mock and optional sandbox volumes are separate.
 
 ## What runs and what was checked
 

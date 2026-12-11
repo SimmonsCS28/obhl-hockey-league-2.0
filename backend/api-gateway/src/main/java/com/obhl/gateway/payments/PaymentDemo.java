@@ -41,6 +41,12 @@ class PaymentDemo {
     private void bind(JdbcTemplate db, String identity) {
         if (!"obhl_payments_demo".equals(db.queryForObject("select current_database()",String.class)))
             throw new IllegalStateException("Payment rehearsal requires the isolated demo database");
+        if (!Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM pg_index
+                  WHERE indexrelid=to_regclass('payment_demo.one_active_registration')
+                    AND indrelid='payment_demo.attempts'::regclass AND indisunique AND indisvalid)
+                """,Boolean.class)))
+            throw new IllegalStateException("Stop checkout and apply payment migration 003 before starting");
         db.update("INSERT INTO payment_demo.provider(singleton,identity) VALUES (true,?) ON CONFLICT DO NOTHING",identity);
         if (!identity.equals(db.queryForObject("SELECT identity FROM payment_demo.provider",String.class)))
             throw new IllegalStateException("Use a separate practice volume for each payment provider and key");

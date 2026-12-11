@@ -5,6 +5,8 @@ import base64
 import hashlib
 import hmac
 import json
+import os
+import re
 import subprocess
 import time
 import urllib.error
@@ -12,8 +14,16 @@ import urllib.request
 import uuid
 
 BASE = "http://127.0.0.1:18300/api/v1/"
-keys = dict(line.split("=", 1) for line in Path(__file__).with_name(".env").read_text().splitlines()
-            if "=" in line and not line.startswith("#"))
+ci_project = os.environ.get("PAYMENTS_CI_PROJECT")
+if ci_project:
+    if not re.fullmatch(r"obhl-pay-ci-[0-9a-f]{32}", ci_project) or ci_project != os.environ.get("COMPOSE_PROJECT_NAME"):
+        raise SystemExit("Unexpected payment CI project")
+    compose = ["docker", "compose", "-p", ci_project, "--env-file", "/dev/null"]
+    keys = os.environ
+else:
+    compose = ["docker", "compose", "--env-file", "scripts/payments/.env"]
+    keys = dict(line.split("=", 1) for line in Path(__file__).with_name(".env").read_text().splitlines()
+                if "=" in line and not line.startswith("#"))
 
 
 def call(path, token=None, data=None, status=200, **headers):
@@ -59,16 +69,46 @@ def fixture_sql(attempt_id, statement):
             IF current_database() <> 'obhl_payments_demo'
                OR NOT EXISTS (SELECT 1 FROM payment_demo.provider WHERE identity='mock')
                OR NOT EXISTS (SELECT 1 FROM payment_demo.attempts
-                               WHERE id='{uuid.UUID(attempt_id)}' AND offer='ice' AND state='pending')
+                               WHERE id='{uuid.UUID(attempt_id)}' AND ((offer='ice' AND state='pending')
+                                   OR (offer='winter' AND state IN ('pending','paid'))))
             THEN RAISE EXCEPTION 'Expected the fresh mock payment fixture'; END IF;
         END $$;
         {statement}
         COMMIT;
     """
-    subprocess.run(["docker", "compose", "--env-file", "scripts/payments/.env",
+    subprocess.run([*compose,
                     "-f", "docker-compose.payments.yml", "exec", "-T", "postgres", "psql", "-X", "-q",
                     "-v", "ON_ERROR_STOP=1", "-U", "practice", "-d", "obhl_payments_demo"],
                    cwd=root, input=sql, text=True, check=True)
+
+
+def reject_replacement(attempt):
+    fixture_sql(attempt["id"], """
+        UPDATE payment_demo.offers SET kind='fee' WHERE code='winter';
+        INSERT INTO payment_demo.offers(code,season_id,label,kind,cents)
+            SELECT 'replacement',season_id,label,'registration',cents FROM payment_demo.offers WHERE code='winter';
+        DO $$ BEGIN
+            INSERT INTO payment_demo.attempts(id,user_id,offer,season_id,label,cents,currency,request_key,state,registration)
+                SELECT gen_random_uuid(),user_id,'replacement',season_id,label,cents,currency,gen_random_uuid(),'pending','awaiting_payment'
+                FROM payment_demo.attempts WHERE offer='winter' AND state IN ('paid','pending');
+            RAISE EXCEPTION 'Expected a uniqueness violation';
+        EXCEPTION WHEN unique_violation THEN
+            IF SQLERRM NOT LIKE '%one_active_registration%' THEN RAISE; END IF;
+        END $$;
+    """)
+    try:
+        start("replacement", status=409)
+        account = call("payments", token)
+        assert {offer["code"] for offer in account["offers"]} == {"ice"}
+        assert any(row["id"] == attempt["id"] for row in account["attempts"])
+        other_account = call("payments", other)
+        if not any(row["registration"] in ("awaiting_payment", "confirmed") for row in other_account["attempts"]):
+            assert "replacement" in {offer["code"] for offer in other_account["offers"]}
+    finally:
+        fixture_sql(attempt["id"], """
+            DELETE FROM payment_demo.offers WHERE code='replacement';
+            UPDATE payment_demo.offers SET kind='registration' WHERE code='winter';
+        """)
 
 
 def b64(value):
@@ -100,6 +140,7 @@ with ThreadPoolExecutor(5) as pool:
 a = attempts[0]
 assert all(x["id"] == a["id"] for x in attempts)
 assert a["cents"] == 22500 and a["registration"] == "awaiting_payment"
+reject_replacement(a)
 start("ice", key, 409)
 start("winter", status=409)
 path = "payments/" + a["id"]
@@ -131,6 +172,8 @@ send(event | {"id": "evt_stale"}, 409)
 assert start("winter", key)["registration"] == "confirmed"
 call(path + "/simulate/failed", token, {}, 409)
 start("winter", status=409)
+reject_replacement(a)
+print("PASS replacement registration blocked while pending and paid, including direct database writes")
 print("PASS independent HMAC, freshness, raw bytes, mode, amount, currency, session, replay and ordering")
 for outcome in ("failed", "expired"):
     fee = start("ice")

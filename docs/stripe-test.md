@@ -32,6 +32,8 @@ NODE_PATH="$tools/node_modules" OBHL_CAPTURE_STRIPE_FIXTURE=true \
   OBHL_STRIPE_SCREENSHOT="$tools/stripe-fixture.png" bash scripts/payments/offline-stripe.sh
 ```
 
+If resuming an existing 002 test ledger after separate approval, follow the [in-place upgrade instructions](payments.md#upgrade-an-existing-002-rehearsal-volume) first. Keep the existing project, key and volume. Startup requires the new season registration guard. Never use a new volume to bypass a conflicting registration or unresolved attempt.
+
 ## Activation checklist for a later approved pilot
 
 1. Obtain Cole's PR approval and explicit permission for the external sandbox, credentials, outbound tests and callback infrastructure. Confirm ownership, the responsible entity, the operator and who can authorize refunds. Keep registration imports and DaySmart unchanged. Use a dedicated sandbox with synthetic records only.

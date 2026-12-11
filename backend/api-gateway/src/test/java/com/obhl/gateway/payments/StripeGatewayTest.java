@@ -19,6 +19,8 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.bean.override.convention.TestBean;
 
 /** Opt-in, disposable PostgreSQL only. The test bean replaces the entire network provider
@@ -131,6 +133,14 @@ class StripeGatewayTest {
     @Test void reserveRetryRedirectVerifyReconcileAndBoundRecovery() throws Exception {
         // Exercise the runtime database/provider binding independently of the overridden transport.
         var config = new PaymentDemo();
+        // An existing 002-only volume must fail closed. The transaction restores the
+        // index without changing or deleting rows in this disposable test database.
+        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(db.getDataSource())))
+                .executeWithoutResult(tx -> {
+                    db.execute("DROP INDEX payment_demo.one_active_registration");
+                    assertThrows(IllegalStateException.class,() -> config.stripeCheckout(db,JSON,KEY));
+                    tx.setRollbackOnly();
+                });
         config.stripeCheckout(db,JSON,KEY);
         assertThrows(IllegalStateException.class,() -> config.checkoutProvider(db));
         assertThrows(IllegalStateException.class,() -> config.stripeCheckout(db,JSON,KEY+"other"));

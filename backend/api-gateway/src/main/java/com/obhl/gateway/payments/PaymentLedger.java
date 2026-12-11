@@ -46,6 +46,20 @@ class PaymentLedger {
 
     private List<Offer> offers(Member member, String selected) {
         // On checkout, lock the selected price, session and eligibility through the snapshot.
+        // Keep the original attempt visible in history, but never advertise a replacement
+        // registration or a repurposed code as a fresh purchase for this member.
+        String listing = """
+                AND NOT EXISTS (
+                    SELECT 1 FROM payment_demo.attempts a
+                    WHERE a.user_id=e.user_id AND a.state IN ('pending','paid') AND (
+                        (a.offer=o.code AND (a.season_id<>o.season_id
+                            OR (a.registration IS NOT NULL)<>(o.kind='registration')))
+                        OR (o.kind='registration' AND a.registration IS NOT NULL
+                            AND a.season_id=o.season_id AND a.offer<>o.code)
+                    )
+                )
+                ORDER BY o.kind DESC,o.code
+                """;
         String sql = """
                 SELECT o.code,o.label,o.kind,l.code,c.name,o.cents
                 FROM payment_demo.offers o JOIN seasons s ON s.id=o.season_id
@@ -53,7 +67,7 @@ class PaymentLedger {
                 JOIN league_definitions l ON l.id=s.league_definition_id
                 JOIN payment_demo.eligibility e ON e.season_id=s.id
                 WHERE e.user_id=? AND o.available AND s.type='LEAGUE' AND s.status IN ('upcoming','active')
-                """ + (selected == null ? "ORDER BY o.kind DESC,o.code" : "AND o.code=? FOR SHARE");
+                """ + (selected == null ? listing : "AND o.code=? FOR SHARE");
         Object[] params = selected == null ? new Object[]{member.id()} : new Object[]{member.id(),selected};
         return db.query(sql, (r,n) -> new Offer(r.getString(1),r.getString(2),r.getString(3),
                         r.getString(4),r.getString(5),r.getInt(6)),params);
@@ -116,6 +130,13 @@ class PaymentLedger {
             throw new ResponseStatusException(CONFLICT,"Already started or paid. Check your history.");
         Offer offer = offers(member,code).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST,"This fee is unavailable"));
+        if ("registration".equals(offer.kind()) && !db.queryForList("""
+                SELECT a.id FROM payment_demo.attempts a
+                JOIN payment_demo.offers o ON o.season_id=a.season_id
+                WHERE a.user_id=? AND o.code=? AND a.registration IS NOT NULL
+                  AND a.state IN ('pending','paid')
+                """,member.id(),code).isEmpty())
+            throw new ResponseStatusException(CONFLICT,"Already registered or awaiting payment this season. Check your history.");
         UUID id = UUID.randomUUID();
         String label = offer.label() + " · " + offer.league() + " League · " + offer.season();
         db.update("""

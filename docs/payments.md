@@ -10,7 +10,7 @@ The default provider simulates Checkout locally with no account, keys from Strip
 
 ## Run from a clean checkout
 
-Use Docker with Compose v2, Node 22, npm and Python 3.9+. Run from the repository root. The first build downloads dependencies. Use a private browser window and only the synthetic logins below. Ports 18300 and 18373 must be free. Start with a clean shell so exported credentials cannot override the Compose environment file.
+Use Docker with Compose v2, Node 22, npm and Python 3.9+. Run from the repository root. The first build downloads dependencies. Docker Desktop must be able to mount this checkout. If it rejects a hidden worktree path, use a fresh checkout under a Docker-shared directory. Use a private browser window and only the synthetic logins below. Ports 18300 and 18373 must be free. Start with a clean shell so exported credentials cannot override the Compose environment file.
 
 ```sh
 git fetch origin
@@ -52,9 +52,28 @@ The [generator](../scripts/payments/new-env.py) writes independent random values
 
 Stop Vite with Ctrl+C. In the repository root, define the same `dc` shell function as above. Run `dc down` to retain practice history. Remove the frontend flag and restart Vite to hide the route. The ordinary gateway has no payment beans or public callback exception.
 
-On a fresh volume [initialization](../scripts/payments/init/init.sh) runs the regular schema followed by [the opt-in migration](../database/prototypes/payments/001_payments.sql), [durable checkout reservations](../database/prototypes/payments/002_stripe_test.sql) and [fixtures](../database/prototypes/payments/fixtures.sql). These files deliberately sit outside the shared deployment migrations. No production migration is proposed. The scripts refuse a database other than `obhl_payments_demo`. Initialization only runs on a fresh volume.
+On a fresh volume [initialization](../scripts/payments/init/init.sh) runs the regular schema followed by [the opt-in migration](../database/prototypes/payments/001_payments.sql), [durable checkout reservations](../database/prototypes/payments/002_stripe_test.sql), [one registration per member and season](../database/prototypes/payments/003_one_registration.sql) and [fixtures](../database/prototypes/payments/fixtures.sql). These files deliberately sit outside the shared deployment migrations. No production migration is proposed. The scripts refuse a database other than `obhl_payments_demo`. Initialization only runs on a fresh volume.
+
+### Upgrade an existing 002 rehearsal volume
+
+The gateway now checks for the 003 index before enabling payments. For an existing isolated 002 volume with private generated credentials, preserve a backup and the original environment files. Stop checkout, retain the volume and coordinate any outstanding test callbacks. From the repository root use the original project and its `dc` function. For a separately approved existing Stripe test volume substitute `stripe_demo` from the [activation guide](stripe-test.md) in every command. Keep the same provider and credentials.
+
+```sh
+dc stop gateway
+dc up -d --wait postgres
+dc exec -T postgres psql -X -v ON_ERROR_STOP=1 -U practice -d obhl_payments_demo \
+  -f /schema/prototypes/payments/003_one_registration.sql
+# Only after the migration succeeds
+dc up -d --build --wait gateway
+```
+
+Migration 003 adds an index without editing attempts or receipts. Run it once. If any member already has multiple pending or paid registrations for one season, it aborts without changing the ledger. Keep checkout stopped. Have the approved operator reconcile the original references and review the conflicts before retrying. Never delete or relabel a purchase to force an upgrade. Preserve older 001-only or shared-login volumes offline and use a fresh project for rehearsal.
+
+[Rollback 003](../database/prototypes/payments/rollback_003.sql) drops only the new index and refuses a Stripe-bound volume. For a mock volume, stop the gateway and run the same `psql` command with `rollback_003.sql` in place of `003_one_registration.sql`. Keep checkout stopped until the guard is restored. Reverting to an older build without this guard reopens the duplicate-registration risk.
 
 [Rollback 002](../database/prototypes/payments/rollback_002.sql) restores the old mock session constraint only after every reservation has a session. It refuses Stripe-bound volumes.
+
+### Reset a disposable mock fixture
 
 For a clean retry, the following **erases practice payment history** and reapplies the schema. It preserves the synthetic accounts and league fixture and rehashes the generated member password. To discard the entire disposable stack instead, run `dc down -v` with this project only.
 
@@ -64,6 +83,7 @@ dc exec -T postgres psql -X -v ON_ERROR_STOP=1 -U practice -d obhl_payments_demo
   -f /schema/prototypes/payments/rollback.sql \
   -f /schema/prototypes/payments/001_payments.sql \
   -f /schema/prototypes/payments/002_stripe_test.sql \
+  -f /schema/prototypes/payments/003_one_registration.sql \
   -f /schema/prototypes/payments/fixtures.sql
 dc up -d --wait gateway
 ```
@@ -74,7 +94,7 @@ The repository already terminates JWT authentication at the Spring gateway and s
 
 * `GET /api/v1/payments` reads only the signed-in member's history. The signed immutable subject must still match the active username. The account screen pins the original login. Changing accounts in another tab clears the stale history and cancels outstanding requests. A guessed attempt ID returns 404 for another member, including on simulation and reconciliation.
 * `POST /api/v1/payments` accepts one offer code and a UUID `Idempotency-Key`. The server resolves the open league session, amount in integer cents and fixed USD currency. It snapshots the amount, description and season. It rejects extra fields, including client prices and account IDs. Both listing and checkout require an explicit account and season eligibility row. Neither practice account can see or buy the seeded D League offer. The gateway [rechecks eligibility](payment-eligibility.md) before opening checkout. Owners can still reconcile an existing attached session. Actual eligibility policy and member-specific debt still need review.
-* A per-user row lock serializes concurrent starts. Reusing a key with another offer returns 409. Retrying the same operation returns its existing attempt. A partial unique index prevents a second pending or paid purchase even with a fresh key. The mock provider uses the attempt UUID as the stable checkout reference.
+* A per-user row lock serializes concurrent starts. Reusing a key with another offer returns 409. Retrying the same operation returns its existing attempt. Partial unique indexes prevent another pending or paid purchase of the same offer and another registration for the same season, even after a catalog change or a fresh request key. The mock provider uses the attempt UUID as the stable checkout reference.
 * `POST /api/v1/payments/{id}/simulate/{paid|failed|expired}` is a practice control limited to the owner. It commits provider state separately, then feeds a signed synthetic event through the same verifier as the callback. With `?dropDelivery=true`, delivery is deliberately skipped. No redirect or browser assertion settles a payment.
 * `POST /api/v1/payments/webhook` is the only signature-authenticated exception, active only in the demo. It bounds the body to 64 KiB and checks Stripe-style v1 HMAC over timestamp, dot and raw bytes, constant-time comparison and a five-minute clock window before parsing JSON. It rejects live events, inconsistent statuses and unknown types. The transaction locks the attempt, checks reference, session ID, amount, currency and independent provider state, then records the event ID and payload digest with the transition. Exact repeats return success. ID collisions, stale conflicting transitions and mismatched amounts cannot grant a registration. No raw payload or card details are stored.
 * If a notification is lost, **Check status** calls `POST /api/v1/payments/{id}/reconcile`. It retrieves the durable provider snapshot and applies the same checks and transition in a transaction. A mismatch returns a conflict. Keep the registration pending and investigate the reference. Never mark paid from a screenshot. Recovery is manual and per member in this prototype.
@@ -89,14 +109,16 @@ The table includes mock-only asynchronous cases. The optional Stripe adapter acc
 
 ## Validation on December 10, 2026
 
-Run these from the repository root. Use a fresh fixture for each complete pass. The HTTP and browser scripts use separate accounts. The HTTP test also requires Docker Compose and briefly pauses an offer in that disposable database. The existing required CI workflow runs gateway JUnit, frontend checks and the new [real PostgreSQL HTTP and rollback exercise](../scripts/payments/ci.sh) on an ephemeral runner. The following results are local.
+Run these from the repository root. Use a fresh fixture for each complete pass. The HTTP and browser scripts use separate accounts. The HTTP test also requires Docker Compose and temporarily pauses a fee and replaces the synthetic registration offer in that disposable database. Run it without other writers. The existing required CI workflow runs gateway JUnit, frontend checks and the new [real PostgreSQL HTTP and rollback exercise](../scripts/payments/ci.sh) on an ephemeral runner. The CI script requires `GITHUB_ACTIONS=true`. It generates its own project and credentials, ignores the caller’s project and private environment file, and removes only its disposable volume. Run `python3 -m unittest discover -s scripts/tests -p test_payments_ci.py` to check its failure cleanup without starting Docker. The following results are local.
 
 | Command or exercise | Observed result |
 | --- | --- |
 | `cd backend/api-gateway && sh gradlew --no-daemon --max-workers=2 test bootJar` in Java 21 | 138 ordinary tests passed. The two opt-in tests use a separate PostgreSQL fixture. Run `bash scripts/payments/offline-stripe.sh` and `bash scripts/payments/walkthrough.sh verify` separately. |
 | `cd frontend && npm ci && npm run lint && npm test && npm run build` | 37 tests passed. Lint had 14 existing warnings and zero errors. Vite built with a large bundle warning. |
 | `dc up -d --build --wait` and rollback sequence above | Gateway, league and PostgreSQL healthy. Fresh initialization, populated ledger rollback and reapplication exercised. |
-| `python3 scripts/payments/smoke.py` | Real JWT login, stale identity and cross-league denial, registration cancellation, concurrent retries, foreign access denial, tamper and replay handling, provider mismatches, failed/expired retries and recovery passed. HMAC generated independently in Python. |
+| `python3 scripts/payments/smoke.py` | Real JWT login, stale identity and cross-league denial, registration cancellation, concurrent retries, replacement registration denial while pending and paid, foreign access denial, tamper and replay handling, provider mismatches, failed/expired retries and recovery passed. HMAC generated independently in Python. |
+| `python3 -m unittest discover -s scripts/tests -v` | Seven tests passed, including rejection outside CI and cleanup after simulated startup failure with an unrelated project selected. |
+| `GITHUB_ACTIONS=true bash scripts/payments/ci.sh` in a disposable test checkout | Fresh initialization passed. A replacement registration was blocked by both HTTP and database checks. Migration 003 preserved a populated ledger, refused deliberately conflicting history and passed rollback and reapplication. |
 | [Browser exercise](../scripts/payments/browser.cjs) | Desktop Chrome sign-in, account navigation, registration, missed fee notification, reconciliation, reload and 390 px receipt layout. Third-party browser requests blocked. See linked images and video. |
 
 The images and clip show the first passing run. After adding the per-season eligibility check, the same Chrome journey passed again alongside the cross-league denial test and populated rollback.

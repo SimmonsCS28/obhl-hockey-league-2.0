@@ -2,7 +2,7 @@
 # Always use a disposable project. No Stripe credentials or external payment endpoints.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-project="obhl-stripe-fixture-$$"
+project="obhl-stripe-fixture-$(openssl rand -hex 16)"
 # Never reuse an operator's local or sandbox credentials for an offline test.
 for name in PAYMENTS_DB_PASSWORD PAYMENTS_DEMO_PASSWORD JWT_SECRET INTERNAL_SERVICE_KEY; do
   value=$(openssl rand -hex 32)

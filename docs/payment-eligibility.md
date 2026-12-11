@@ -6,6 +6,8 @@ A member needs an active account, an explicit eligibility row for the original l
 
 The gateway checks eligibility before creating or retrying a provider session and before returning a hosted checkout link. It checks again after the provider round trip. The mock provider checks under a database lock before simulating a payment. An interrupted mock reservation can resume directly from its existing controls. Its reservation ID retrieves or creates the same provider session before applying the simulated outcome.
 
+A pending or confirmed registration belongs to the original member and season even if an operator changes its offer. The account hides a conflicting replacement and retains the original history. Direct requests for another registration in that season return a conflict. The database also enforces this rule. A failed or expired attempt permits a later registration. Separate fees keep their own offer-level guard.
+
 ## If access changes mid-checkout
 
 * A closed season, paused offer or removed eligibility blocks a fresh checkout and further handoffs. A pending row remains visible in the owner's history. An already-open hosted link can still work until the provider closes it. An in-flight provider call can also finish after access changes. Stop distribution and have the approved operator locate and expire outstanding sessions through the provider if required. This prototype does not remotely revoke links.
@@ -15,6 +17,6 @@ The gateway checks eligibility before creating or retrying a provider session an
 
 ## Reproduce the checks
 
-Use the [fresh default mock stack](payments.md) with the Docker Compose CLI, project `obhl-payments-demo` and generated `scripts/payments/.env`. Run `python3 scripts/payments/smoke.py` from the repository root. This test temporarily pauses the synthetic ice fee and clears one pending attachment in the disposable fixture. It checks denial, recovery of the same session and repeated reconciliation. It requires a fresh practice ledger and never targets the sandbox overlay.
+Use the [fresh default mock stack](payments.md) with the Docker Compose CLI, project `obhl-payments-demo` and generated `scripts/payments/.env`. Run `python3 scripts/payments/smoke.py` from the repository root. Run it without other writers. This test temporarily replaces the registration offer, pauses the synthetic ice fee and clears one pending attachment in the disposable fixture. It checks replacement denial at both the API and database while pending and paid, recovery of the same session and repeated reconciliation. It requires a fresh practice ledger and never targets the sandbox overlay.
 
 Run `bash scripts/payments/offline-stripe.sh` for the [loopback adapter checks](stripe-test.md). They pause an offer after a lost create response, close a season after attachment, revoke eligibility before signed delivery, and verify that the prior payment can still be recorded.
