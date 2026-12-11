@@ -2,6 +2,8 @@
 
 Open a game as a skater and tap **Going** or **Out**. A player sees their own team’s game headcount. Each GM can compare team counts and view the names and replies on their own team. This standalone review app uses two synthetic opponents and two games.
 
+[Watch the narrated review](evidence/review.mp4) · [Captions](evidence/review.srt)
+
 ## Run locally
 
 Use a JDK 17 or later with `java` and `javac` on your PATH. From the repository root, run the following command and open [the local game](http://127.0.0.1:18761/).
