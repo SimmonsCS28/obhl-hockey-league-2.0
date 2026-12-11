@@ -30,6 +30,8 @@ OBHL_GOALIE_DATA="$(mktemp -d)" OBHL_GOALIE_OFFER_SECONDS=4 \
 
 ## Evidence
 
+[Watch the narrated goalie review](evidence/review.mp4) · [Captions](evidence/review.srt)
+
 [Browser walkthrough](evidence/goalie-walkthrough.mp4) · [Ranked pool](evidence/goalie-ranked.png) · [Recipient inbox](evidence/goalie-invitation.png) · [Confirmed game](evidence/goalie-confirmed.png) · [390px phone layout](evidence/goalie-phone.png)
 
 The walkthrough uses the actual loopback HTTP server, a fresh on-disk fixture, and Chrome. The 13 tests cover domain rules and persistence, including cross-account replies, duplicate delivery suppression, expiry, cutoff and escalation. To repeat the browser capture with Playwright installed, run `node prototypes/goalie-replacement/tests/walkthrough.cjs` against a running fresh server. The driver writes screenshots and a WebM. The attached MP4 is a transcode. A phone-sized browser viewport was used for the phone screenshot.
