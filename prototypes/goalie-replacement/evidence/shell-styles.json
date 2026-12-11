@@ -1,0 +1,37 @@
+{
+  ".cc-header": {
+    "height": 75,
+    "font": "Saira, system-ui, sans-serif",
+    "size": "16px",
+    "weight": "400",
+    "color": "rgb(234, 238, 242)"
+  },
+  ".cc-header-logo": {
+    "height": 42,
+    "font": "Saira, system-ui, sans-serif",
+    "size": "16px",
+    "weight": "500",
+    "color": "rgb(234, 238, 242)"
+  },
+  ".cc-wordmark-top": {
+    "height": 20,
+    "font": "\"Saira Condensed\", system-ui, sans-serif",
+    "size": "22px",
+    "weight": "900",
+    "color": "rgb(255, 255, 255)"
+  },
+  ".cc-banner-title": {
+    "height": 48,
+    "font": "\"Saira Condensed\", system-ui, sans-serif",
+    "size": "52px",
+    "weight": "900",
+    "color": "rgb(255, 255, 255)"
+  },
+  ".cc-role-tab": {
+    "height": 36,
+    "font": "\"Saira Condensed\", system-ui, sans-serif",
+    "size": "14px",
+    "weight": "800",
+    "color": "rgb(11, 12, 15)"
+  }
+}
