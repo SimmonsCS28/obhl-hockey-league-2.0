@@ -30,10 +30,10 @@ The other manager denies the request.
 A denial alone leaves the game result open.
 
 8
-00:00:25,132 --> 00:00:30,021
-The Otters’ manager can still field Jamie by
+00:00:25,132 --> 00:00:30,323
+The Otters’ manager can let Jamie skate by
 explicitly confirming a forfeit.
 
 9
-00:00:30,021 --> 00:00:33,281
-That records a one-to-zero win for the Herons.
+00:00:30,323 --> 00:00:32,918
+The Herons receive a one-to-zero win.
