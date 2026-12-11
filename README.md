@@ -2,6 +2,12 @@
 
 A comprehensive hockey league management system built with microservices architecture.
 
+## Try registration and fees locally
+
+**See the Stripe handoff without an account.** Run `bash scripts/payments/walkthrough.sh` from this branch with Docker Compose, Java 21, Node 22, Python 3 and Chrome. The [interactive walkthrough](docs/stripe-walkthrough.md) opens OBHL and a clearly labeled local checkout simulator. [Watch the recording](docs/demos/payments/stripe-walkthrough/walkthrough.mp4). For the hosted design itself, open [Stripe’s official Checkout demo](https://checkout.stripe.dev/) separately.
+
+Follow the [payment rehearsal guide](docs/payments.md) for a disposable Docker stack, synthetic logins, checks and rollback. Start with `git switch codex/obhl-payments`. The normal stack leaves checkout disabled. The default simulator needs no account. The [optional Stripe sandbox guide](docs/stripe-test.md) covers offline tests, approval, later activation and rollback. Live payments are unsupported.
+
 ## Architecture
 
 [Data model ERD and multi-league architecture](arch/README.md#data-model-erd)
