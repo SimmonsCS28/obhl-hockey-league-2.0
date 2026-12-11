@@ -2,14 +2,15 @@ package com.obhl.gateway.controller;
 
 import java.util.Map;
 
+import com.obhl.gateway.config.RestTemplateConfig;
 import com.obhl.gateway.observability.Correlation;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.lang.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -28,22 +29,14 @@ public class SeasonProxyController {
 
         private final RestTemplate restTemplate;
 
-        @Autowired(required = false)
-        void instrument(Correlation correlation) {
-            correlation.instrument(restTemplate);
-        }
-
         @Value("${league.service.url:http://localhost:8001}")
         private String leagueServiceUrl;
 
         @Value("${api.v1.prefix}")
         private String apiV1Prefix;
 
-        public SeasonProxyController() {
-                // Use HttpComponentsClientHttpRequestFactory to support PATCH method
-                // Java's default HttpURLConnection doesn't support PATCH
-                this.restTemplate = new RestTemplate(
-                                new org.springframework.http.client.HttpComponentsClientHttpRequestFactory());
+        public SeasonProxyController(@Nullable Correlation correlation) {
+                this.restTemplate = RestTemplateConfig.proxyClient(correlation);
         }
 
         /**

@@ -3,16 +3,16 @@ package com.obhl.gateway.controller;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
+import com.obhl.gateway.config.RestTemplateConfig;
 import com.obhl.gateway.observability.Correlation;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.lang.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -56,11 +56,6 @@ public class TournamentProxyController {
 
     private final RestTemplate restTemplate;
 
-    @Autowired(required = false)
-    void instrument(Correlation correlation) {
-        correlation.instrument(restTemplate);
-    }
-
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${league.service.url:http://localhost:8001}")
@@ -69,10 +64,10 @@ public class TournamentProxyController {
     @Value("${api.v1.prefix}")
     private String apiV1Prefix;
 
-    public TournamentProxyController() {
+    public TournamentProxyController(@Nullable Correlation correlation) {
         // Apache HttpComponents rather than the JDK default, which cannot do PATCH -- and PATCH is
         // how the tournament admin saves every edit.
-        this.restTemplate = new RestTemplate(new HttpComponentsClientHttpRequestFactory());
+        this.restTemplate = RestTemplateConfig.proxyClient(correlation);
     }
 
     @RequestMapping(value = "/**", method = { RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT,

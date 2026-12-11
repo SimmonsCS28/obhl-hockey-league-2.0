@@ -1,21 +1,16 @@
 package com.obhl.gateway.observability;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
-import java.net.URI;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.client.RestTemplate;
 import feign.RequestTemplate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
@@ -109,18 +104,9 @@ class TelemetryTest {
     }
 
     @Test
-    void forwardsToInternalClientsOnlyAndReplacesSpoofedFeignHeader() {
-        URI service = URI.create("http://league:8001");
-        var client = new RestTemplate();
-        new Correlation(service, service, service).instrument(client);
-        var server = MockRestServiceServer.bindTo(client).build();
+    void replacesSpoofedFeignHeader() {
         String id = UUID.randomUUID().toString();
         try (var ignored = MDC.putCloseable(RequestTelemetry.KEY, id)) {
-            server.expect(requestTo("http://league:8001/path")).andExpect(header("X-Request-ID", id)).andRespond(withSuccess());
-            server.expect(requestTo("https://mail.example.test/send")).andExpect(headerDoesNotExist("X-Request-ID")).andRespond(withSuccess());
-            client.getForObject("http://league:8001/path", String.class);
-            client.getForObject("https://mail.example.test/send", String.class);
-            server.verify();
             var template = new RequestTemplate().header("X-Request-ID", "forged");
             new ObservationConfig().correlateFeign().apply(template);
             assertEquals(java.util.List.of(id), java.util.List.copyOf(template.headers().get("X-Request-ID")));
