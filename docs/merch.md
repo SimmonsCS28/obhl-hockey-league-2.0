@@ -118,3 +118,18 @@ Evidence covers desktop Chrome and resized viewports. Physical phones, other bro
 [Watch the captioned walkthrough](demos/merch/narrated.mp4) · [Read the timed transcript](demos/merch/narrated.srt)
 
 The walkthrough uses a locally generated blend of the Michael and Fenrir synthetic voices from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). The captions follow the narration. Some parts of the original recording play more slowly or pause so you can see the result. The original silent capture remains available above.
+
+## Returning to the store with browser Back
+
+The local Chrome check starts with a mock order awaiting pickup prep. After leaving the store and using Back with the same login, the restored page fetches the current order history and shows **Ready for pickup**. A login change still prompts an explicit account reload. Neither return submits an order. The test uses the built storefront and synthetic read-only responses.
+
+[Store screenshot after Back](demos/merch/browser-back/restored.png) · [Browser recording](demos/merch/browser-back/back-navigation.mp4) · [Regression issue #126](https://github.com/SimmonsCS28/obhl-hockey-league-2.0/issues/126)
+
+From the repository root, with the frontend dependencies, Chrome and Playwright installed as above, run the following commands. Pass an optional output directory to the browser check to save screenshots and a silent MP4 with ffmpeg.
+
+```sh
+VITE_MERCH_DEMO=true npm --prefix frontend run build
+NODE_PATH="$tools/node_modules" node scripts/tests/account-back.cjs merch
+```
+
+The screenshots and video use the [OBHL Saira font bundle](https://github.com/SimmonsCS28/obhl-hockey-league-2.0/tree/5aa4f060f120a994ae2257facb804852107ac91a/prototypes/obhl-web-assets/fonts). To reproduce their typography while offline, set `OBHL_REVIEW_FONTS_DIR` to that local directory. CI runs the same navigation check with system fallback fonts.

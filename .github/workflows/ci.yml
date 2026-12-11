@@ -77,6 +77,13 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Verify browser Back refreshes the store order history
+        env:
+          VITE_MERCH_DEMO: 'true'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/obhl-review-browser" --no-fund --no-audit playwright@1.65.2
+          npm run build
+          NODE_PATH="$RUNNER_TEMP/obhl-review-browser/node_modules" node ../scripts/tests/account-back.cjs merch
 
   repository:
     name: Repository checks
