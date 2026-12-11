@@ -21,3 +21,12 @@ without charging again.
 5
 00:00:17,188 --> 00:00:20,285
 Refresh the page, and both receipts are still there.
+
+6
+00:00:21,262 --> 00:00:25,574
+Cole, if we lose contact halfway
+through, remember our safe word.
+
+7
+00:00:26,039 --> 00:00:27,130
+Reconcile.

@@ -47,3 +47,12 @@ I'll tap Check status.
 00:00:47,388 --> 00:00:50,911
 There's the missing payment.
 Both receipts survive a refresh.
+
+12
+00:00:53,695 --> 00:00:57,389
+Cole, that was a pretty smooth
+finish. And we used protection.
+
+13
+00:00:57,854 --> 00:00:59,777
+Against duplicate charges.
