@@ -17,6 +17,14 @@ but you still need to pick it up.
 At the rink, staff can mark it ready, then collected.
 
 5
-00:00:14,622 --> 00:00:19,318
-The receipt shows payment and pickup.
-Sadly, the hat is still imaginary.
+00:00:14,622 --> 00:00:17,185
+The receipt shows payment and pickup separately.
+
+6
+00:00:18,228 --> 00:00:19,703
+Smooth pickup, Cole.
+
+7
+00:00:20,168 --> 00:00:24,438
+Usually you buy someone dinner before
+they go home in your sweatshirt.
