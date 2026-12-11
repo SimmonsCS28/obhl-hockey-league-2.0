@@ -4,34 +4,31 @@ import com.obhl.gateway.util.JwtUtil;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Profile;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
-/** Reject old tokens if a renamed member's username was reassigned, including at the pickup counter. */
+/** Carry the signed account ID into the store. A username can change during a request. */
 @Component
 @Profile("merch-demo")
 public class MerchIdentity {
+    public record Account(long id, String username) {}
+
     private final HttpServletRequest request;
     private final JwtUtil tokens;
-    private final JdbcTemplate db;
 
-    public MerchIdentity(HttpServletRequest request, JwtUtil tokens, JdbcTemplate db) {
+    public MerchIdentity(HttpServletRequest request, JwtUtil tokens) {
         this.request = request;
         this.tokens = tokens;
-        this.db = db;
     }
 
-    public boolean matches(Authentication auth) {
+    public Account require(Authentication auth) {
         String header = request.getHeader("Authorization");
-        if (header == null || !header.startsWith("Bearer ")) return false;
+        if (header == null || !header.startsWith("Bearer ")) throw new AccessDeniedException("Account unavailable.");
         try {
-            long id = tokens.extractAccountId(header.substring(7));
-            return Boolean.TRUE.equals(db.queryForObject(
-                    "SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND username=? AND is_active)",
-                    Boolean.class, id, auth.getName()));
+            return new Account(tokens.extractAccountId(header.substring(7)), auth.getName());
         } catch (JwtException | IllegalArgumentException invalid) {
-            return false;
+            throw new AccessDeniedException("Account unavailable.");
         }
     }
 }

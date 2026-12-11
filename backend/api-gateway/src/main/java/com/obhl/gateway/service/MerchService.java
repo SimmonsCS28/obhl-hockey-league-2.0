@@ -1,5 +1,6 @@
 package com.obhl.gateway.service;
 
+import com.obhl.gateway.service.MerchIdentity.Account;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.context.annotation.Profile;
@@ -65,18 +66,37 @@ public class MerchService {
         return List.copyOf(lines.values());
     }
 
-    private long member(String username, boolean lock) {
-        return db.queryForList("SELECT id FROM users WHERE username=? AND is_active" +
-                (lock ? " FOR UPDATE" : ""), Long.class, username).stream().findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Account unavailable."));
+    private static ResponseStatusException unavailable() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, "Account unavailable.");
+    }
+
+    // Never resolve an owner by username alone, even after successful authentication.
+    private long member(Account account, boolean lock) {
+        return db.queryForList("SELECT id FROM users WHERE id=? AND username=? AND is_active" +
+                (lock ? " FOR UPDATE" : ""), Long.class, account.id(), account.username()).stream().findFirst()
+                .orElseThrow(MerchService::unavailable);
+    }
+
+    // The shared filter resolves roles by username. Confirm global ADMIN for this signed ID too.
+    private void requireAdmin(Account account) {
+        if (!Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM users u
+                    JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
+                    WHERE u.id=? AND u.username=? AND u.is_active AND r.name='ADMIN')
+                """, Boolean.class, account.id(), account.username()))) throw unavailable();
+    }
+
+    public List<Product> catalog(Account account) {
+        member(account, false);
+        return CATALOG;
     }
 
     @Transactional
-    public Order checkout(String username, Checkout request) {
+    public Order checkout(Account account, Checkout request) {
         if (request == null || request.attempt() == null) throw badCart();
         var lines = price(request.items());
         // Serialize a member's retry with the first transaction, including its line inserts.
-        long user = member(username, true);
+        long user = member(account, true);
         var previous = db.query("SELECT id, simulate_decline FROM merch_orders WHERE user_id=? AND attempt=?",
                 (r, i) -> Map.entry(r.getObject(1, UUID.class), r.getBoolean(2)), user, request.attempt());
         if (!previous.isEmpty()) {
@@ -101,11 +121,12 @@ public class MerchService {
         return get(id);
     }
 
-    public List<Order> history(String username) {
-        return orders("WHERE user_id=? ORDER BY created_at DESC LIMIT 50", member(username, false));
+    public List<Order> history(Account account) {
+        return orders("WHERE user_id=? ORDER BY created_at DESC LIMIT 50", member(account, false));
     }
 
-    public List<Order> queue() {
+    public List<Order> queue(Account account) {
+        requireAdmin(account);
         return orders("WHERE order_status='OPEN' ORDER BY created_at LIMIT 50");
     }
 
@@ -134,17 +155,18 @@ public class MerchService {
     }
 
     @Transactional
-    public Order cancel(String username, UUID id) {
+    public Order cancel(Account account, UUID id) {
         int changed = db.update("""
                 UPDATE merch_orders SET order_status='CANCELLED', payment='MOCK_VOID', fulfillment='STOPPED'
                 WHERE id=? AND user_id=? AND order_status='OPEN' AND fulfillment='QUEUED'
-                """, id, member(username, false));
+                """, id, member(account, false));
         if (changed != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No cancellable order found.");
         return get(id);
     }
 
     @Transactional
-    public Order advance(UUID id, Action action) {
+    public Order advance(Account account, UUID id, Action action) {
+        requireAdmin(account);
         // Compare-and-set prevents a stale counter screen from skipping pickup or reviving a cancellation.
         String update = switch (action) {
             case READY -> "SET fulfillment='READY' WHERE id=? AND fulfillment='QUEUED'";

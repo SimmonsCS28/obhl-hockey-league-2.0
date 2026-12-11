@@ -44,7 +44,7 @@ For code rollback, remove the profile and frontend flag, restart the gateway and
 
 The repository serves a React app via Nginx and runs a Spring gateway with PostgreSQL on the Compose host. The demo reuses the account shell, bearer authentication, JDBC transactions and database. It adds no always-on service or scheduled worker. It is league-wide and independent of season selection, registrations, shifts and fees.
 
-- `GET /api/v1/merch/catalog` returns a fixed sample catalog. The gateway checks the signed subject against the active account as well as the existing authentication filter. Requests require a signed-in user. A global ADMIN role is required for the queue. League administrators alone cannot read it.
+- `GET /api/v1/merch/catalog` returns a fixed sample catalog. The gateway carries the signed account ID into every store operation and checks that it still matches the active login. Receipts and orders use that ID. If a username changes hands, the old session cannot act as the new owner. Queue access also requires the global ADMIN role on that same account. League administrators alone cannot read it.
 - A store tab binds requests to the account and token it opened with. If another tab changes the login, the store hides receipts, pickup controls and the cart and requires a reload. It checks again immediately before sending, even if the browser delayed the storage notification. Leaving the page aborts outstanding requests and discards late responses. A request already accepted by the server may still finish for the original account. Check its history before retrying.
 - `POST /api/v1/merch/orders` takes an attempt UUID, SKU and quantity lines and a mock decline toggle. Server prices in integer USD cents determine the total. The gateway rejects unavailable or duplicate variants, limits each variant to five and each cart to ten, and saves line names, sizes and prices with the order in one transaction. Extra client owner or price fields have no authority.
 - The member row lock and unique member/attempt pair serialize retries. An identical retry returns the saved receipt. Reusing a key with different contents returns 409. The cart and retry key live in page memory. After a lost response, retry unchanged or check history before rebuilding a cart. A page reload starts a fresh cart.
@@ -87,10 +87,12 @@ Local checks on December 10, 2026 used synthetic accounts and a clean PostgreSQL
 
 | Command from repository root | Local result |
 | --- | --- |
-| `(cd backend/api-gateway && bash gradlew --max-workers=2 test bootJar)` | 139 tests passed, including disabled routes, security, pricing and transitions. JAR built. |
+| `(cd backend/api-gateway && bash gradlew --max-workers=2 test bootJar)` | 140 tests passed, including disabled routes, security, pricing and transitions. JAR built. |
 | `(cd frontend && npm ci && npm run lint && npm test && npm run build && VITE_MERCH_DEMO=true npm run build)` | Node 22, 36 tests passed, 14 existing lint warnings, both builds passed with bundle-size warnings. |
 | `bash scripts/merch/demo.sh --check` | Passed actual JWT login, cross-account denial, staff enforcement, server pricing, unavailable items, four concurrent retries, stale transitions, cancellation, wrong-database guard, rollback and reapply. Requires Python 3. |
 | `node scripts/merch/browser.cjs` with setup below | Chrome exercised account navigation, cart, mock checkout, staff preparation and collection, member refresh and decline. Checked horizontal fit at 320, 390, 768 and 1440 CSS pixels. |
+
+The [account reassignment test](../backend/api-gateway/src/test/java/com/obhl/gateway/service/MerchServiceTest.java) changes the login owner after authentication and before the store operation. It verifies that the stale session cannot read history, order, cancel or operate the pickup queue. The original receipt still belongs to the correct member. Run the gateway tests above to repeat this check. The disposable PostgreSQL exercise also passed after this change. The recordings show the earlier user interface and do not demonstrate this server check.
 
 A separate Chrome regression reproduced a stale member tab placing a mock order under the next signed-in account before the fix. After the fix, `node scripts/merch/account-switch.cjs` passed with both normal and delayed storage notifications. No stale order request was sent. The old member history and admin pickup queue disappeared on account changes. The original screenshots and recording predate this guard. The normal checkout journey was rerun after the fix.
 

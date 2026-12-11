@@ -19,18 +19,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(MerchController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, MerchIdentity.class})
 @ActiveProfiles("merch-demo")
 class MerchControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean MerchService store;
     @MockitoBean JwtUtil jwt;
-    @MockitoBean(name="merchIdentity") MerchIdentity identity;
     @MockitoBean(name="membershipService") MembershipService memberships;
     @MockitoBean LeagueScopeResolver scopes;
     private final String root = "/api/v1/merch";
 
-    @Test void anonymousAndMismatchedSubjectsAreDenied() throws Exception {
+    @Test void anonymousAndMissingSubjectsAreDenied() throws Exception {
         mvc.perform(get(root + "/orders")).andExpect(status().isUnauthorized());
         mvc.perform(get(root + "/orders").with(user("renamed"))).andExpect(status().isForbidden());
         mvc.perform(get(root + "/queue").with(user("renamed").roles("ADMIN"))).andExpect(status().isForbidden());
@@ -38,13 +37,14 @@ class MerchControllerTest {
     }
 
     @Test void orderOwnerComesFromLoginAndQueueRequiresGlobalAdmin() throws Exception {
-        when(identity.matches(any())).thenReturn(true);
-        mvc.perform(get(root + "/orders?userId=99").with(user("sam"))).andExpect(status().isOk());
-        verify(store).history("sam");
+        when(jwt.extractAccountId("member")).thenReturn(17L);
+        when(jwt.extractAccountId("staff")).thenReturn(42L);
+        mvc.perform(get(root + "/orders?userId=99").header("Authorization", "Bearer member").with(user("sam"))).andExpect(status().isOk());
+        verify(store).history(new MerchIdentity.Account(17, "sam"));
         var path = root + "/queue/" + UUID.randomUUID() + "/READY";
-        mvc.perform(get(root + "/queue").with(user("sam"))).andExpect(status().isForbidden());
-        mvc.perform(post(path).with(user("sam").roles("LEAGUE_ADMIN"))).andExpect(status().isForbidden());
-        mvc.perform(post(path).with(user("kit").roles("ADMIN"))).andExpect(status().isOk());
-        verify(store).advance(any(), eq(MerchService.Action.READY));
+        mvc.perform(get(root + "/queue").header("Authorization", "Bearer member").with(user("sam"))).andExpect(status().isForbidden());
+        mvc.perform(post(path).header("Authorization", "Bearer member").with(user("sam").roles("LEAGUE_ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(post(path).header("Authorization", "Bearer staff").with(user("kit").roles("ADMIN"))).andExpect(status().isOk());
+        verify(store).advance(eq(new MerchIdentity.Account(42, "kit")), any(), eq(MerchService.Action.READY));
     }
 }
