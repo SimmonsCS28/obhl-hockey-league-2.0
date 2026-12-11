@@ -41,13 +41,15 @@ public final class Main {
             h.set("Cache-Control", "no-store");
             h.set("X-Content-Type-Options", "nosniff");
             h.set("Referrer-Policy", "same-origin");
-            h.set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+            h.set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
             if (!host.equals(x.getRequestHeaders().getFirst("Host"))) { sendText(x, 403, "Loopback host required"); return; }
             String method = x.getRequestMethod(), path = x.getRequestURI().getRawPath();
             try {
-                if ("GET".equals(method) && "/attendance.css".equals(path)) {
-                    try (var stream = Main.class.getResourceAsStream("/attendance.css")) {
-                        send(x, 200, "text/css", Objects.requireNonNull(stream).readAllBytes());
+                String assetType = assetType(path);
+                if ("GET".equals(method) && assetType != null) {
+                    try (var stream = Main.class.getResourceAsStream(path)) {
+                        if (stream == null) sendText(x, 404, "Asset not found");
+                        else send(x, 200, assetType, stream.readAllBytes());
                     }
                 } else if ("GET".equals(method) && "/".equals(path)) {
                     int game = game(params(x.getRequestURI().getRawQuery()));
@@ -61,6 +63,18 @@ public final class Main {
             catch (IllegalStateException e) { sendText(x, 409, e.getMessage()); }
             catch (IOException e) { sendText(x, 500, "Could not save this change. Reload and try again."); }
         }
+    }
+
+    private static String assetType(String path) {
+        if (path.equals("/attendance-navigation.js")) return "text/javascript";
+        if (Set.of("/site.css", "/attendance.css", "/brand/fonts/fonts.css").contains(path)) return "text/css";
+        if (path.matches("/brand/fonts/Saira(Condensed)?_(400Regular|500Medium|600SemiBold|700Bold|800ExtraBold|900Black)\\.ttf"))
+            return "font/ttf";
+        return switch (path) {
+            case "/assets/images/buzzard-logo.png" -> "image/png";
+            case "/assets/images/buzzard-full.jpg", "/assets/images/Hg5oI1.jpg" -> "image/jpeg";
+            default -> null;
+        };
     }
 
     private void post(HttpExchange x, String path) throws IOException {
@@ -125,7 +139,7 @@ public final class Main {
         send(x, code, "text/plain", message.getBytes(StandardCharsets.UTF_8));
     }
     private static void send(HttpExchange x, int code, String type, byte[] bytes) throws IOException {
-        x.getResponseHeaders().set("Content-Type", type + "; charset=utf-8");
+        x.getResponseHeaders().set("Content-Type", type.startsWith("text/") ? type + "; charset=utf-8" : type);
         x.sendResponseHeaders(code, bytes.length);
         x.getResponseBody().write(bytes);
     }

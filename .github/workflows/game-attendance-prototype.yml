@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - 'prototypes/game-attendance/**'
+      - 'prototypes/obhl-web-assets/**'
+      - 'frontend/src/styles/**'
+      - 'frontend/src/index.css'
+      - 'frontend/src/components/**/*.css'
+      - 'frontend/src/assets/images/**'
       - '.github/workflows/game-attendance-prototype.yml'
 permissions:
   contents: read

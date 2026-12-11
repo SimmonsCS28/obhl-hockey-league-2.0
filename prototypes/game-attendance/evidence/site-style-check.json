@@ -1,0 +1,111 @@
+{
+  "baseline": "0a4117e7e7c2b9273404e83631bb5989602f38a1",
+  "comparison": "Local Chrome, synthetic accounts, year-round theme. Each difference lists the original value followed by the prototype value. Active tabs were compared with active tabs. Layout height can depend on the rendered content.",
+  "views": [
+    {
+      "feature": "attendance",
+      "role": "preview",
+      "errors": [],
+      "actual": {
+        "props": {
+          ".obi-header": {
+            "height": 75,
+            "font": "Saira, system-ui, sans-serif",
+            "size": "16px",
+            "weight": "400",
+            "color": "rgb(234, 238, 242)",
+            "background": "rgba(11, 12, 15, 0.92)"
+          },
+          ".obi-brand-logo": {
+            "height": 42,
+            "font": "Saira, system-ui, sans-serif",
+            "size": "16px",
+            "weight": "500",
+            "color": "rgb(234, 238, 242)",
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          ".obi-wordmark-top": {
+            "height": 20,
+            "font": "\"Saira Condensed\", system-ui, sans-serif",
+            "size": "22px",
+            "weight": "900",
+            "color": "rgb(255, 255, 255)",
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          ".obi-gd-title": {
+            "height": 31,
+            "font": "\"Saira Condensed\", system-ui, sans-serif",
+            "size": "34px",
+            "weight": "900",
+            "color": "rgb(255, 255, 255)",
+            "background": "rgba(0, 0, 0, 0)"
+          }
+        },
+        "logoLoaded": true,
+        "fonts": [
+          "Saira",
+          "Saira Condensed"
+        ],
+        "viewportWidth": 390,
+        "layoutWidth": 390
+      },
+      "differences": {}
+    },
+    {
+      "feature": "attendance",
+      "role": "gm",
+      "errors": [],
+      "actual": {
+        "props": {
+          ".obi-header": {
+            "height": 75,
+            "font": "Saira, system-ui, sans-serif",
+            "size": "16px",
+            "weight": "400",
+            "color": "rgb(234, 238, 242)",
+            "background": "rgba(11, 12, 15, 0.92)"
+          },
+          ".obi-brand-logo": {
+            "height": 42,
+            "font": "Saira, system-ui, sans-serif",
+            "size": "16px",
+            "weight": "500",
+            "color": "rgb(234, 238, 242)",
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          ".obi-wordmark-top": {
+            "height": 20,
+            "font": "\"Saira Condensed\", system-ui, sans-serif",
+            "size": "22px",
+            "weight": "900",
+            "color": "rgb(255, 255, 255)",
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          ".dash-banner": {
+            "height": 178,
+            "font": "Saira, system-ui, sans-serif",
+            "size": "16px",
+            "weight": "400",
+            "color": "rgb(234, 238, 242)",
+            "background": "rgb(14, 16, 20)"
+          }
+        },
+        "logoLoaded": true,
+        "fonts": [
+          "Saira",
+          "Saira Condensed"
+        ],
+        "viewportWidth": 1280,
+        "layoutWidth": 1280
+      },
+      "differences": {
+        ".dash-banner": {
+          "height": [
+            181,
+            178
+          ]
+        }
+      }
+    }
+  ]
+}

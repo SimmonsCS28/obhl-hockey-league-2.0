@@ -2,7 +2,7 @@
 
 Open a game as a skater and tap **Going** or **Out**. A player sees their own team’s game headcount. Each GM can compare team counts and view the names and replies on their own team. This standalone review app uses two synthetic opponents and two games.
 
-[Watch the narrated review](evidence/review.mp4) · [Captions](evidence/review.srt)
+[Watch the narrated walkthrough](evidence/review.mp4) · [Captions](evidence/review.srt) · [View the website’s mobile Game Preview on main](evidence/site-reference.png). The reference is from a local build of `0a4117e` with synthetic accounts and the year-round theme. [Original site and attendance screens side by side](evidence/site-comparison.png) · [Browser style measurements](evidence/site-style-check.json).
 
 ## Run locally
 
@@ -30,6 +30,14 @@ An empty data directory starts a new review. Game one begins at 7 pm Central on 
 
 The standalone server, role switcher and fixture live in `src/demo`. The player-substitute prototype can compile the shared Java source directory without including this demo server. Nothing in this project registers production routes or alters league data. Before production, Cole would need to approve the member identity binding, game and roster source, persistent storage and access rules, migration, privacy policy, rollout and rollback. The role switcher is a local simulation. The app accepts local same-origin form submissions and binds the active role to its current browser session and form.
 
+## Website styling
+
+The demo uses the checked-out website's year-round theme. The build reads the actual files beneath `frontend/src` (baseline `0a4117e`). [PublicLayout](../../frontend/src/components/PublicLayout.jsx) supplies the buzzard masthead and wordmark. The player page follows [GamePreview](../../frontend/src/components/public/GamePreview.jsx), with its arena image, gold-underlined hero and dark detail card. The date links use the schedule's chip classes.
+
+The GM view follows the signed-in [Dashboard](../../frontend/src/components/user/Dashboard.jsx), which embeds [GMTeam](../../frontend/src/components/gm/GMTeam.jsx) under Team Management. Its welcome banner, section navigation, roster rows, positions and statuses use the website's CSS. The local menu contains only destinations provided by this prototype. The synthetic role switcher is a review control.
+
+[scripts/package-site.sh](scripts/package-site.sh) packages the current theme tokens, shared primitives, global styles, component styles and images. The stylesheet remains byte-for-byte intact through concatenation. The small local stylesheet handles attendance-specific layout, touch target sizing and the compact header at 320px. [The shared font bundle](../obhl-web-assets/fonts/README.md) serves the website's Saira and Saira Condensed families from this same origin. Changes to the source files flow into the next local run.
+
 ## Verify
 
 Run the Java core checks and local HTTP integration tests with a JDK and Python 3.9+.
@@ -42,6 +50,6 @@ The suite checks duplicate submissions, counted and excluded positions, game iso
 
 [Phone player screenshot](evidence/player-going-phone.png) · [Desktop GM screenshot](evidence/herons-gm-desktop.png) · [Silent browser walkthrough](evidence/attendance-walkthrough.mp4)
 
-The browser recording goes from a six-skater game to seven, switches into the private GM roster, opens the following game, and returns to the saved reply. The phone screenshot was captured at 390 × 844 in Chrome. The desktop browser was 1200 × 900 with a full-page screenshot. The capture also checks a 320px viewport, an above-the-fold 48px Going target, persisted reload, Back navigation, and zero external page requests. Native device and production sign-in remain unverified.
+The browser recording goes from a six-skater game to seven, switches into the private GM roster, opens the following game, and returns to the saved reply. The phone screenshot was captured at 390 × 844 in Chrome. The desktop browser was 1200 × 900 with a full-page screenshot. The capture also checks a 320px viewport, an above-the-fold 48px Going target, persisted reload, Back navigation, loaded Saira font faces, real bird and hero image, canonical gold accent, and zero external page requests. Native device and production sign-in remain unverified.
 
 For a fresh capture, start the demo with a new `ATTENDANCE_DATA_DIR`. The optional `scripts/capture.cjs` uses Node, Playwright (verified with 1.65.2), Chromium/Chrome, Playwright's video encoder, and ffmpeg on PATH. Make `playwright` resolvable by Node, then run `node prototypes/game-attendance/scripts/capture.cjs`. Set `ATTENDANCE_URL` to the localhost demo if using another port, `ATTENDANCE_CHROME` for an installed Chrome executable and `ATTENDANCE_EVIDENCE` for an alternate output directory. The capture updates only its local synthetic fixture.

@@ -53,8 +53,16 @@ def count(page, team="HERONS"):
 with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
     with server(data) as base:
         b = Browser(base)
-        assert count(b.get()) == 6 and "<table>" not in b.html
+        assert count(b.get()) == 6 and "<table" not in b.html
         assert "No reply" in b.html and "Undecided" not in b.html and "Maybe" not in b.html
+        assert "obi-wordmark-top" in b.html and "obi-gd-title" in b.html
+        for resource, mimetype in [("/site.css","text/css"), ("/assets/images/buzzard-logo.png","image/png"),
+                                   ("/assets/images/buzzard-full.jpg","image/jpeg"), ("/brand/fonts/fonts.css","text/css"),
+                                   ("/brand/fonts/Saira_400Regular.ttf","font/ttf"),
+                                   ("/brand/fonts/SairaCondensed_900Black.ttf","font/ttf")]:
+            with b.client.open(base + resource, timeout=3) as asset:
+                assert asset.headers.get_content_type() == mimetype and len(asset.read()) > 100
+
         assert b.html.count("type='submit' name='choice'") == 2
         assert "data-team='OTTERS'" not in b.html
         b.post("/rsvp", choice="UNDECIDED", status=400)
@@ -75,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
         b.post("/persona", persona="AWAY_GM")
         assert "Rory Chen" in b.html and "Kai Lin" not in b.html
         b.post("/persona", persona="AWAY_PLAYER")
-        assert "<table>" not in b.html and "Rory Chen" not in b.html
+        assert "<table" not in b.html and "Rory Chen" not in b.html
         b.post("/rsvp", game=2, choice="OUT")
         assert "aria-pressed='true'" in b.html and count(b.html, "OTTERS") == 0
     snapshot = Path(data) / "attendance.properties"
@@ -87,7 +95,7 @@ with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
         assert "No reply" in b.get(2) and count(b.html) == 0
         assert "rsvp.2.HERONS.101=" not in snapshot.read_text()
         b.post("/persona", game=2, persona="HOME_GM")
-        assert re.search(r"Avery Park</td><td>Defense</td><td><span class='reply none'>No reply", b.html)
+        assert re.search(r"Avery Park</td>.*?</td><td><span[^>]+>No reply", b.html)
         b.post("/persona", game=2, persona="AWAY_PLAYER")
-        assert "out' aria-live='polite'>Out" in b.html
+        assert "dash-commit-status--declined' aria-live='polite'>Out" in b.html
 print("HTTP checks passed for role privacy, 6-to-7 RSVP, replay, game isolation, stale tabs, invalid writes and restart")
