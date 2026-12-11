@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Game night · OBHL</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to game night</a>
+    <header class="mast">
+      <div class="mast-inner">
+        <div class="identity">
+          <svg viewBox="0 0 50 50" aria-hidden="true">
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              d="M6 9h38v20L25 43 6 29Z"
+            />
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              d="m13 17 10 12 14-14M15 29l7-1"
+            />
+            <path fill="currentColor" d="M28 31h9v3h-9z" />
+          </svg>
+          <div><b>OBHL</b><span>GAME OPERATIONS</span></div>
+        </div>
+        <div class="session">
+          <span class="sandbox"><i></i>Local demo</span><span id="who"></span>
+        </div>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="page-head">
+        <div>
+          <p class="overline">
+            Old Buzzard Hockey League <span>/</span> Game day
+          </p>
+          <h1 id="page-title">Game night</h1>
+          <p class="intro" id="lede">
+            Attendance and coverage for your next game.
+          </p>
+        </div>
+      </div>
+      <div id="notice" role="status" aria-live="polite"></div>
+      <section id="app" aria-label="Game night workspace">
+        <p>Loading the local workspace…</p>
+      </section>
+      <div class="foot">
+        <span>OBHL · Local review environment</span
+        ><span>Fictional people and games. No messages are delivered.</span>
+      </div>
+    </main>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

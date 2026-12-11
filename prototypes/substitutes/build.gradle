@@ -1,0 +1,26 @@
+plugins {
+    id 'application'
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.21.4'
+    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.4'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+application { mainClass = 'com.obhl.demo.substitutes.LocalServer' }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+test { useJUnitPlatform() }
+
+// The three runnable workstreams compile the same attendance and goalie rules.
+tasks.named('compileJava') {
+    source(file('../game-attendance/src/main/java/com/obhl/attendance/Attendance.java'))
+    source(file('../goalie-replacement/src/main/java/com/obhl/gateway/substitutes/SubstituteWorkflow.java'))
+}
