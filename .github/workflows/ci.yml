@@ -103,7 +103,18 @@ jobs:
       - name: Exercise Stripe test Checkout against an offline HTTP fixture
         run: bash scripts/payments/offline-stripe.sh
       - name: Verify the offline browser handoff, signed callback and recovery
-        run: bash scripts/payments/walkthrough.sh verify
+        env:
+          NODE_PATH: ${{ runner.temp }}/obhl-review-browser/node_modules
+        run: |
+          npm install --prefix "$RUNNER_TEMP/obhl-review-browser" --no-fund --no-audit playwright@1.65.2
+          bash scripts/payments/walkthrough.sh verify
+      - name: Verify browser Back refreshes only the same account
+        env:
+          NODE_PATH: ${{ runner.temp }}/obhl-review-browser/node_modules
+          VITE_PAYMENT_DEMO: 'true'
+        run: |
+          npm --prefix frontend run build
+          node scripts/tests/account-back.cjs payments
 
   required:
     name: CI / required

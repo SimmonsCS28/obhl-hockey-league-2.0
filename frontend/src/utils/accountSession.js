@@ -36,6 +36,17 @@ export function openAccountSession(memberId, resource, onChange) {
         else if (event.key === 'user') current();
     }
 
+    function restore(event) {
+        if (event.persisted) {
+            // pagehide retired this view and its pending requests. Rehydrate the
+            // current login and fetch its history when browser Back restores it.
+            invalidate();
+            if (matches()) window.location.reload();
+        } else {
+            current();
+        }
+    }
+
     // Do not let a late 401 from this account dispatch the shared logout event
     // and erase the next account's login. Always send the original bearer.
     async function request(path = '', options = {}) {
@@ -56,7 +67,7 @@ export function openAccountSession(memberId, resource, onChange) {
     }
 
     window.addEventListener('storage', changed);
-    window.addEventListener('pageshow', current);
+    window.addEventListener('pageshow', restore);
     window.addEventListener('pagehide', invalidate);
     return {
         current,
@@ -64,7 +75,7 @@ export function openAccountSession(memberId, resource, onChange) {
         close() {
             controller.abort();
             window.removeEventListener('storage', changed);
-            window.removeEventListener('pageshow', current);
+            window.removeEventListener('pageshow', restore);
             window.removeEventListener('pagehide', invalidate);
         },
     };

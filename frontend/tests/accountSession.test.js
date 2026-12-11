@@ -75,3 +75,40 @@ test('leaving the route discards a late response', async t => {
     assert.equal(active.current(), false);
     assert.equal(invalidations(), 0);
 });
+
+test('browser Back reloads fresh history only when the original login still matches', async t => {
+    const { events, calls, active, invalidations } = tab(t);
+    let reloads = 0;
+    events.location = { reload: () => { reloads++; } };
+    const show = persisted => events.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+    show(false);
+    assert.equal(reloads, 0);
+
+    const pending = active.request('/account-action', { method: 'POST' });
+    events.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+    await assert.rejects(pending, /session changed/);
+    assert.equal(calls[0].options.signal.aborted, true);
+    show(true);
+    assert.equal(reloads, 1);
+    assert.equal(invalidations(), 1);
+    await assert.rejects(active.request(), /session changed/);
+    assert.equal(calls.length, 1);
+
+    active.close();
+    show(true);
+    assert.equal(reloads, 1);
+});
+
+test('browser Back after a changed or removed login leaves the retired account blocked', async t => {
+    const { events, calls, storage, login, active } = tab(t);
+    let reloads = 0;
+    events.location = { reload: () => { reloads++; } };
+    events.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+    login(2);
+    events.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    storage.clear();
+    events.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    assert.equal(reloads, 0);
+    await assert.rejects(active.request(), /session changed/);
+    assert.equal(calls.length, 0);
+});

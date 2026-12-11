@@ -47,3 +47,23 @@ Both isolated test commands passed against PostgreSQL 16. The browser assertions
 The [full validation notes](payments.md) cover the ordinary gateway suite, frontend checks, mock smoke test and rollback. The linked recording was captured during development. The browser verification was rerun after the account and eligibility checks were finalized.
 
 These checks do not validate an external Stripe account, current hosted rendering, real callback delivery, real funds or a roster change. For mock-only testing see [the practice stack](payments.md). For later, separately approved external testing see [the sandbox activation and rollback checklist](stripe-test.md). Cole’s PR review and the separate approvals in that checklist still apply.
+
+
+### Returning with browser Back
+
+The account stops outstanding requests when a browser document is left. If Chrome restores that document from its back-forward cache, the payments page compares the current sign-in with its original snapshot. An unchanged account reloads and reads current history. A changed account stays blocked until the member chooses **Reload account**. Checkout commands are never automatically replayed. [Issue #126](https://github.com/SimmonsCS28/obhl-hockey-league-2.0/issues/126)
+
+A separate December 11 browser test used the built frontend, two local synthetic identities and fixture history. The first read showed a pending registration. Back fetched the updated confirmed receipt for the same member. A second Back with a different sign-in showed the account-change notice and sent no replacement-account request. The test recorded zero writes. This fixture exercises browser history and identity handling. The offline gateway walkthrough above exercises actual signature verification and reconciliation.
+
+[Pending registration](demos/payments/browser-back/before.png) · [Restored history](demos/payments/browser-back/restored.png) · [Changed account](demos/payments/browser-back/changed-account.png) · [Silent browser recording](demos/payments/browser-back/back-navigation.mp4)
+
+With Node 22, Chrome, frontend dependencies and a locally resolvable `playwright@1.65.2`, run the following from the repository root.
+
+```sh
+VITE_PAYMENT_DEMO=true npm --prefix frontend run build
+node scripts/tests/account-back.cjs payments
+```
+
+An optional final argument selects an output directory for screenshots and video. Recording additionally requires Playwright's video encoder and `ffmpeg` on PATH.
+
+For website-font evidence, set `OBHL_REVIEW_FONTS_DIR` to the reviewed `prototypes/obhl-web-assets/fonts` directory from the attendance branch. The fixture serves the bundled fonts locally and verifies that both Saira and Saira Condensed loaded. Ordinary regression runs can use browser fallback fonts.
