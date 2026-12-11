@@ -1,39 +1,43 @@
 1
-00:00:00,090 --> 00:00:05,807
-The Herons invite defense skaters rated six,
-including players from higher and lower leagues.
+00:00:00,090 --> 00:00:03,892
+The Herons invite defense skaters with a rating
+of six,
 
 2
-00:00:06,132 --> 00:00:07,036
-Pat volunteers.
+00:00:03,892 --> 00:00:06,554
+including candidates in higher and lower leagues.
 
 3
-00:00:07,036 --> 00:00:10,654
+00:00:06,882 --> 00:00:07,786
+Pat volunteers.
+
+4
+00:00:07,786 --> 00:00:11,404
 With seven skaters already going, approval is
 blocked.
 
-4
-00:00:10,965 --> 00:00:16,405
+5
+00:00:11,715 --> 00:00:17,155
 At six, both game managers can approve Pat for
 this game, bringing the Herons back to seven.
 
-5
-00:00:16,715 --> 00:00:18,848
+6
+00:00:17,465 --> 00:00:19,598
 Jamie volunteers for the Otters.
 
-6
-00:00:18,848 --> 00:00:21,408
+7
+00:00:19,598 --> 00:00:22,158
 The other manager denies the request.
 
-7
-00:00:21,408 --> 00:00:24,822
+8
+00:00:22,158 --> 00:00:25,572
 A denial alone leaves the game result open.
 
-8
-00:00:25,132 --> 00:00:30,323
+9
+00:00:25,882 --> 00:00:30,618
 The Otters’ manager can let Jamie skate by
 explicitly confirming a forfeit.
 
-9
-00:00:30,323 --> 00:00:32,918
+10
+00:00:30,923 --> 00:00:33,099
 The Herons receive a one-to-zero win.

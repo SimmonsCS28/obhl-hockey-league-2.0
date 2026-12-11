@@ -33,6 +33,11 @@ const reports = [],
     const p = await context.newPage();
     p.setDefaultTimeout(7500);
     p.on('pageerror', (e) => errors.push(e.message));
+    p.on('response', (response) => {
+      const path = new URL(response.url()).pathname;
+      if (/^\/(site|fonts)\//.test(path) && response.status() >= 400)
+        errors.push('Missing packaged site asset ' + path);
+    });
     p.on('request', (r) => {
       if (r.method() !== 'POST') return;
       const data = r.postDataJSON(),
@@ -64,7 +69,10 @@ const reports = [],
       reports.push(description);
     };
     async function login(id, initial = false) {
-      if (!initial) await btn('Change account').click();
+      if (!initial) {
+        if (!(await btn('Change account').isVisible())) await btn('Menu').click();
+        await btn('Change account').click();
+      }
       await p.getByLabel('Fictional account').selectOption(id);
       const changed = p.waitForResponse(
         (r) => new URL(r.url()).pathname === '/api/login',
@@ -99,6 +107,7 @@ const reports = [],
       return read();
     }
     async function shot(name, scope) {
+      await p.evaluate(() => document.fonts.ready);
       await hold();
       if (scope) {
         await scope.scrollIntoViewIfNeeded();
@@ -107,7 +116,7 @@ const reports = [],
     }
     const browse = async (t) => {
       await btn('Skater invitations').click();
-      await btn(t === 'home' ? 'Herons' : 'Otters').click();
+      await p.getByLabel('Requesting team', { exact: true }).selectOption(t);
     };
     const card = (name) =>
       p
@@ -210,9 +219,16 @@ const reports = [],
         );
         check(
           'An unanswered RSVP presents exactly Going and Out',
-          (await p.locator('.rsvp-actions button').allTextContents()).join(
-            '|',
-          ) === 'Going|Out',
+          (await p.locator('.rsvp-actions button').allTextContents()).join('|') ===
+            'Going|Out',
+        );
+        await p.evaluate(() => document.fonts.ready);
+        check(
+          'Player dashboard loads the league bird and both local Saira families',
+          await p.evaluate(() => document.querySelector('.obi-brand-logo').naturalWidth > 0 &&
+            !!document.querySelector('.dash-banner .dash-name') &&
+            ['Saira', 'Saira Condensed'].every((family) =>
+              [...document.fonts].some((font) => font.family.replace(/["']/g, '') === family && font.status === 'loaded'))),
         );
         await shot('member-next-game');
         s = await step('Going');
@@ -267,14 +283,13 @@ const reports = [],
         await login('home', true);
         let s = await read();
         check(
-          'GM roster groups distinguish only Going, Out and No reply',
-          (
-            await p.locator('.roster-lines .roster-row b').allTextContents()
-          ).join('|') === 'Going|Out|No reply',
+          'GM roster distinguishes Going, Out and No reply beside each named skater',
+          [...new Set(await p.locator('.roster-lines .reply').allTextContents())].sort().join('|') ===
+            'Going|No reply|Out',
         );
         await shot('gm-attendance');
         check(
-          'Home GM sees their named roster grouped by response and aggregate opponent attendance',
+          'Home GM sees the named roster and aggregate opponent attendance',
           T(s, 'home').roster?.length === 8 &&
             !T(s, 'away').roster?.length &&
             (await p.locator('.roster-lines').count()) === 1,

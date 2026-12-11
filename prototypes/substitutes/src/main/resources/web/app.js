@@ -2,8 +2,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const app = $('app'),
-    notice = $('notice'),
-    who = $('who');
+    notice = $('notice');
   let personas = [],
     state = null,
     active = 'attendance',
@@ -193,99 +192,85 @@
   const playerW = (s = side) =>
     state.playersByTeam?.[s] || state.workflows.player;
   const outcome = () => state.game.outcome;
+  function initials(name) {
+    return String(name).split(/ +/).map((part) => part[0]).slice(0, 2).join('');
+  }
+
+  function accountControl() {
+    if (!state) return '';
+    return `<div id="who" class="obi-user-pill"><span class="obi-pill-id is-active"><span class="obi-pill-avatar">${h(initials(state.me.name))}</span>
+      <span class="obi-pill-name"><span class="obi-pill-first">${h(state.me.name)}</span>
+      <span class="obi-pill-team">${h(pretty(state.me.role))}</span></span></span>
+      <button type="button" class="obi-pill-link" data-act="switch" aria-label="Change account">Change account</button></div>`;
+  }
+
+  function renderShell() {
+    const role = state?.me.role;
+    const coordinator = role === 'coordinator';
+    const header = $('chrome');
+    const banner = $('banner');
+    $('shell').className = coordinator ? 'cc-page' : 'obi-public-layout';
+    $('main').className = coordinator ? 'cc-content' : 'obi-container public-game';
+    const prefix = coordinator ? 'cc' : 'obi';
+    const account = accountControl();
+    const menu = coordinator ? account : state ? `<button type="button" class="obi-burger" aria-label="Menu" aria-expanded="false" aria-controls="account-menu" data-act="menu"><span></span><span></span><span></span></button>
+      <nav id="account-menu" aria-label="Account" class="obi-nav" data-open="false">${account}</nav>` : '';
+    header.innerHTML = `<header class="${prefix}-header"><div class="${prefix}-header-inner">
+      <div class="${coordinator ? 'cc-header-brand' : 'obi-brand'}">
+      <img src="/site/assets/images/buzzard-logo.png" alt="OBHL" class="${coordinator ? 'cc-header-logo' : 'obi-brand-logo'}">
+      <span class="${coordinator ? 'cc-header-wordmark' : 'obi-wordmark'}"><span class="${prefix}-wordmark-top">OLD BUZZARD</span>
+      <span class="${prefix}-wordmark-sub">HOCKEY LEAGUE</span></span></div>${menu}</div></header>`;
+    if (coordinator) {
+      banner.innerHTML = `<section class="cc-banner"><img class="cc-banner-bg" src="/site/assets/images/buzzard-banner.png" alt="">
+        <div class="cc-banner-overlay"></div><div class="cc-banner-inner"><div class="cc-banner-eyebrow">
+        <span class="cc-banner-badge">Gated · Coordinator</span><span class="cc-banner-label">Assignment Console</span>
+        </div><h1 class="cc-banner-title">Coordinator Console</h1></div></section>`;
+    } else if (state && !switching) {
+      const t = teamBy(state.attendance?.meTeam || gmSide());
+      banner.innerHTML = `<section class="dash-banner"><span class="dash-avatar">${h(initials(state.me.name))}</span>
+        <div class="dash-banner-id"><div class="dash-eyebrow">Welcome back</div><h1 class="dash-name">${h(state.me.name)}</h1>
+        <div class="dash-meta">${h(t?.name || pretty(role))}</div></div></section>`;
+    } else {
+      banner.innerHTML = '';
+    }
+  }
+
   function tabs() {
-    if (state.me.role === 'skater') return '';
-    const keys = staff()
-      ? ['attendance', 'player', 'goalie']
-      : state.me.role === 'goalie'
-        ? ['goalie']
-        : ['player', 'goalie'];
-    return (
-      '<nav aria-label="Game night views" class="tabs">' +
-      keys
-        .map(
-          (k) =>
-            '<button class="tab" type="button" data-tab="' +
-            k +
-            '" aria-pressed="' +
-            (active === k) +
-            '">' +
-            titles[k] +
-            '</button>',
-        )
-        .join('') +
-      '</nav>'
-    );
+    if (state.me.role === 'skater') return '<nav class="dash-subnav" aria-label="Dashboard"><div class="dash-subnav-inner"><a href="#my-week" class="dash-subnav-link">My Week</a></div></nav>';
+    const keys = staff() ? ['attendance', 'player', 'goalie'] : state.me.role === 'goalie' ? ['goalie'] : ['player', 'goalie'];
+    if (keys.length === 1) return '';
+    const coordinator = state.me.role === 'coordinator';
+    const buttons = keys.map((key) => {
+      const selected = active === key;
+      return `<button type="button" class="${coordinator ? 'cc-role-tab' : 'dash-subnav-link'} ${selected ? 'is-active' : ''}" data-tab="${key}" aria-pressed="${selected}">${h(titles[key])}</button>`;
+    }).join('');
+    return `<nav aria-label="Game night views" class="tabs ${coordinator ? 'cc-tabs-bar' : 'dash-subnav'}"><div class="${coordinator ? 'cc-tabs-inner' : 'dash-subnav-inner'}">${buttons}</div></nav>`;
   }
+
   function matchup(g) {
-    return h(g.away) + ' <span class="at">at</span> ' + h(g.home);
+    return `<span class="dash-team-chip"><i class="dash-team-dot away-dot"></i>${h(g.away)}</span>
+      <span class="dash-vs">vs</span><span class="dash-team-chip"><i class="dash-team-dot home-dot"></i>${h(g.home)}</span>`;
   }
+
   function gameRibbon(g) {
-    return (
-      '<section class="card game-card"><div class="line"><div><p class="label">Upcoming game · ' +
-      h(g.league) +
-      ' League</p><h2>' +
-      matchup(g) +
-      '</h2><p class="sub">' +
-      h(stamp(g.start)) +
-      ' · ' +
-      h(g.rink) +
-      '</p></div><span class="pill">Game ' +
-      h(g.id) +
-      '</span></div></section>'
-    );
+    return `<section class="game-ribbon"><div class="dash-matchup">${matchup(g)}</div>
+      <p class="dash-when">${h(stamp(g.start))} · ${h(g.rink)} · ${h(g.league)} League</p></section>`;
   }
+
   function member(g) {
-    const team = teamBy(state.attendance?.meTeam),
-      value = state.attendance?.myResponse || 'no-reply';
-    if (!team)
-      return '<section class="panel"><p>There is no roster assignment for this account.</p></section>';
+    const team = teamBy(state.attendance?.meTeam);
+    const value = state.attendance?.myResponse || 'no-reply';
+    if (!team) return '<p class="dash-empty">No upcoming games scheduled.</p>';
     const closed = Date.parse(state.now) >= Date.parse(g.cutoff);
-    const choices = ['going', 'out']
-      .map((k) =>
-        btn(
-          rsvpNames[k],
-          'attendance',
-          k === value
-            ? 'selected ' + (k === 'going' ? 'rsvp-going' : '')
-            : k === 'going'
-              ? 'primary rsvp-going'
-              : '',
-          'data-response="' +
-            k +
-            '" aria-pressed="' +
-            (k === value) +
-            '"' +
-            (closed ? ' disabled' : ''),
-        ),
-      )
-      .join('');
-    return (
-      '<section class="panel your-game"><p class="label">Next game · ' +
-      h(team.name) +
-      '</p><h2>' +
-      matchup(g) +
-      '</h2><div class="game-meta"><span><b>' +
-      h(stamp(g.start)) +
-      '</b></span><span>' +
-      h(g.rink) +
-      ' · ' +
-      h(g.league) +
-      ' League</span></div>' +
-      '<div class="rsvp-block"><p class="label">Your attendance</p><h3>' +
-      (closed ? 'Attendance closed' : 'Are you playing?') +
-      '</h3><p class="tagline">' +
-      (closed
-        ? 'The game no longer accepts attendance changes.'
-        : 'Your GM sees your answer. You can change it here.') +
-      '</p><div class="actions rsvp-actions">' +
-      choices +
-      '</div><p id="rsvp-saved" class="rsvp-saved" role="status">' +
-      (value === 'no-reply'
-        ? 'No response yet.'
-        : 'Saved · ' + h(rsvpNames[value] || value)) +
-      '</p></div></section>'
-    );
+    const choices = ['going', 'out'].map((k) => btn(
+      rsvpNames[k], 'attendance', value === k || (value === 'no-reply' && k === 'going') ? 'primary' : '',
+      `data-response="${k}" aria-pressed="${k === value}" ${closed ? 'disabled' : ''}`,
+    )).join('');
+    return `<section class="dash-card member-game" id="my-week"><h2 class="dash-card-title">Your Next Game</h2>
+      <div class="dash-matchup">${matchup(g)}</div><div class="dash-when">${h(stamp(g.start))} · ${h(g.rink)}</div>
+      <div class="rsvp-block"><h3 class="dash-zone-title">${closed ? 'Attendance closed' : 'Your attendance'}</h3>
+      <div class="rsvp-actions actions">${choices}</div>
+      <p id="rsvp-saved" class="rsvp-saved" role="status">${h(value === 'no-reply' ? 'No reply' : 'Saved · ' + rsvpNames[value])}</p></div></section>`;
   }
   function countText(t) {
     const n = t.skatingCount,
@@ -303,68 +288,22 @@
   }
   function attTeam(t, withNames) {
     const roster = t.roster || [];
-    return (
-      '<section class="panel att-team"><div class="line"><div><p class="label">' +
-      h(t.id) +
-      ' team</p><h3>' +
-      h(t.name) +
-      '</h3></div><span class="pill ' +
-      (t.skatingCount < 7 ? 'warn' : 'good') +
-      '">' +
-      (t.skatingCount < 7 ? 'Below seven' : 'Ready') +
-      '</span></div>' +
-      countText(t) +
-      '<div class="counts"><span>' +
-      h(t.going) +
-      ' going</span><span>' +
-      h(t.out) +
-      ' out</span><span>' +
-      h(t.noReply) +
-      ' no reply</span>' +
-      (t.subCount
-        ? '<span>' +
-          h(t.subCount) +
-          ' game sub' +
-          (t.subCount === 1 ? '' : 's') +
-          '</span>'
-        : '') +
-      '</div>' +
-      (withNames && roster.length
-        ? '<div class="roster-lines">' +
-          Object.entries(rsvpNames)
-            .map(([k, label]) => {
-              const names = roster
-                .filter((p) => p.response === k)
-                .map((p) => p.name);
-              return (
-                '<div class="roster-row"><b>' +
-                label +
-                '</b><span>' +
-                h(names.length ? names.join(', ') : '—') +
-                '</span></div>'
-              );
-            })
-            .join('') +
-          '</div>'
-        : '') +
-      '</section>'
-    );
+    const rows = roster.map((person) => `<div role="row" class="gm-roster-row roster-row">
+      <span role="cell" class="gm-col-player">${h(person.name)}</span>
+      <span role="cell" class="reply ${h(person.response)}">${h(rsvpNames[person.response] || 'No reply')}</span></div>`).join('');
+    return `<section class="panel att-team"><div class="panel-head"><div>
+      <p class="obi-gmname-caption">${h(t.id)} team</p><h3 class="obi-gmname-value">${h(t.name)}</h3></div>${countText(t)}</div>
+      <div class="counts"><span>${h(t.going)} going</span><span>${h(t.out)} out</span><span>${h(t.noReply)} no reply</span>
+        ${t.subCount ? `<span>${h(t.subCount)} game sub${t.subCount === 1 ? '' : 's'}</span>` : ''}</div>
+      ${withNames && rows ? `<div class="gm-roster roster-lines" role="table" aria-label="${h(t.name)} attendance"><div class="gm-roster-head" role="row"><span class="gm-col-player" role="columnheader">Player</span><span role="columnheader">Attendance</span></div>${rows}</div>` : ''}
+      </section>`;
   }
+
   function gmBoard(g) {
     const teams = state.attendance?.teams || [];
-    return (
-      gameRibbon(g) +
-      gameResult() +
-      '<div class="panel-head"><div><p class="label">Team attendance</p><h2>Who’s skating?</h2><p class="tagline">Seven skaters cover the minimum. Goalies are tracked separately.</p></div></div>' +
-      '<div class="attendance-grid">' +
-      teams.map((t) => attTeam(t, true)).join('') +
-      '</div>' +
-      (gmSide()
-        ? '<div class="actions">' +
-          btn('Review skater invitations', 'to-player', 'primary') +
-          '</div>'
-        : '')
-    );
+    return gameRibbon(g) + gameResult() +
+      '<div class="attendance-grid">' + teams.map((t) => attTeam(t, true)).join('') + '</div>' +
+      (gmSide() ? '<div class="actions">' + btn('Review skater invitations', 'to-player', 'primary') + '</div>' : '');
   }
   function mail(w) {
     const letters = (state.inbox || []).filter((i) => i.kind === active);
@@ -670,23 +609,10 @@
       list = w.candidates || [],
       sub = state.me.role === 'sub';
     if (sub) return gameRibbon(g) + mail(w) + gameResult();
-    const select =
-      '<div class="selector"><span class="hint">Requesting team</span>' +
-      (state.attendance?.teams || [])
-        .map((t) =>
-          btn(
-            t.name,
-            'pick-side',
-            'small',
-            'data-side="' +
-              h(t.id) +
-              '" aria-pressed="' +
-              (side === t.id) +
-              '"',
-          ),
-        )
-        .join('') +
-      '</div>';
+    const select = `<div class="selector"><label class="obi-gmname-caption" for="requesting-team">Requesting team</label>
+      <select class="obi-season-select" id="requesting-team">${(state.attendance?.teams || []).map((team) =>
+        `<option value="${h(team.id)}" ${side === team.id ? 'selected' : ''}>${h(team.name)}</option>`,
+      ).join('')}</select></div>`;
     const terminal = ['filled', 'closed', 'forfeit', 'forfeited'].includes(
       w.status,
     );
@@ -804,25 +730,8 @@
     entryInbox = null;
   }
   function render() {
-    who.innerHTML = state
-      ? '<span>' +
-        h(state.me.name) +
-        ' · ' +
-        h(pretty(state.me.role)) +
-        '</span>' +
-        btn('Change account', 'switch', 'small')
-      : '';
+    renderShell();
     const memberView = state?.me.role === 'skater';
-    $('page-title').textContent = memberView
-      ? 'Your game'
-      : active === 'attendance' && state && !switching
-        ? 'Attendance board'
-        : 'Game night';
-    $('lede').textContent = memberView
-      ? 'Let your team know if you’ll be there.'
-      : active === 'attendance' && state && !switching
-        ? 'Attendance for both teams at a glance.'
-        : 'Attendance and coverage for your next game.';
     if (!state || switching) {
       app.innerHTML = loginPanel();
       return;
@@ -830,6 +739,7 @@
     const g = state.game;
     app.innerHTML =
       tabs() +
+      (gmSide() ? '<div class="dash-team-editor"><div class="gm-team-head"><h2 class="gm-team-title">Team Management</h2></div></div>' : '') +
       (memberView
         ? member(g)
         : active === 'attendance'
@@ -880,6 +790,14 @@
       } else if (!quiet) message(e.message, true);
     }
   }
+  document.addEventListener('change', (event) => {
+    if (busy || event.target.id !== 'requesting-team') return;
+    side = event.target.value;
+    forfeit = null;
+    message('');
+    render();
+    $('requesting-team')?.focus();
+  });
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-act],button[data-tab]');
     if (!b || busy) return;
@@ -891,6 +809,14 @@
       return;
     }
     const a = b.dataset.act;
+    if (a === 'menu') {
+      const menu = $('account-menu');
+      const opened = menu.dataset.open !== 'true';
+      menu.dataset.open = String(opened);
+      b.setAttribute('aria-expanded', String(opened));
+      if (opened) menu.querySelector('button')?.focus();
+      return;
+    }
     if (a === 'switch' || a === 'keep') {
       switching = a === 'switch';
       forfeit = null;

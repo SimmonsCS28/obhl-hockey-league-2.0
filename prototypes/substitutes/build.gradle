@@ -24,3 +24,17 @@ tasks.named('compileJava') {
     source(file('../game-attendance/src/main/java/com/obhl/attendance/Attendance.java'))
     source(file('../goalie-replacement/src/main/java/com/obhl/gateway/substitutes/SubstituteWorkflow.java'))
 }
+
+// Keep the prototype's site chrome in sync with the league frontend.
+tasks.named('processResources') {
+    from('../../frontend/src') {
+        include 'styles/theme.css', 'styles/obi.css', 'index.css'
+        include 'components/PublicLayout.css', 'components/common/UserPill.css'
+        include 'components/user/Dashboard.css', 'components/gm/GMTeam.css'
+        include 'components/coordinator/Coordinator.css'
+        include 'assets/images/buzzard-logo.png', 'assets/images/buzzard-banner.png'
+        include 'assets/images/Hg5oI1.jpg'
+        into 'web/site'
+    }
+    from('../obhl-web-assets/fonts') { into 'web/fonts' }
+}

@@ -2,7 +2,7 @@
 
 A local review app for one Herons–Otters game. Each team has its own attendance and skater coverage. Goalie coverage runs independently. The Java worker advances the goalie queue and tracks skater volunteers, approvals, and the projected game result. All demo accounts, records and mailboxes are synthetic.
 
-[Watch the narrated review](evidence/review.mp4) · [Captions](evidence/review.srt)
+[Watch the narrated walkthrough](evidence/review.mp4) · [Captions](evidence/review.srt) · [View the signed-in GM dashboard on main](evidence/site-reference.png). The reference is from a local build of `0a4117e` with synthetic accounts and the year-round theme. [Browser style measurements](evidence/site-style-check.json).
 
 ## Run
 

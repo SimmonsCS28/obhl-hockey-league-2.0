@@ -156,7 +156,7 @@ public final class LocalServer {
             String ext = path.substring(path.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
             String mime = Map.of("html","text/html; charset=UTF-8","js","text/javascript; charset=UTF-8",
                     "css","text/css; charset=UTF-8","svg","image/svg+xml","png","image/png",
-                    "woff2","font/woff2","jpg","image/jpeg","webp","image/webp").get(ext);
+                    "ttf","font/ttf","woff2","font/woff2","jpg","image/jpeg","webp","image/webp").get(ext);
             try (InputStream file = mime == null ? null : LocalServer.class.getResourceAsStream("/web" + path)) {
                 if (file == null) { json(x, 404, Map.of("error","File unavailable")); return; }
                 send(x, 200, mime, file.readAllBytes());

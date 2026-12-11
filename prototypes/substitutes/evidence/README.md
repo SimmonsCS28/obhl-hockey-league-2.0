@@ -1,6 +1,6 @@
 # Game-night walkthroughs
 
-These browser recordings use one fictional Herons–Otters game, the Java prototype and WebKit. The account changes let one reviewer see what each participant sees. All substitute messages stayed in the local outbox. No league accounts, real email or official scores were used.
+These browser recordings use the league’s dashboard and coordinator styles for one fictional Herons–Otters game, the Java prototype and WebKit. The account changes let one reviewer see what each participant sees. All substitute messages stayed in the local outbox. No league accounts, real email or official scores were used.
 
 | Journey | Watch | Inspect |
 | --- | --- | --- |
@@ -9,7 +9,9 @@ These browser recordings use one fictional Herons–Otters game, the Java protot
 | The opposing GM denies a different volunteer. The short team's GM previews, cancels and then deliberately fields that player while forfeiting the game | [Forfeit decision](forfeit.mp4) | [Confirmation and consequences](forfeit-confirmation.png) · [Recorded demo result](forfeit-recorded.png) |
 | The assigned goalie reports sick. The first eligible goalie passes and the next accepts | [Goalie coverage](goalie.mp4) | [Coordinator's offer preview](goalie-offer.png) · [Recipient inbox](goalie-inbox.png) |
 
-The final run passed 21 checks across 18 workflow actions, with zero unexpected external page requests and zero browser errors. It also confirmed that a rostered member can change attendance after the local forfeit without reversing the result. The [machine-readable results](results.json) list the checked transitions and action names. The server chose the acting person from the selected local session. The browser run restricted page requests to the local fixture. It also checked that the first goalie's sample email could not be read from the second goalie's session.
+The member view uses the public league wordmark and Dashboard game card. The GM view uses its Team Management section and roster rows. The coordinator sees the Coordinator Console banner. The installed prototype loads both Saira families locally.
+
+The final run passed 22 checks across 18 workflow actions, with zero unexpected external page requests and zero browser errors. It also confirmed that a rostered member can change attendance after the local forfeit without reversing the result. The [machine-readable results](results.json) list the checked transitions and action names. The server chose the acting person from the selected local session. The browser run restricted page requests to the local fixture. It also checked that the first goalie's sample email could not be read from the second goalie's session.
 
 ## Repeat the browser checks
 

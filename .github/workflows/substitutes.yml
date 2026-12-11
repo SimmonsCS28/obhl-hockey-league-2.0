@@ -4,6 +4,15 @@ on:
     branches: [main]
     paths:
       - 'prototypes/substitutes/**'
+      - 'prototypes/obhl-web-assets/**'
+      - 'frontend/src/styles/**'
+      - 'frontend/src/index.css'
+      - 'frontend/src/assets/images/**'
+      - 'frontend/src/components/common/UserPill.css'
+      - 'frontend/src/components/PublicLayout.css'
+      - 'frontend/src/components/user/Dashboard.css'
+      - 'frontend/src/components/gm/GMTeam.css'
+      - 'frontend/src/components/coordinator/Coordinator.css'
       - 'prototypes/game-attendance/src/main/java/com/obhl/attendance/Attendance.java'
       - 'prototypes/goalie-replacement/src/main/java/com/obhl/gateway/substitutes/SubstituteWorkflow.java'
       - 'backend/api-gateway/gradle/wrapper/**'
