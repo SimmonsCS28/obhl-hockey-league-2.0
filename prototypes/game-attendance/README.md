@@ -1,6 +1,6 @@
 # Game attendance
 
-Open a game as a skater and tap **Going**, **Out** or **Undecided**. Each team sees its game headcount. Each GM can also see the names and replies on their own team. This standalone review app uses two synthetic opponents and two games.
+Open a game as a skater and tap **Going** or **Out**. A player sees their own team’s game headcount. Each GM can compare team counts and view the names and replies on their own team. This standalone review app uses two synthetic opponents and two games.
 
 ## Run locally
 
@@ -24,7 +24,7 @@ An empty data directory starts a new review. Game one begins at 7 pm Central on 
 
 ## Coverage and integration
 
-`src/main/java/com/obhl/attendance/Attendance.java` contains the shared attendance rules. A host passes the authenticated account, one game-team roster and the game's confirmed substitute placements. The core binds the action to the rostered skater, preserves repeat replies and counts distinct skaters. Goalies, undecided replies, unanswered invitations and Out replies add zero. Confirmed game-only skaters count once, even across duplicate placement input. Seven is the approval threshold for the separate coverage workflow. A rostered player can still say Going after seven have responded.
+`src/main/java/com/obhl/attendance/Attendance.java` contains the shared attendance rules. A host passes the authenticated account, one game-team roster and the game's confirmed substitute placements. The core binds the action to the rostered skater, preserves repeat replies and counts distinct skaters. Goalies, unanswered invitations and Out replies add zero. A skater appears as **No reply** until they choose Going or Out. Older local snapshots convert the retired undecided choice to No reply on load. Confirmed game-only skaters count once, even across duplicate placement input. Seven is the approval threshold for the separate coverage workflow. A rostered player can still say Going after seven have responded.
 
 The standalone server, role switcher and fixture live in `src/demo`. The player-substitute prototype can compile the shared Java source directory without including this demo server. Nothing in this project registers production routes or alters league data. Before production, Cole would need to approve the member identity binding, game and roster source, persistent storage and access rules, migration, privacy policy, rollout and rollback. The role switcher is a local simulation. The app accepts local same-origin form submissions and binds the active role to its current browser session and form.
 

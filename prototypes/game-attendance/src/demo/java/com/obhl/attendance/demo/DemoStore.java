@@ -71,10 +71,19 @@ final class DemoStore implements AutoCloseable {
             data = new Properties();
             try (var in = Files.newInputStream(snapshot)) { data.load(in); }
             if (!"1".equals(data.getProperty("schema"))) throw new IOException("Unknown attendance demo data format");
+            // Migrate only a known attendance value. Other snapshot properties remain intact.
+            boolean migrated = false;
+            for (String key : data.stringPropertyNames()) {
+                if (key.matches("rsvp\\.[12]\\.(HERONS|OTTERS)\\.[1-9][0-9]*") && Attendance.storedReply(data.getProperty(key)).isEmpty()) {
+                    data.remove(key);
+                    migrated = true;
+                }
+            }
             for (int game = 1; game <= 2; game++) {
                 start(game);
                 for (Team team : Team.values()) Attendance.validate(team.skaterIds(), responses(game, team));
             }
+            if (migrated) persist(data);
         } else persist(seed());
     }
 

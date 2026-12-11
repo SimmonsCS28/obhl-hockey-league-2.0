@@ -36,19 +36,24 @@ final class GamePage {
                 h.append("<button type='submit' name='choice' value='").append(choice).append("' aria-label='").append(status(choice)).append("' aria-pressed='")
                         .append(current == choice).append("' class='").append(choice == Rsvp.GOING ? "primary " : "")
                         .append(current == choice ? "active" : "").append("'>").append(status(choice)).append("</button>");
-            h.append("</form></section>");
+            int count = Attendance.going(actor.team.skaterIds(), responses, actor.team.confirmed(game));
+            h.append("</form><p class='own-count' data-team='").append(actor.team.name())
+                    .append("' data-going='").append(count).append("'><strong>").append(count).append("</strong> ")
+                    .append(actor.team.name).append(" skaters going</p></section>");
+        } else {
+            h.append("<section class='card'><div class='cardtop'><h2>Skaters going</h2><span class='note'>Target ")
+                    .append(Attendance.REQUIRED_SKATERS).append("</span></div><div class='teams'>");
+            for (Team team : Team.values()) {
+                int count = Attendance.going(team.skaterIds(), db.responses(game, team), team.confirmed(game));
+                h.append("<div class='team' data-team='").append(team.name()).append("' data-going='").append(count)
+                        .append("'><div class='team-head'><span>").append(team.name).append("</span><strong>").append(count)
+                        .append("</strong></div><div class='bars' aria-hidden='true'>");
+                for (int i = 0; i < Attendance.REQUIRED_SKATERS; i++) h.append(i < count ? "<i class='on'></i>" : "<i></i>");
+                h.append("</div></div>");
+            }
+            h.append("</div><p class='muted'>Counts include confirmed game-only skaters. Goalies are counted separately.</p></section>");
+            roster(h, actor.team, responses, game);
         }
-        h.append("<section class='card'><div class='cardtop'><h2>Skaters going</h2><span class='note'>Target ")
-                .append(Attendance.REQUIRED_SKATERS).append("</span></div><div class='teams'>");
-        for (Team team : Team.values()) {
-            int count = Attendance.going(team.skaterIds(), db.responses(game, team), team.confirmed(game));
-            h.append("<div class='team'><div class='team-head'><span>").append(team.name).append("</span><strong>").append(count)
-                    .append("</strong></div><div class='bars' aria-hidden='true'>");
-            for (int i = 0; i < Attendance.REQUIRED_SKATERS; i++) h.append(i < count ? "<i class='on'></i>" : "<i></i>");
-            h.append("</div></div>");
-        }
-        h.append("</div><p class='muted'>Counts include confirmed game-only skaters. Goalies are counted separately.</p></section>");
-        if (actor.gm) roster(h, actor.team, responses, game);
         h.append("<details class='demo'><summary>Demo role · ").append(actor.role).append("</summary><form action='/persona' method='post'>")
                 .append(hidden(game, contextToken)).append("<label for='persona'>Preview as</label><select id='persona' name='persona'>");
         for (Persona p : Persona.values()) h.append("<option value='").append(p.name()).append("' ").append(actor == p ? "selected" : "")
@@ -76,6 +81,6 @@ final class GamePage {
     private static String css(Rsvp r) { return r == null ? "none" : r.name().toLowerCase(Locale.ROOT); }
     private static String status(Rsvp r) {
         if (r == null) return "No reply";
-        return switch (r) { case GOING -> "Going"; case OUT -> "Out"; case UNDECIDED -> "Undecided"; };
+        return switch (r) { case GOING -> "Going"; case OUT -> "Out"; };
     }
 }

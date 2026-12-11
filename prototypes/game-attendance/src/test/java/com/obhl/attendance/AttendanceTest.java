@@ -15,8 +15,12 @@ public final class AttendanceTest {
         var oneOut = Attendance.reply(ids, yes, 2, Rsvp.OUT, start, now);
         var subs = List.of(new Member(1,false), new Member(4,false), new Member(4,false), new Member(5,true));
         check(Attendance.going(ids, oneOut, subs) == 2, "Count each confirmed skater once and exclude goalies");
-        var undecided = Attendance.reply(ids, oneOut, 1, Rsvp.UNDECIDED, start, now);
-        check(Attendance.going(ids, undecided, List.of()) == 0, "Out and undecided do not count");
+        var bothOut = Attendance.reply(ids, oneOut, 1, Rsvp.OUT, start, now);
+        check(Attendance.going(ids, bothOut, List.of()) == 0, "Out replies do not count");
+        check(Attendance.storedReply("UNDECIDED").isEmpty(), "Historical undecided becomes no reply");
+        check(Attendance.storedReply("OUT").orElseThrow() == Rsvp.OUT, "Keep genuine Out replies");
+        denied(() -> Rsvp.valueOf("UNDECIDED"));
+        denied(() -> Attendance.storedReply("GONE"));
         denied(() -> Attendance.reply(ids, yes, 3, Rsvp.GOING, start, now));
         denied(() -> Attendance.reply(ids, yes, 888, Rsvp.GOING, start, now));
         denied(() -> Attendance.reply(ids, yes, 2, Rsvp.GOING, start, start));
