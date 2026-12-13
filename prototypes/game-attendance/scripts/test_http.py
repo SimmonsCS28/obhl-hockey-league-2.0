@@ -31,7 +31,8 @@ class Browser:
         self.client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.html = ""
     def get(self, game=1):
-        with self.client.open(f"{self.base}/?game={game}", timeout=5) as reply:
+        path = "/" if game is None else f"/?game={game}"
+        with self.client.open(self.base + path, timeout=5) as reply:
             self.html = reply.read().decode()
         return self.html
     def context(self):
@@ -98,4 +99,30 @@ with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
         assert re.search(r"Avery Park</td>.*?</td><td><span[^>]+>No reply", b.html)
         b.post("/persona", game=2, persona="AWAY_PLAYER")
         assert "dash-commit-status--declined' aria-live='polite'>Out" in b.html
-print("HTTP checks passed for role privacy, 6-to-7 RSVP, replay, game isolation, stale tabs, invalid writes and restart")
+
+    # Resume the same saved season after game one, with Avery's Going still recorded.
+    with snapshot.open("a") as file:
+        file.write("\ngame.1=2000-01-01T01:00:00Z\n")
+    with server(data) as base:
+        b = Browser(base)
+        assert "aria-current='page' href='/?game=2'" in b.get(None)
+        assert "Attendance closed" not in b.html and "name='choice'" in b.html
+        assert "Attendance closed at puck drop." in b.get(1) and "name='choice'" not in b.html
+        assert count(b.html) == 7 and "aria-live='polite'>Going" in b.html
+        before = snapshot.read_bytes()
+        b.post("/rsvp", game=1, choice="OUT")
+        assert "Attendance closed at puck drop." in b.html and "aria-live='polite'>Going" in b.html
+        assert count(b.html) == 7 and snapshot.read_bytes() == before
+        b.post("/persona", game=1, persona="HOME_GM")
+        assert "aria-current='page' href='/?game=1'" in b.html and count(b.html) == 7
+        b.post("/rsvp", game=1, choice="OUT", status=409)
+        b.post("/persona", game=1, persona="HOME_PLAYER")
+        assert count(b.post("/rsvp", game=2, choice="GOING")) == 1
+
+    with snapshot.open("a") as file:
+        file.write("\ngame.2=2000-01-08T01:00:00Z\n")
+    with server(data) as base:
+        b = Browser(base)
+        assert "aria-current='page' href='/?game=2'" in b.get(None) and "name='choice'" not in b.html
+        assert count(b.html) == 1 and "Attendance closed at puck drop." in b.html
+print("HTTP checks passed for role privacy, 6-to-7 RSVP, replay, game isolation, stale tabs, invalid writes, restart and puck-drop rollover")

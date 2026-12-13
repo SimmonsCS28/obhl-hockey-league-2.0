@@ -118,8 +118,9 @@ public final class Main {
             }
         return null;
     }
-    private static int game(Map<String,String> p) {
-        int game = Integer.parseInt(p.getOrDefault("game", "1"));
+    private int game(Map<String,String> p) {
+        if (!p.containsKey("game")) return Instant.now().isBefore(store.start(1)) ? 1 : 2;
+        int game = Integer.parseInt(p.get("game"));
         if (game < 1 || game > 2) throw new IllegalArgumentException("Unknown game");
         return game;
     }

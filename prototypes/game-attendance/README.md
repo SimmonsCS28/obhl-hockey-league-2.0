@@ -24,6 +24,8 @@ prototypes/game-attendance/scripts/run.sh
 
 An empty data directory starts a new review. Game one begins at 7 pm Central on the following Saturday at Sun Prairie Ice Arena and game two one week later. A skater can change a reply up to scheduled game start. The store atomically replaces its snapshot on each change. To undo a reply before game time, choose another response. To retire this demo, stop the process and remove its dedicated synthetic data directory when you no longer need the saved fixture.
 
+After puck drop, the player can still see their saved reply and the team's headcount. A tab left open across puck drop returns to that read-only view if the player taps a choice. Opening the local game link or the OBHL wordmark takes you to the next scheduled game. When both games have started, it opens the most recent one. Both dates remain available in the schedule.
+
 ## Coverage and integration
 
 `src/main/java/com/obhl/attendance/Attendance.java` contains the shared attendance rules. A host passes the authenticated account, one game-team roster and the game's confirmed substitute placements. The core binds the action to the rostered skater, preserves repeat replies and counts distinct skaters. Goalies, unanswered invitations and Out replies add zero. A skater appears as **No reply** until they choose Going or Out. Older local snapshots convert the retired undecided choice to No reply on load. Confirmed game-only skaters count once, even across duplicate placement input. Seven is the approval threshold for the separate coverage workflow. A rostered player can still say Going after seven have responded.
@@ -47,6 +49,8 @@ prototypes/game-attendance/scripts/test.sh
 ```
 
 The suite checks duplicate submissions, counted and excluded positions, game isolation, private roster visibility, ineligible writers, stale role forms and persistence across a server restart. The dedicated **Game attendance prototype** GitHub Actions job runs the same command on JDK 17. Test fixtures use an ephemeral port and temporary data directory.
+
+The puck-drop regression checks a saved season with one or both games started, a late reply, and the GM view of the locked count. The phone walkthrough follows a tab left open as the game starts. Avery's late tap on Out leaves Going and the seven-skater count intact. The following game accepts its own reply. [Phone screenshot](evidence/after-puck-drop-phone.png) · [Puck-drop walkthrough](evidence/after-puck-drop.mp4)
 
 [Phone player screenshot](evidence/player-going-phone.png) · [Desktop GM screenshot](evidence/herons-gm-desktop.png) · [Silent browser walkthrough](evidence/attendance-walkthrough.mp4)
 

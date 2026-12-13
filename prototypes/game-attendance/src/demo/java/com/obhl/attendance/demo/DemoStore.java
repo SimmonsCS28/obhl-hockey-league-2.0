@@ -120,12 +120,16 @@ final class DemoStore implements AutoCloseable {
     }
 
     synchronized void reply(int game, Persona actor, Rsvp choice, Instant now) throws IOException {
+        long account = actor.account();
+        Instant puckDrop = start(game);
+        // A player may submit a tab left open at puck drop. Return them to the closed game with their saved reply.
+        if (!now.isBefore(puckDrop)) return;
         var old = responses(game, actor.team);
-        var updated = Attendance.reply(actor.team.skaterIds(), old, actor.account(), choice, start(game), now);
+        var updated = Attendance.reply(actor.team.skaterIds(), old, account, choice, puckDrop, now);
         if (old == updated) return;
         Properties next = new Properties();
         next.putAll(data);
-        next.setProperty(key(game, actor.team, actor.account()), choice.name());
+        next.setProperty(key(game, actor.team, account), choice.name());
         persist(next);
     }
 

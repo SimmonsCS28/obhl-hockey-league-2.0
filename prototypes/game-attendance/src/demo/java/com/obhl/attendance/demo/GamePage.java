@@ -3,6 +3,7 @@ package com.obhl.attendance.demo;
 import com.obhl.attendance.Attendance;
 import com.obhl.attendance.Attendance.Rsvp;
 import com.obhl.attendance.demo.DemoStore.*;
+import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
@@ -46,7 +47,7 @@ final class GamePage {
             metadata(h, db, game);
             h.append("</div></section><section class='obi-gd-body attendance-content'>");
             games(h, db, game);
-            response(h, actor, game, contextToken, db.responses(game, actor.team));
+            response(h, actor, game, contextToken, db.responses(game, actor.team), Instant.now().isBefore(db.start(game)));
         }
         roleSwitcher(h, actor, game, contextToken);
         return h.append("</section></main></div></body></html>").toString();
@@ -54,7 +55,7 @@ final class GamePage {
 
     /** The signed-in dashboard and game detail share PublicLayout's masthead and user pill. */
     private static void header(StringBuilder h, Persona actor) {
-        h.append("<header class='obi-header'><div class='obi-header-inner'><a class='obi-brand' href='/?game=1' aria-label='Open the first demo game'>")
+        h.append("<header class='obi-header'><div class='obi-header-inner'><a class='obi-brand' href='/' aria-label='Open game attendance'>")
                 .append("<img src='/assets/images/buzzard-logo.png' alt='OBHL' class='obi-brand-logo'><span class='obi-wordmark'>")
                 .append("<span class='obi-wordmark-top'>OLD BUZZARD</span><span class='obi-wordmark-sub'>HOCKEY LEAGUE</span></span></a>");
         String links = "<a class='obi-nav-link' href='#games'>Schedule</a>"
@@ -84,12 +85,21 @@ final class GamePage {
         h.append("</nav>");
     }
 
-    private static void response(StringBuilder h, Persona actor, int game, String token, Map<Long,Rsvp> responses) {
+    private static void response(StringBuilder h, Persona actor, int game, String token, Map<Long,Rsvp> responses, boolean open) {
         Rsvp current = responses.get(actor.account());
         h.append("<section class='obi-gd-detail' id='attendance'><div class='attendance-top'><div><div class='obi-eyebrow'>")
                 .append(actor.team.name).append(" · ").append(actor.name).append("</div><h2 class='dash-zone-h2'>Your attendance</h2></div>")
                 .append("<span class='dash-commit-status ").append(statusClass(current)).append("' aria-live='polite'>")
-                .append(status(current)).append("</span></div><form action='/rsvp' method='post' class='choices'>").append(hidden(game, token));
+                .append(status(current)).append("</span></div>");
+        if (open) choices(h, game, token, current);
+        else h.append("<p class='dash-commit-meta'>Attendance closed at puck drop.</p>");
+        int count = Attendance.going(actor.team.skaterIds(), responses, actor.team.confirmed(game));
+        h.append("<p class='dash-commit-meta' data-team='").append(actor.team.name()).append("' data-going='")
+                .append(count).append("'><strong>").append(count).append("</strong> ").append(actor.team.name).append(" skaters going</p></section>");
+    }
+
+    private static void choices(StringBuilder h, int game, String token, Rsvp current) {
+        h.append("<form action='/rsvp' method='post' class='choices'>").append(hidden(game, token));
         for (Rsvp choice : Rsvp.values()) {
             boolean selected = current == choice;
             String style = selected || current == null && choice == Rsvp.GOING ? "obi-cta-btn" : "obi-ghost-btn";
@@ -97,9 +107,7 @@ final class GamePage {
                     .append("' aria-pressed='").append(selected).append("' class='").append(style).append("'>")
                     .append(selected ? "<span aria-hidden='true'>✓</span>" : "").append(status(choice)).append("</button>");
         }
-        int count = Attendance.going(actor.team.skaterIds(), responses, actor.team.confirmed(game));
-        h.append("</form><p class='dash-commit-meta' data-team='").append(actor.team.name()).append("' data-going='")
-                .append(count).append("'><strong>").append(count).append("</strong> ").append(actor.team.name).append(" skaters going</p></section>");
+        h.append("</form>");
     }
 
     private static void roster(StringBuilder h, Team team, Map<Long,Rsvp> replies, int game) {
