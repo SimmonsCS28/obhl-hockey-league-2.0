@@ -331,6 +331,10 @@ final class SkaterDesk {
         var interest=interest(state,m.recipient());
         if(interest.equals("invited")) return data.outcome==null && now.isBefore(state.game().cutoff())
                 && eligibleNow(data,m.team(),m.recipient())?"active":"closed";
-        return interest.equals("interested")?"interested":interest.equals("filled")||interest.equals("forfeitAppearance")?"accepted":"closed";
+        return switch (interest) {
+            case "interested", "passed" -> interest;
+            case "filled", "forfeitAppearance" -> "accepted";
+            default -> "closed";
+        };
     }
 }

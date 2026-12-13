@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   path = require('node:path');
-const { webkit } = require('playwright');
+const { chromium, webkit } = require('playwright');
 const [raw, dest] = process.argv.slice(2);
 if (!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(raw || '') || !dest)
   throw Error('Supply the loopback server and an empty evidence directory.');
@@ -17,7 +17,9 @@ const reports = [],
   errors = [],
   actions = [];
 (async () => {
-  const browser = await webkit.launch();
+  const browser = process.env.OBHL_TEST_BROWSER === 'chrome'
+    ? await chromium.launch({ channel: 'chrome' })
+    : await webkit.launch();
   async function run(label, viewport, work) {
     const context = await browser.newContext({
       viewport,
@@ -343,6 +345,26 @@ const reports = [],
           W(s, 'home').candidates.find((c) => c.id === 'pat').homeDecision ===
             'approved' && T(s, 'home').skatingCount === 6,
         );
+        await login('pat');
+        await btn('Withdraw interest').waitFor();
+        await shot('withdraw-interest', p.locator('#inbox'));
+        await step('Withdraw interest');
+        await login('away');
+        await browse('home');
+        s = await read();
+        const withdrawn = W(s, 'home').candidates.find((c) => c.id === 'pat');
+        check(
+          'Withdrawal clears the first signature and removes the GM approval control without filling a seat',
+          withdrawn.interest === 'passed' && withdrawn.homeDecision === 'pending' &&
+            T(s, 'home').skatingCount === 6 && await btn('Approve ' + pat.name).count() === 0,
+        );
+        await shot('gm-withdrawn', card(pat.name));
+        await login('pat');
+        await step('I’m interested');
+        await login('home');
+        await browse('home');
+        s = await step('Approve ' + pat.name);
+        check('Renewed interest needs two fresh signatures', T(s, 'home').skatingCount === 6);
         await login('away');
         await browse('home');
         await shot('gm-reviews-interest', p.locator('#pool'));
@@ -356,6 +378,10 @@ const reports = [],
         );
         await p.evaluate(() => scrollTo(0, 0));
         await shot('player-confirmed');
+        await login('pat');
+        await p.locator('#inbox').waitFor();
+        check('A confirmed skater has no withdrawal or interest control on the invitation',
+          await p.locator('#inbox [data-act="pass"], #inbox [data-act="interested"]').count() === 0);
         await hold();
       },
     );

@@ -1,17 +1,17 @@
 # Game-night walkthroughs
 
-These browser recordings use the league’s dashboard and coordinator styles for one fictional Herons–Otters game, the Java prototype and WebKit. The account changes let one reviewer see what each participant sees. All substitute messages stayed in the local outbox. No league accounts, real email or official scores were used.
+These browser recordings use the league’s dashboard and coordinator styles for one fictional Herons–Otters game, the Java prototype and local browsers. The account changes let one reviewer see what each participant sees. All substitute messages stayed in the local outbox. No league accounts, real email or official scores were used.
 
 | Journey | Watch | Inspect |
 | --- | --- | --- |
 | A rostered skater chooses Going or Out. An unanswered game shows No reply | [Phone attendance](attendance.mp4) | [Saved RSVP](member-going.png) |
-| A GM reviews team attendance, invites exact-rating players across leagues, and both game GMs approve a volunteer after attendance drops below seven | [Team board and approvals](player.mp4) | [GM roster](gm-attendance.png) · [Volunteer invitation](player-invitation.png) · [Approval blocked at seven](seven-blocks-approval.png) · [Review an interested skater](gm-reviews-interest.png) · [Approved for this game](player-confirmed.png) |
+| A GM reviews team attendance, invites exact-rating players across leagues, and reviews a volunteer who withdraws after the first GM signs. Renewed interest requires two fresh approvals below seven | [Team board, withdrawal and approvals](player.mp4) · [Captions](player.srt) | [GM roster](gm-attendance.png) · [Volunteer invitation](player-invitation.png) · [Approval blocked at seven](seven-blocks-approval.png) · [Withdraw interest](withdraw-interest.png) · [GM sees Passed](gm-withdrawn.png) · [Review an interested skater](gm-reviews-interest.png) · [Approved for this game](player-confirmed.png) |
 | The opposing GM denies a different volunteer. The short team's GM previews, cancels and then deliberately fields that player while forfeiting the game | [Forfeit decision](forfeit.mp4) | [Confirmation and consequences](forfeit-confirmation.png) · [Recorded demo result](forfeit-recorded.png) |
 | The assigned goalie reports sick. The first eligible goalie passes and the next accepts | [Goalie coverage](goalie.mp4) | [Coordinator's offer preview](goalie-offer.png) · [Recipient inbox](goalie-inbox.png) |
 
 The member view uses the public league wordmark and Dashboard game card. The GM view uses its Team Management section and roster rows. The coordinator sees the Coordinator Console banner. The installed prototype loads both Saira families locally.
 
-The final run passed 22 checks across 18 workflow actions, with zero unexpected external page requests and zero browser errors. It also confirmed that a rostered member can change attendance after the local forfeit without reversing the result. The [machine-readable results](results.json) list the checked transitions and action names. The server chose the acting person from the selected local session. The browser run restricted page requests to the local fixture. It also checked that the first goalie's sample email could not be read from the second goalie's session.
+The December 13 Chrome run passed 25 checks across 21 workflow actions, with zero unexpected external page requests and zero browser errors. It also confirmed that a rostered member can change attendance after the local forfeit without reversing the result. The [machine-readable results](results.json) list the checked transitions and action names. The server chose the acting person from the selected local session. The browser run restricted page requests to the local fixture. It also checked that the first goalie's sample email could not be read from the second goalie's session.
 
 ## Repeat the browser checks
 
@@ -33,4 +33,6 @@ out="$(mktemp -d)"
 NODE_PATH="$qa/node_modules" node prototypes/substitutes/tests/browser.cjs http://127.0.0.1:8765 "$out"
 ```
 
-Use an empty evidence directory and a new server data directory for every full run. The driver saves PNGs, raw WebM recordings and results. Stop the server with Ctrl-C. The MP4s here are silent H.264 exports, slowed to 62.5% of the recorded speed to make the controls easier to follow. The 390 × 844 phone view uses a desktop WebKit viewport. Touch, physical devices, production authentication, mail delivery and live game integration remain untested. See the [prototype README](../README.md) for other limits.
+To reproduce the December 13 check with an installed Google Chrome, set `OBHL_TEST_BROWSER=chrome` for the driver command. The default is WebKit.
+
+Use an empty evidence directory and a new server data directory for every full run. The driver saves PNGs, raw WebM recordings and results. Stop the server with Ctrl-C. The updated skater clip is a silent, half-speed Chrome recording with English captions. Its screenshots came from the same run. The attendance, goalie and forfeit clips use WebKit at 62.5% of the recorded speed. The 390 × 844 phone check uses a desktop browser viewport. Touch, physical devices, production authentication, mail delivery and live game integration remain untested. See the [prototype README](../README.md) for other limits.

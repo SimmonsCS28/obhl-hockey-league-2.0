@@ -319,23 +319,23 @@
             origin = teamBy(i.team)?.name || '',
             allowed = new Set((p ? playerW(i.team || side) : w)?.actions || []);
           let buttons = '';
-          if (i.offerId && i.status === 'active') {
+          if (i.offerId) {
             const extra =
               'data-offer="' +
               h(i.offerId) +
               '"' +
               (p ? ' data-side="' + h(i.team) + '"' : '');
             if (p && i.type === 'interest') {
-              if (allowed.has('interested'))
+              if (allowed.has('interested') && ['active', 'passed'].includes(i.status))
                 buttons += btn(
                   'I’m interested',
                   'interested',
                   'primary',
                   extra,
                 );
-              if (allowed.has('pass'))
-                buttons += btn('Pass on invitation', 'pass', '', extra);
-            } else {
+              if (allowed.has('pass') && ['active', 'interested'].includes(i.status))
+                buttons += btn(i.status === 'interested' ? 'Withdraw interest' : 'Pass on invitation', 'pass', '', extra);
+            } else if (i.status === 'active') {
               if (allowed.has('accept'))
                 buttons += btn('Accept this offer', 'accept', 'primary', extra);
               if (allowed.has('pass'))
