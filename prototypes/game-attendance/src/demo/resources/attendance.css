@@ -1,0 +1,62 @@
+/* Website theme, component styles, images and font faces load before these layout adaptations. */
+* { box-sizing: border-box; }
+.attendance-avatar { background: var(--obi-icy); color: var(--obi-bg); }
+.attendance-account { color: var(--obi-text); text-decoration: none; }
+.attendance-menu { display: none; }
+.attendance-content { width: 100%; }
+.attendance-content.obi-container { padding-top: 24px; padding-bottom: 40px; }
+.attendance-games { display: flex; gap: 8px; flex-wrap: wrap; scroll-margin-top: 90px; }
+.attendance-games .obi-chip { text-decoration: none; min-height: 44px; }
+.attendance-meta { line-height: 1.45; }
+.attendance-top, .attendance-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.choices { display: flex; gap: 12px; margin: 20px 0 10px; }
+.choices button { min-width: 120px; height: 48px; justify-content: center; }
+.attendance-counts { display: flex; align-items: center; gap: 26px; }
+.attendance-tally { display: grid; gap: 4px; text-align: right; font-family: var(--obi-font-display); }
+.attendance-tally strong { font-size: 32px; line-height: 1; color: var(--obi-accent); }
+.attendance-tally span { font-size: 13px; text-transform: uppercase; color: var(--obi-icy); white-space: nowrap; }
+.attendance-summary { margin: 18px 0 26px; }
+.attendance-summary .obi-eyebrow, .gm-team .obi-eyebrow { margin: 0 0 6px; }
+.attendance-table { width: 100%; border-collapse: collapse; text-align: left; }
+.attendance-table tr { display: table-row; }
+.attendance-table th, .attendance-table td { padding: 9px 15px; }
+.attendance-table th:last-child, .attendance-table td:last-child { text-align: right; }
+.attendance-table .gm-col-player { width: 46%; min-width: 0; }
+#team, #attendance, #role { scroll-margin-top: 124px; }
+.gm-team .gm-team-head { margin-bottom: 12px; }
+.gm-team .gm-team-title { margin-bottom: 8px; }
+.gm-team .dash-zone-intro { margin: 0; }
+.demo { font-family: var(--obi-font-body); color: var(--obi-text-muted); margin: 18px 0; font-size: 13px; }
+.demo summary { cursor: pointer; padding: 12px 0; width: fit-content; }
+.demo form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.demo .obi-season-select { max-width: 100%; }
+.dash-subnav { top: 74px; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 1400px) {
+    .attendance-wide { display: none; }
+    .attendance-menu { display: block; }
+    .attendance-menu summary::-webkit-details-marker { display: none; }
+    .attendance-menu:not([open]) > nav { display: none; }
+    .attendance-menu[open] > nav { display: flex; }
+    .attendance-account { width: fit-content; }
+}
+@media (max-width: 600px) {
+    .obi-gd-body.attendance-content { padding: 20px 16px 30px; gap: 16px; }
+    .attendance-content .obi-gd-detail { padding: 18px; }
+    .attendance-content .obi-container { padding-left: 16px; padding-right: 16px; }
+    .obi-container.attendance-content { padding: 16px 12px 30px; }
+    .choices button { flex: 1; min-width: 0; }
+    .attendance-table th, .attendance-table td { padding: 8px 4px; }
+    .attendance-table .gm-col-player { width: auto; }
+    .attendance-table .dash-commit-status, .attendance-table .gm-pos-chip { padding: 3px 5px; letter-spacing: .3px; }
+    .attendance-summary { align-items: flex-start; flex-direction: column; }
+    .attendance-tally { text-align: left; }
+    .dash-banner { padding: 24px 16px; gap: 14px; }
+    .dash-banner-id { min-width: 0; }
+}
+/* PublicLayout's full wordmark + 44px burger needs a tighter gap on a 320px phone. */
+@media (max-width: 370px) {
+    .obi-header-inner { gap: 8px; padding-left: 12px; padding-right: 12px; }
+    .obi-brand { gap: 7px; }
+    .obi-brand-logo { height: 32px; }
+}
