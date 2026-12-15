@@ -91,6 +91,7 @@ function MemberStore({ memberId, isAdmin }) {
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
+    const [feedbackAt, setFeedbackAt] = useState('cart');
     const count = cart.reduce((sum, l) => sum + l.quantity, 0);
     const total = cart.reduce((sum, l) => sum + l.quantity * l.unitCents, 0);
 
@@ -117,6 +118,7 @@ function MemberStore({ memberId, isAdmin }) {
     function change(next) {
         setCart(next.filter(l => l.quantity > 0));
         setAttempt(crypto.randomUUID());
+        setFeedbackAt('cart');
         setMessage('');
         setError('');
     }
@@ -125,6 +127,8 @@ function MemberStore({ memberId, isAdmin }) {
         const sku = product.code + '-' + size;
         const existing = cart.find(l => l.sku === sku);
         if (count >= 10 || existing?.quantity >= 5) {
+            setFeedbackAt('cart');
+            setMessage('');
             setError('Limit of five per size and ten items per cart.');
             return;
         }
@@ -133,10 +137,18 @@ function MemberStore({ memberId, isAdmin }) {
         setMessage(product.name + ' added. ' + (count + 1) + ' in cart.');
     }
 
-    async function submit(path, body) {
+    async function refreshOrders(active) {
+        const [mine, pending] = await Promise.all([
+            active.request('/orders'), isAdmin ? active.request('/queue') : [],
+        ]);
+        if (active.current()) { setOrders(mine); setQueue(pending); }
+    }
+
+    async function submit(path, body, section = 'cart') {
         const active = session.current;
         if (!active.current()) return;
         setBusy(true);
+        setFeedbackAt(section);
         setError('');
         setMessage('');
         try {
@@ -149,19 +161,29 @@ function MemberStore({ memberId, isAdmin }) {
             setMessage('#' + receipt.id.slice(0, 8).toUpperCase() + ' · ' + labels[receipt.payment] + ' · ' +
                 labels[receipt.fulfillment] + '. No money moved.');
             try {
-                const [mine, pending] = await Promise.all([
-                    active.request('/orders'), isAdmin ? active.request('/queue') : [],
-                ]);
-                if (active.current()) { setOrders(mine); setQueue(pending); }
+                await refreshOrders(active);
             } catch { if (active.current()) setError('Saved. Reload to refresh order status.'); }
         } catch (err) {
-            if (active.current()) setError(err.message + ' Check your orders before changing the cart.');
+            if (!active.current()) return;
+            if (section === 'cart') {
+                setError(err.message + ' Check your orders before changing the cart.');
+            } else {
+                // Another tab may have prepared, collected or cancelled this order. Only repeat the reads.
+                try {
+                    await refreshOrders(active);
+                    if (active.current()) setError('Couldn’t confirm your update. The latest pickup status is shown below.');
+                } catch {
+                    if (active.current()) setError('Couldn’t confirm your update or refresh pickup status. Reload before trying again.');
+                }
+            }
         } finally {
             if (active.current()) setBusy(false);
         }
     }
 
-    const update = (id, action) => submit((action === 'cancel' ? 'orders/' : 'queue/') + id + '/' + action);
+    const update = (id, action) => submit((action === 'cancel' ? 'orders/' : 'queue/') + id + '/' + action,
+        undefined, action === 'cancel' ? 'orders' : 'pickup');
+    const feedback = <><p role="status">{message}</p>{error && <p role="alert">{error}</p>}</>;
     return <div className="ms-store">
         <Link to="/account">← My account</Link>
         <header className="ms-head">
@@ -192,22 +214,22 @@ function MemberStore({ memberId, isAdmin }) {
                 <button className="ms-primary" disabled={!count || busy} onClick={() => submit('orders', {
                     attempt, simulateDecline: decline, items: cart.map(({ sku, quantity }) => ({ sku, quantity })),
                 })}>Place mock order</button>
-                <p role="status">{message}</p>
-                {error && <p role="alert">{error}</p>}
+                {feedbackAt === 'cart' && feedback}
             </section>
         </div>
         <section id="orders" className="ms-history">
             <h2>My orders</h2>
             <p>Latest 50 mock orders. Reload to check pickup status.</p>
+            {feedbackAt === 'orders' && feedback}
             {!orders.length && <p>No orders yet.</p>}
             {orders.map(o => <Receipt key={o.id} order={o} update={update} busy={busy} />)}
         </section>
         {isAdmin && <section id="pickup" className="ms-history">
             <h2>Pickup queue</h2>
             <p>Admin demo · Match the order number at pickup. The queue shows up to 50 open orders.</p>
+            {feedbackAt === 'pickup' && feedback}
             {!queue.length && <p>No pickups waiting.</p>}
             {queue.map(o => <Receipt key={o.id} order={o} counter update={update} busy={busy} />)}
-            <p role="status">{error || message}</p>
         </section>}
     </div>;
 }

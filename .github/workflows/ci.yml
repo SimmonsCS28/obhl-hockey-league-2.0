@@ -84,6 +84,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/obhl-review-browser" --no-fund --no-audit playwright@1.65.2
           npm run build
           NODE_PATH="$RUNNER_TEMP/obhl-review-browser/node_modules" node ../scripts/tests/account-back.cjs merch
+          NODE_PATH="$RUNNER_TEMP/obhl-review-browser/node_modules" node ../scripts/merch/pickup-conflict.cjs
 
   repository:
     name: Repository checks

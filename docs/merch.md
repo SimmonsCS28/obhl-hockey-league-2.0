@@ -48,7 +48,7 @@ The repository serves a React app via Nginx and runs a Spring gateway with Postg
 - A store tab binds requests to the account and token it opened with. If another tab changes the login, the store hides receipts, pickup controls and the cart and requires a reload. It checks again immediately before sending, even if the browser delayed the storage notification. Leaving the page aborts outstanding requests and discards late responses. A request already accepted by the server may still finish for the original account. Check its history before retrying.
 - `POST /api/v1/merch/orders` takes an attempt UUID, SKU and quantity lines and a mock decline toggle. Server prices in integer USD cents determine the total. The gateway rejects unavailable or duplicate variants, limits each variant to five and each cart to ten, and saves line names, sizes and prices with the order in one transaction. Extra client owner or price fields have no authority.
 - The member row lock and unique member/attempt pair serialize retries. An identical retry returns the saved receipt. Reusing a key with different contents returns 409. The cart and retry key live in page memory. After a lost response, retry unchanged or check history before rebuilding a cart. A page reload starts a fresh cart.
-- `GET /orders` under the same prefix returns the member’s latest 50 receipts. `POST /orders/{id}/cancel` checks ownership and current state in the update. An inaccessible or no longer cancellable order returns 404. The admin `GET /queue` lists up to 50 open receipts without contact details. `POST /queue/{id}/{READY|COLLECT|CANCEL}` rejects stale transitions with 409. Refresh after a conflict.
+- `GET /orders` under the same prefix returns the member’s latest 50 receipts. `POST /orders/{id}/cancel` checks ownership and current state in the update. An inaccessible or no longer cancellable order returns 404. The admin `GET /queue` lists up to 50 open receipts without contact details. `POST /queue/{id}/{READY|COLLECT|CANCEL}` rejects stale transitions with 409. After a member or counter update fails, the store reads the latest lists and keeps the current cart. The affected list shows the result or prompts the user to reload if the read also failed.
 
 | Event | Order | Payment | Fulfillment |
 | --- | --- | --- | --- |
@@ -133,3 +133,16 @@ NODE_PATH="$tools/node_modules" node scripts/tests/account-back.cjs merch
 ```
 
 The screenshots and video use the [OBHL Saira font bundle](https://github.com/SimmonsCS28/obhl-hockey-league-2.0/tree/5aa4f060f120a994ae2257facb804852107ac91a/prototypes/obhl-web-assets/fonts). To reproduce their typography while offline, set `OBHL_REVIEW_FONTS_DIR` to that local directory. CI runs the same navigation check with system fallback fonts.
+
+## When another person updates a pickup
+
+In a December 15 local rehearsal, a skater tried to cancel a beanie after the counter had prepared it in a separate session. The receipt refreshed to **Ready for pickup**, the cancellation button disappeared, and a tee stayed in the cart. A second counter saw the current action after trying to prepare the same beanie, then saw it leave the queue after collection. The gateway rejected the three outdated actions and the browser sent each only once. This used the local gateway, disposable PostgreSQL 16 and synthetic accounts.
+
+[Watch the member’s 15-second walkthrough](demos/merch/pickup-conflict/member.mp4) · [Captions](demos/merch/pickup-conflict/member.srt) · [Phone receipt](demos/merch/pickup-conflict/pickup-status.png) · [Counter queue](demos/merch/pickup-conflict/counter-queue.png) · [Bug #130](https://github.com/SimmonsCS28/obhl-hockey-league-2.0/issues/130)
+
+The frontend CI job repeats the three rejected actions in Chrome using a synthetic order. With the same frontend and browser dependencies as above, run:
+
+```sh
+VITE_MERCH_DEMO=true npm --prefix frontend run build
+NODE_PATH="$tools/node_modules" node scripts/merch/pickup-conflict.cjs
+```

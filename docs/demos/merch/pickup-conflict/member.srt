@@ -1,0 +1,19 @@
+1
+00:00:00,000 --> 00:00:02,700
+The member has a beanie on order
+and a tee still in the cart.
+
+2
+00:00:02,700 --> 00:00:06,400
+The counter marks the beanie ready
+in another window.
+
+3
+00:00:06,400 --> 00:00:09,500
+The member tries to cancel
+from the older receipt.
+
+4
+00:00:09,500 --> 00:00:14,500
+The receipt refreshes to Ready for pickup.
+The tee stays in the cart.
