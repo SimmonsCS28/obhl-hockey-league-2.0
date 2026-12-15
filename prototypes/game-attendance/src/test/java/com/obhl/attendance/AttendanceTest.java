@@ -2,7 +2,9 @@ package com.obhl.attendance;
 
 import com.obhl.attendance.Attendance.Member;
 import com.obhl.attendance.Attendance.Rsvp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.*;
 
 public final class AttendanceTest {
@@ -25,9 +27,69 @@ public final class AttendanceTest {
         denied(() -> Attendance.reply(ids, yes, 888, Rsvp.GOING, start, now));
         denied(() -> Attendance.reply(ids, yes, 2, Rsvp.GOING, start, start));
         denied(() -> Attendance.skaters(List.of(new Member(1,false), new Member(1,true))));
-        denied(() -> Attendance.going(ids, Map.of(3L,Rsvp.GOING), List.of()));
+        rosterChanges(start, now);
+        gmAnswers(start, now);
+        lateOuts();
+        reminders();
         System.out.println("Attendance core checks passed");
     }
+
+    private static void rosterChanges(Instant start, Instant now) {
+        // Skater 2 answers, then is traded, dropped or moved to goalie.
+        Map<Long, Rsvp> saved = Map.of(1L, Rsvp.GOING, 2L, Rsvp.GOING);
+        Set<Long> without = Attendance.skaters(List.of(new Member(1,false), new Member(2,true), new Member(6,false)));
+        check(Attendance.going(without, saved, List.of()) == 1, "A former skater is not counted");
+        var next = Attendance.reply(without, saved, 6, Rsvp.GOING, start, now);
+        check(Attendance.going(without, next, List.of()) == 2, "Teammates can still answer after a roster change");
+        check(Attendance.going(Set.of(1L,2L,6L), next, List.of()) == 3, "A returning skater's reply counts again");
+        denied(() -> Attendance.reply(without, saved, 2, Rsvp.OUT, start, now));
+        // A confirmed sub joins the roster and then goes Out.
+        var sub = List.of(new Member(6,false));
+        check(Attendance.going(without, Attendance.reply(without, next, 6, Rsvp.OUT, start, now), sub) == 1, "A rostered sub's own reply decides");
+        check(Attendance.going(Set.of(1L), saved, sub) == 2, "A sub who is not on the roster still counts");
+    }
+
+    private static void gmAnswers(Instant start, Instant now) {
+        Set<Long> ids = Set.of(1L, 2L);
+        var own = Attendance.reply(ids, Map.of(), 1, Rsvp.GOING, start, now);
+        check(Attendance.going(ids, own, List.of()) == 1, "A GM who plays answers and is counted like anyone else");
+        var both = Attendance.replyFor(ids, own, 1, true, 2, Rsvp.GOING, start, now);
+        check(both.equals(Map.of(1L, Rsvp.GOING, 2L, Rsvp.GOING)), "A GM answers for a player");
+        check(Attendance.reply(ids, both, 2, Rsvp.OUT, start, now).get(2L) == Rsvp.OUT, "The player can change it afterwards");
+        // A goalie who is also the GM is not a skater, and can still answer for one.
+        check(Attendance.replyFor(ids, Map.of(), 3, true, 2, Rsvp.OUT, start, now).get(2L) == Rsvp.OUT, "A GM in goal can answer for a skater");
+        denied(() -> Attendance.replyFor(ids, own, 3, true, 3, Rsvp.GOING, start, now));
+        denied(() -> Attendance.replyFor(ids, own, 1, false, 2, Rsvp.GOING, start, now));
+        denied(() -> Attendance.replyFor(ids, own, 1, true, 888, Rsvp.GOING, start, now));
+        denied(() -> Attendance.replyFor(ids, own, 1, true, 2, Rsvp.GOING, start, start));
+    }
+
+    private static void lateOuts() {
+        Instant start = Instant.parse("2026-12-20T01:00:00Z"), edge = start.minus(Duration.ofHours(3));
+        check(Attendance.alertsGm(Rsvp.GOING, Rsvp.OUT, false, start, edge), "Exactly three hours before is late");
+        check(Attendance.alertsGm(Rsvp.GOING, Rsvp.OUT, false, start, start.minusSeconds(1)), "Up to puck drop is late");
+        check(Attendance.alertsGm(null, Rsvp.OUT, false, start, edge), "A first answer of Out counts too");
+        check(!Attendance.alertsGm(Rsvp.GOING, Rsvp.OUT, false, start, edge.minusSeconds(1)), "Earlier than three hours is not late");
+        check(!Attendance.alertsGm(Rsvp.GOING, Rsvp.OUT, false, start, start), "Nothing after puck drop");
+        check(!Attendance.alertsGm(Rsvp.OUT, Rsvp.GOING, false, start, edge), "Going never alerts");
+        check(!Attendance.alertsGm(Rsvp.OUT, Rsvp.OUT, false, start, edge), "A repeated Out does not alert again");
+        check(!Attendance.alertsGm(Rsvp.GOING, Rsvp.OUT, true, start, edge), "GMs are not told about their own change");
+    }
+
+    private static void reminders() {
+        ZoneId central = ZoneId.of("America/Chicago");
+        // Saturday 7 PM Central, which is already Sunday in UTC.
+        Instant start = Instant.parse("2026-12-20T01:00:00Z"), friday10 = Instant.parse("2026-12-18T16:00:00Z");
+        Set<Long> ids = Set.of(1L, 2L, 4L);
+        Map<Long, Rsvp> replies = Map.of(1L, Rsvp.OUT, 9L, Rsvp.GOING);
+        check(Attendance.needReminder(ids, replies, Set.of(), start, friday10, central).equals(Set.of(2L,4L)), "Remind only unanswered skaters");
+        check(Attendance.needReminder(ids, replies, Set.of(2L), start, friday10, central).equals(Set.of(4L)), "Remind each skater once");
+        check(Attendance.needReminder(ids, replies, Set.of(), start, friday10.minusSeconds(1), central).isEmpty(), "Not before 10 AM Central");
+        check(!Attendance.needReminder(ids, replies, Set.of(), start, Instant.parse("2026-12-19T05:59:59Z"), central).isEmpty(), "Through Friday night Central");
+        check(Attendance.needReminder(ids, replies, Set.of(), start, Instant.parse("2026-12-19T06:00:00Z"), central).isEmpty(), "Not on game day");
+        check(Attendance.needReminder(ids, replies, Set.of(), start, friday10.minus(Duration.ofDays(1)), central).isEmpty(), "Not two days before");
+    }
+
     private static void check(boolean test, String message) { if (!test) throw new AssertionError(message); }
     private static void denied(Runnable action) {
         try { action.run(); } catch (IllegalArgumentException | IllegalStateException expected) { return; }

@@ -18,8 +18,8 @@ final class DemoStore implements AutoCloseable {
     static final ZoneId ZONE = ZoneId.of("America/Chicago");
     record Person(long id, String name, String position, int number) {}
     enum Team {
-        HERONS("Herons", List.of("Avery Park", "Lee Rowan", "Kai Lin", "Sage Lane", "Parker Bell", "Jo Tanner", "Jules Ash", "Ash Ellis")),
-        OTTERS("Otters", List.of("Rowan Cole", "Jamie Marsh", "Dana Lake", "Reese Oak", "Quinn Stone", "Taylor Sage", "Rory Chen", "Cameron Field"));
+        HERONS("Herons", List.of("Avery Park", "Lee Rowan", "Kai Lin", "Sage Lane", "Parker Bell", "Jo Tanner", "Jules Ash", "Casey Bell")),
+        OTTERS("Otters", List.of("Rowan Cole", "Jamie Marsh", "Dana Lake", "Reese Oak", "Quinn Stone", "Taylor Sage", "Rory Chen", "Morgan Lane"));
         final String name;
         final List<Person> skaters;
         Team(String name, List<String> names) {
@@ -41,27 +41,33 @@ final class DemoStore implements AutoCloseable {
     }
 
     enum Persona {
-        HOME_PLAYER("Herons player", "Avery Park", Team.HERONS, false),
-        AWAY_PLAYER("Otters player", "Rowan Cole", Team.OTTERS, false),
-        HOME_GM("Herons GM", "Casey Bell", Team.HERONS, true),
-        AWAY_GM("Otters GM", "Morgan Lane", Team.OTTERS, true);
+        HOME_PLAYER("Herons player", Team.HERONS, 0, false),
+        AWAY_PLAYER("Otters player", Team.OTTERS, 0, false),
+        HOME_GM("Herons GM", Team.HERONS, 7, true),
+        AWAY_GM("Otters GM", Team.OTTERS, 7, true);
         final String role, name;
         final Team team;
         final boolean gm;
-        Persona(String role, String name, Team team, boolean gm) {
-            this.role = role; this.name = name; this.team = team; this.gm = gm;
+        private final long account;
+        /** A GM is a rostered player with one more permission, as on the real site. */
+        Persona(String role, Team team, int rosterIndex, boolean gm) {
+            Person person = team.skaters.get(rosterIndex);
+            this.role = role; this.name = person.name(); this.team = team; this.gm = gm; this.account = person.id();
         }
-        long account() {
-            if (gm) throw new IllegalStateException("A GM cannot set a roster member's response");
-            return team.skaters.get(0).id();
-        }
+        long account() { return account; }
+        static Persona gmOf(Team team) { return team == Team.HERONS ? HOME_GM : AWAY_GM; }
     }
+
+    /** Emails stay in the local snapshot. Nothing is ever sent. */
+    record Email(String subject, String body) {}
 
     private final Path dir, snapshot;
     private final FileChannel lockChannel;
     private final FileLock lock;
+    private final Clock clock;
     private Properties data;
-    DemoStore(Path dir) throws IOException {
+    DemoStore(Path dir, Clock clock) throws IOException {
+        this.clock = clock;
         this.dir = Files.createDirectories(dir);
         snapshot = dir.resolve("attendance.properties");
         lockChannel = FileChannel.open(dir.resolve("attendance.lock"), CREATE, WRITE);
@@ -79,18 +85,15 @@ final class DemoStore implements AutoCloseable {
                     migrated = true;
                 }
             }
-            for (int game = 1; game <= 2; game++) {
-                start(game);
-                for (Team team : Team.values()) Attendance.validate(team.skaterIds(), responses(game, team));
-            }
+            for (int game = 1; game <= 2; game++) start(game);
             if (migrated) persist(data);
         } else persist(seed());
     }
 
-    private static Properties seed() {
+    private Properties seed() {
         Properties p = new Properties();
         p.setProperty("schema", "1");
-        var first = ZonedDateTime.now(ZONE).with(TemporalAdjusters.next(DayOfWeek.SATURDAY))
+        var first = now().atZone(ZONE).with(TemporalAdjusters.next(DayOfWeek.SATURDAY))
                 .withHour(19).withMinute(0).withSecond(0).withNano(0);
         p.setProperty("game.1", first.toInstant().toString());
         p.setProperty("game.2", first.plusWeeks(1).toInstant().toString());
@@ -101,6 +104,8 @@ final class DemoStore implements AutoCloseable {
         p.setProperty(key(1, Team.HERONS, Team.HERONS.skaters.get(6).id()), Rsvp.OUT.name());
         return p;
     }
+
+    Instant now() { return clock.instant(); }
 
     synchronized Instant start(int game) {
         if (game < 1 || game > 2) throw new IllegalArgumentException("Unknown game");
@@ -119,18 +124,61 @@ final class DemoStore implements AutoCloseable {
         return Map.copyOf(result);
     }
 
-    synchronized void reply(int game, Persona actor, Rsvp choice, Instant now) throws IOException {
-        long account = actor.account();
-        Instant puckDrop = start(game);
+    synchronized void reply(int game, Persona actor, long skater, Rsvp choice) throws IOException {
+        Instant puckDrop = start(game), now = now();
         // A player may submit a tab left open at puck drop. Return them to the closed game with their saved reply.
         if (!now.isBefore(puckDrop)) return;
         var old = responses(game, actor.team);
-        var updated = Attendance.reply(actor.team.skaterIds(), old, account, choice, puckDrop, now);
+        var updated = Attendance.replyFor(actor.team.skaterIds(), old, actor.account(), actor.gm, skater, choice, puckDrop, now);
         if (old == updated) return;
         Properties next = new Properties();
         next.putAll(data);
-        next.setProperty(key(game, actor.team, account), choice.name());
+        next.setProperty(key(game, actor.team, skater), choice.name());
+        if (Attendance.alertsGm(old.get(skater), choice, actor.gm, puckDrop, now)) {
+            int going = Attendance.going(actor.team.skaterIds(), updated, actor.team.confirmed(game));
+            email(next, Persona.gmOf(actor.team).account(), actor.name + " is out for " + GamePage.when(puckDrop),
+                    actor.name + " changed to Out at " + GamePage.TIME.format(now) + ". " + actor.team.name + " now have "
+                            + going + " going. The target is " + Attendance.REQUIRED_SKATERS + ".");
+        }
         persist(next);
+    }
+
+    /** Safe to call as often as you like. Each skater gets at most one reminder for a scheduled start. */
+    synchronized void sendReminders() throws IOException {
+        Properties next = new Properties();
+        next.putAll(data);
+        for (int game = 1; game <= 2; game++) {
+            Instant puckDrop = start(game);
+            for (Team team : Team.values()) {
+                Set<Long> reminded = new HashSet<>();
+                for (long id : team.skaterIds())
+                    if (puckDrop.toString().equals(data.getProperty(reminderKey(game, team, id)))) reminded.add(id);
+                for (long id : Attendance.needReminder(team.skaterIds(), responses(game, team), reminded, puckDrop, now(), ZONE)) {
+                    next.setProperty(reminderKey(game, team, id), puckDrop.toString());
+                    email(next, id, "Are you playing " + GamePage.when(puckDrop) + "?",
+                            "You have not answered for " + team.name + " yet. Open the game and tap Going or Out.");
+                }
+            }
+        }
+        if (!next.equals(data)) persist(next);
+    }
+
+    private static String reminderKey(int game, Team team, long id) { return "reminder." + game + "." + team + "." + id; }
+
+    private static void email(Properties p, long to, String subject, String body) {
+        int n = 1;
+        while (p.containsKey("email." + to + "." + n + ".subject")) n++;
+        p.setProperty("email." + to + "." + n + ".subject", subject);
+        p.setProperty("email." + to + "." + n + ".body", body);
+    }
+
+    /** One account's emails, newest first. */
+    synchronized List<Email> emails(long account) {
+        List<Email> emails = new ArrayList<>();
+        String prefix = "email." + account + ".";
+        for (int n = 1; data.containsKey(prefix + n + ".subject"); n++)
+            emails.add(0, new Email(data.getProperty(prefix + n + ".subject"), data.getProperty(prefix + n + ".body")));
+        return emails;
     }
 
     private void persist(Properties next) throws IOException {

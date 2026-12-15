@@ -11,6 +11,13 @@
 .attendance-top, .attendance-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .choices { display: flex; gap: 12px; margin: 20px 0 10px; }
 .choices button { min-width: 120px; height: 48px; justify-content: center; }
+.dash .obi-gd-detail { margin-top: 18px; }
+.dash .attendance-for { margin-bottom: 26px; }
+.attendance-for .choices { flex-wrap: wrap; margin-bottom: 0; }
+.attendance-for select { flex: 1 1 220px; min-width: 0; height: 48px; }
+.attendance-emails ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.attendance-emails li { display: grid; gap: 3px; border-top: 1px solid var(--obi-card-border); padding-top: 12px; }
+.attendance-emails li span { color: var(--obi-text-muted); }
 .attendance-counts { display: flex; align-items: center; gap: 26px; }
 .attendance-tally { display: grid; gap: 4px; text-align: right; font-family: var(--obi-font-display); }
 .attendance-tally strong { font-size: 32px; line-height: 1; color: var(--obi-accent); }
@@ -22,7 +29,7 @@
 .attendance-table th, .attendance-table td { padding: 9px 15px; }
 .attendance-table th:last-child, .attendance-table td:last-child { text-align: right; }
 .attendance-table .gm-col-player { width: 46%; min-width: 0; }
-#team, #attendance, #role { scroll-margin-top: 124px; }
+#team, #attendance, #answer-for, #emails, #role { scroll-margin-top: 124px; }
 .gm-team .gm-team-head { margin-bottom: 12px; }
 .gm-team .gm-team-title { margin-bottom: 8px; }
 .gm-team .dash-zone-intro { margin: 0; }
@@ -46,6 +53,7 @@
     .attendance-content .obi-container { padding-left: 16px; padding-right: 16px; }
     .obi-container.attendance-content { padding: 16px 12px 30px; }
     .choices button { flex: 1; min-width: 0; }
+    .attendance-for select { flex-basis: 100%; }
     .attendance-table th, .attendance-table td { padding: 8px 4px; }
     .attendance-table .gm-col-player { width: auto; }
     .attendance-table .dash-commit-status, .attendance-table .gm-pos-chip { padding: 3px 5px; letter-spacing: .3px; }

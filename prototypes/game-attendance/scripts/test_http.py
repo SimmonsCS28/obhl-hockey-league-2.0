@@ -2,7 +2,6 @@
 import contextlib
 import http.cookiejar
 import re
-import select
 import subprocess
 import sys
 from pathlib import Path
@@ -12,14 +11,13 @@ import urllib.parse
 import urllib.request
 
 @contextlib.contextmanager
-def server(data):
+def server(data, now=""):
     process = subprocess.Popen(
-        ["java", "-cp", sys.argv[1], "com.obhl.attendance.demo.Main", "0", data],
+        ["java", "-cp", sys.argv[1], "com.obhl.attendance.demo.Main", "0", data, now],
         stdout=subprocess.PIPE, text=True)
     try:
-        assert select.select([process.stdout], [], [], 15)[0], "Server did not start"
         match = re.search(r'http://127\.0\.0\.1:\d+', process.stdout.readline())
-        assert match, "Missing loopback address"
+        assert match, "Server did not start"
         yield match.group()
     finally:
         process.terminate()
@@ -51,6 +49,10 @@ class Browser:
 def count(page, team="HERONS"):
     return int(re.search(rf"data-team='{team}' data-going='(\d+)'", page).group(1))
 
+def reply_of(page, player):
+    """The reply shown in one player's row of the GM roster."""
+    return re.search(rf"{player}</td><td><span[^>]+>[^<]+</span></td><td><span[^>]+>([^<]+)", page).group(1)
+
 with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
     with server(data) as base:
         b = Browser(base)
@@ -80,11 +82,23 @@ with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
         b.post("/persona", persona="HOME_GM")
         assert "Kai Lin" in b.html and "Rory Chen" not in b.html and "Confirmed sub" in b.html
         b.post("/rsvp", choice="OUT", context=stale, status=403)
-        b.post("/rsvp", choice="OUT", status=409)
+        # The GM plays, so they answer for themselves and are counted.
+        assert "Casey Bell</td>" in b.html and count(b.html) == 7
+        assert count(b.post("/rsvp", choice="GOING")) == 8
+        assert reply_of(b.html, "Casey Bell") == "Going"
+        # They also answer for a player who texted them, on their own roster only.
+        assert count(b.post("/rsvp", skater="101", choice="OUT")) == 7
+        assert reply_of(b.html, "Avery Park") == "Out"
+        assert count(b.post("/rsvp", skater="101", choice="GOING")) == 8
+        for outsider in ("201", "190", "351"):
+            b.post("/rsvp", skater=outsider, choice="OUT", status=409)
+        b.post("/rsvp", skater="", choice="OUT", status=400)
+        assert count(b.post("/rsvp", choice="OUT")) == 7 and count(b.html, "OTTERS") == 7
         b.post("/persona", persona="AWAY_GM")
         assert "Rory Chen" in b.html and "Kai Lin" not in b.html
         b.post("/persona", persona="AWAY_PLAYER")
-        assert "<table" not in b.html and "Rory Chen" not in b.html
+        assert "<table" not in b.html and "Rory Chen" not in b.html and "Answer for a player" not in b.html
+        b.post("/rsvp", game=1, skater="202", choice="OUT", status=409)
         b.post("/rsvp", game=2, choice="OUT")
         assert "aria-pressed='true'" in b.html and count(b.html, "OTTERS") == 0
     snapshot = Path(data) / "attendance.properties"
@@ -96,7 +110,7 @@ with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
         assert "No reply" in b.get(2) and count(b.html) == 0
         assert "rsvp.2.HERONS.101=" not in snapshot.read_text()
         b.post("/persona", game=2, persona="HOME_GM")
-        assert re.search(r"Avery Park</td>.*?</td><td><span[^>]+>No reply", b.html)
+        assert reply_of(b.html, "Avery Park") == "No reply"
         b.post("/persona", game=2, persona="AWAY_PLAYER")
         assert "dash-commit-status--declined' aria-live='polite'>Out" in b.html
 
@@ -115,7 +129,9 @@ with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
         assert count(b.html) == 7 and snapshot.read_bytes() == before
         b.post("/persona", game=1, persona="HOME_GM")
         assert "aria-current='page' href='/?game=1'" in b.html and count(b.html) == 7
-        b.post("/rsvp", game=1, choice="OUT", status=409)
+        assert "Answer for a player" not in b.html and "name='choice'" not in b.html
+        b.post("/rsvp", game=1, skater="102", choice="OUT")
+        assert count(b.html) == 7 and snapshot.read_bytes() == before
         b.post("/persona", game=1, persona="HOME_PLAYER")
         assert count(b.post("/rsvp", game=2, choice="GOING")) == 1
 
@@ -125,4 +141,41 @@ with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
         b = Browser(base)
         assert "aria-current='page' href='/?game=2'" in b.get(None) and "name='choice'" not in b.html
         assert count(b.html) == 1 and "Attendance closed at puck drop." in b.html
-print("HTTP checks passed for role privacy, 6-to-7 RSVP, replay, game isolation, stale tabs, invalid writes, restart and puck-drop rollover")
+
+# A fixed clock walks one season from midweek to the last three hours before Saturday's 7 PM game.
+with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
+    snapshot = Path(data) / "attendance.properties"
+    with server(data, "2026-12-16T18:00:00Z") as base:
+        b = Browser(base)
+        assert count(b.get()) == 6 and "Sat, Dec 19" in b.html and "Emails to" not in b.html
+        b.post("/rsvp", choice="OUT")
+        b.post("/persona", persona="HOME_GM")
+        assert "Emails to" not in b.html, "An early Out should not alert the GM"
+        assert count(b.post("/rsvp", skater="101", choice="GOING")) == 7
+
+    # Someone who answered has left the roster. Their saved reply stays and nobody else is affected.
+    with snapshot.open("a") as file:
+        file.write("\nrsvp.1.HERONS.199=GOING\n")
+    for _ in range(2):  # The restart on the same day must not remind anyone twice.
+        with server(data, "2026-12-18T17:00:00Z") as base:
+            b = Browser(base)
+            assert count(b.get()) == 7 and "Emails to" not in b.html, "Avery has answered"
+            b.post("/persona", persona="HOME_GM")
+            assert b.html.count("Are you playing Sat, Dec 19 at 7:00 PM CST?") == 1, "Casey has not answered"
+    assert "rsvp.1.HERONS.199=GOING" in snapshot.read_text()
+
+    with server(data, "2026-12-19T23:00:00Z") as base:
+        b = Browser(base)
+        b.get()
+        assert count(b.post("/rsvp", choice="OUT")) == 6
+        assert "is out for" not in b.html, "Players do not see the GM's alert"
+        b.post("/rsvp", choice="OUT")
+        b.post("/persona", persona="HOME_GM")
+        assert b.html.count("Avery Park is out for Sat, Dec 19 at 7:00 PM CST") == 1
+        assert "at 5:00 PM CST. Herons now have 6 going. The target is 7." in b.html
+        b.post("/rsvp", skater="102", choice="OUT")
+        assert count(b.html) == 5 and b.html.count("is out for") == 1, "GMs are not told about their own change"
+        b.post("/persona", persona="AWAY_GM")
+        assert "is out for" not in b.html, "The opposing GM does not see the alert"
+print("HTTP checks passed for role privacy, 6-to-7 RSVP, replay, game isolation, stale tabs, invalid writes, restart, puck-drop rollover, "
+      "roster changes, GM answers, late-Out alerts and day-before reminders")

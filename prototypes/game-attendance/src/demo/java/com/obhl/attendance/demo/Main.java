@@ -9,8 +9,12 @@ import java.io.IOException;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.*;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 public final class Main {
     private record Session(String key, String context, Persona person) {}
@@ -24,7 +28,17 @@ public final class Main {
         int port = Integer.parseInt(args[0]);
         var server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 8);
         String host = "127.0.0.1:" + server.getAddress().getPort();
-        var store = new DemoStore(Path.of(args[1]));
+        // An optional third argument freezes the clock, to preview the day before a game or the last three hours.
+        Clock clock = args.length > 2 && !args[2].isBlank() ? Clock.fixed(Instant.parse(args[2]), ZoneOffset.UTC) : Clock.systemUTC();
+        var store = new DemoStore(Path.of(args[1]), clock);
+        store.sendReminders();
+        Executors.newSingleThreadScheduledExecutor(task -> {
+            var thread = new Thread(task, "attendance-reminders");
+            thread.setDaemon(true);
+            return thread;
+        }).scheduleAtFixedRate(() -> {
+            try { store.sendReminders(); } catch (IOException e) { System.err.println("Could not save reminders: " + e); }
+        }, 1, 1, TimeUnit.MINUTES);
         var app = new Main(store, host);
         server.createContext("/", app::handle);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -92,8 +106,11 @@ public final class Main {
         }
         int game = game(form);
         if (path.equals("/rsvp")) {
-            if (!form.keySet().equals(Set.of("game","context","choice"))) throw new IllegalArgumentException();
-            store.reply(game, existing.person, Rsvp.valueOf(form.get("choice")), Instant.now());
+            boolean forPlayer = form.containsKey("skater");
+            if (!form.keySet().equals(forPlayer ? Set.of("game","context","choice","skater") : Set.of("game","context","choice")))
+                throw new IllegalArgumentException();
+            long skater = forPlayer ? Long.parseLong(form.get("skater")) : existing.person.account();
+            store.reply(game, existing.person, skater, Rsvp.valueOf(form.get("choice")));
         } else {
             if (!form.keySet().equals(Set.of("game","context","persona"))) throw new IllegalArgumentException();
             Persona next = Persona.valueOf(form.get("persona"));
@@ -119,7 +136,7 @@ public final class Main {
         return null;
     }
     private int game(Map<String,String> p) {
-        if (!p.containsKey("game")) return Instant.now().isBefore(store.start(1)) ? 1 : 2;
+        if (!p.containsKey("game")) return store.now().isBefore(store.start(1)) ? 1 : 2;
         int game = Integer.parseInt(p.get("game"));
         if (game < 1 || game > 2) throw new IllegalArgumentException("Unknown game");
         return game;

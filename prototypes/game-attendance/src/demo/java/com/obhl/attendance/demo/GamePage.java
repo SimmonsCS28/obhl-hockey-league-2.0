@@ -10,9 +10,13 @@ import java.util.Map;
 
 final class GamePage {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US).withZone(DemoStore.ZONE);
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a z", Locale.US).withZone(DemoStore.ZONE);
+    static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a z", Locale.US).withZone(DemoStore.ZONE);
+
+    static String when(Instant start) { return DATE.format(start) + " at " + TIME.format(start); }
 
     static String render(DemoStore db, Persona actor, int game, String contextToken) {
+        boolean open = db.now().isBefore(db.start(game));
+        Map<Long,Rsvp> replies = db.responses(game, actor.team);
         StringBuilder h = new StringBuilder("""
                 <!doctype html><html lang="en"><head><meta charset="utf-8">
                 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Game attendance · OBHL</title>
@@ -29,6 +33,7 @@ final class GamePage {
                     .append("<a class='dash-subnav-link' href='#team'>Team Management</a></div></nav>")
                     .append("<section class='obi-container attendance-content'>");
             games(h, db, game);
+            response(h, actor, game, contextToken, replies, open);
             h.append("<div class='attendance-summary dash-commit-card'><div><p class='obi-eyebrow'>Game attendance</p>")
                     .append("<h2 class='dash-zone-h2'>Herons <span class='obi-gd-title-vs'>vs</span> Otters</h2>");
             metadata(h, db, game);
@@ -39,7 +44,8 @@ final class GamePage {
                         .append("'><strong>").append(count).append("</strong><span>").append(team.name).append(" going</span></div>");
             }
             h.append("</div></div>");
-            roster(h, actor.team, db.responses(game, actor.team), game);
+            if (open) answerFor(h, actor, game, contextToken, replies);
+            roster(h, actor.team, replies, game);
         } else {
             h.append("<main class='obi-page obi-gd'><section class='obi-page-hero'><img src='/assets/images/buzzard-full.jpg' alt='' class='obi-page-hero-bg'>")
                     .append("<div class='obi-page-hero-overlay'></div><div class='obi-page-hero-inner'><div class='obi-eyebrow'>Game attendance</div>")
@@ -47,8 +53,9 @@ final class GamePage {
             metadata(h, db, game);
             h.append("</div></section><section class='obi-gd-body attendance-content'>");
             games(h, db, game);
-            response(h, actor, game, contextToken, db.responses(game, actor.team), Instant.now().isBefore(db.start(game)));
+            response(h, actor, game, contextToken, replies, open);
         }
+        emails(h, db, actor);
         roleSwitcher(h, actor, game, contextToken);
         return h.append("</section></main></div></body></html>").toString();
     }
@@ -93,9 +100,37 @@ final class GamePage {
                 .append(status(current)).append("</span></div>");
         if (open) choices(h, game, token, current);
         else h.append("<p class='dash-commit-meta'>Attendance closed at puck drop.</p>");
-        int count = Attendance.going(actor.team.skaterIds(), responses, actor.team.confirmed(game));
-        h.append("<p class='dash-commit-meta' data-team='").append(actor.team.name()).append("' data-going='")
-                .append(count).append("'><strong>").append(count).append("</strong> ").append(actor.team.name).append(" skaters going</p></section>");
+        // The GM page shows both teams' counts in its own summary.
+        if (!actor.gm) {
+            int count = Attendance.going(actor.team.skaterIds(), responses, actor.team.confirmed(game));
+            h.append("<p class='dash-commit-meta' data-team='").append(actor.team.name()).append("' data-going='")
+                    .append(count).append("'><strong>").append(count).append("</strong> ").append(actor.team.name).append(" skaters going</p>");
+        }
+        h.append("</section>");
+    }
+
+    /** For the player who texts their GM instead of opening the site. */
+    private static void answerFor(StringBuilder h, Persona gm, int game, String token, Map<Long,Rsvp> replies) {
+        h.append("<section class='obi-gd-detail attendance-for' id='answer-for'><h2 class='dash-zone-h2'>Answer for a player</h2>")
+                .append("<form action='/rsvp' method='post' class='choices'>").append(hidden(game, token))
+                .append("<label class='sr' for='skater'>Player</label><select class='obi-season-select' id='skater' name='skater' required>")
+                .append("<option value=''>Choose a player</option>");
+        for (Person p : gm.team.skaters) if (p.id() != gm.account())
+            h.append("<option value='").append(p.id()).append("'>").append(p.name()).append(" · ").append(status(replies.get(p.id()))).append("</option>");
+        h.append("</select>");
+        for (Rsvp choice : Rsvp.values())
+            h.append("<button type='submit' name='choice' value='").append(choice).append("' class='obi-ghost-btn' aria-label='Set player to ")
+                    .append(status(choice)).append("'>").append(status(choice)).append("</button>");
+        h.append("</form></section>");
+    }
+
+    private static void emails(StringBuilder h, DemoStore db, Persona actor) {
+        var emails = db.emails(actor.account());
+        if (emails.isEmpty()) return;
+        h.append("<section class='obi-gd-detail attendance-emails' id='emails'><h2 class='dash-zone-h2'>Emails to ").append(actor.name)
+                .append("</h2><p class='dash-commit-meta'>Shown here for review. This demo never sends email.</p><ul>");
+        for (var email : emails) h.append("<li><strong>").append(email.subject()).append("</strong><span>").append(email.body()).append("</span></li>");
+        h.append("</ul></section>");
     }
 
     private static void choices(StringBuilder h, int game, String token, Rsvp current) {
