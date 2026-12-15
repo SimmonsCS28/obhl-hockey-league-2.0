@@ -2,8 +2,10 @@
   "checks": [
     "Assigned goalie reported sick and started one offer",
     "Goalie workflow independently ranked exact matches across leagues before a same-league non-match",
+    "After a pass only the next two goalies remain in the pool and the game slot is open",
     "Sample email was readable only by its recipient",
     "First goalie passed and second goalie accepted for one game",
+    "The game sheet names the confirmed replacement and closes the offer pool",
     "An unanswered RSVP presents exactly Going and Out",
     "Player dashboard loads the league bird and both local Saira families",
     "Member one-tap Going raised the home attendance from six to seven",

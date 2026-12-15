@@ -41,6 +41,8 @@ The demo starts with six confirmed home skaters and five away. Seven is the mini
 2. The worker filters the opted-in goalie pool for known conflicts and ranks by rating fit before league. In this fixture D and B goalies rated 6 rank ahead of a C goalie rated 5. An eligible candidate gets one timed offer at a time.
 3. As the offered goalie, open your local email and pass. The next goalie receives an offer automatically. Acceptance fills the goalie slot for this game. Unanswered offers expire even with every tab closed. When the list runs out the coordinator gets an escalation. A goalie never changes the seven-skater count.
 
+On the coordinator’s game sheet, the assigned goalie reads **Open** during the search. The pool drops each goalie who passes or times out. Once a goalie accepts, their name appears in the assignment and the pool closes. The request history still shows earlier offers.
+
 Reviewers can open simulated messages and download email samples. Message delivery, authorizations and decisions are scoped to fictional accounts. The worker uses rules and local storage, with no model or external email account.
 
 ## Screenshots and recordings

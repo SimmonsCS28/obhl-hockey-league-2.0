@@ -269,9 +269,16 @@ def test_goalie_worker(command, directory):
         # Do not make any API request during the first offer's expiry.
         time.sleep(5.5)
         replacement = blake.offer("goalie")
+        coord = service.user("coord")
+        pending = coord.call("/api/state")
+        assert pending["game"]["assignedGoalie"] is None
+        assert [c["id"] for c in pending["workflows"]["goalie"]["candidates"]] == ["blake", "jules"]
         blocked(lambda: taylor.act("goalie", "accept", offerId=initial["offerId"]))
         blake.act("goalie", "accept", offerId=replacement["offerId"])
-        assert service.user("coord").call("/api/state")["workflows"]["goalie"]["status"] == "filled"
+        filled = coord.call("/api/state")
+        assert filled["workflows"]["goalie"]["status"] == "filled"
+        assert filled["game"]["assignedGoalie"] == "Blake Chen"
+        assert not filled["workflows"]["goalie"]["candidates"]
         assert not jules.offers("goalie")
     print("PASS sick goalie self-report, rating-first offers, timed fallback and stale reply")
 
@@ -287,9 +294,12 @@ def test_no_sub_available(command, directory):
             recipient.act("goalie", "pass", offerId=offer["offerId"])
         state = coord.call("/api/state")
         assert state["workflows"]["goalie"]["status"] == "exhausted"
+        assert not state["workflows"]["goalie"]["candidates"]
+        assert state["game"]["assignedGoalie"] is None
         assert [m["type"] for m in state["inbox"]].count("escalation") == 1
     with service.running():
         state = service.user("coord").call("/api/state")
+        assert not state["workflows"]["goalie"]["candidates"]
         assert [m["type"] for m in state["inbox"]].count("escalation") == 1
     print("PASS exhausted goalie pool alerts the coordinator once, including after restart")
 
@@ -302,6 +312,7 @@ def test_cutoff(command, directory):
         taylor = service.user("taylor")
         offer = taylor.offer("goalie")
         eventually(lambda: coord.call("/api/state")["workflows"]["goalie"]["status"] == "closed", 8)
+        assert not coord.call("/api/state")["workflows"]["goalie"]["candidates"]
         blocked(lambda: taylor.act("goalie", "accept", offerId=offer["offerId"]))
         assert not service.user("blake").offers("goalie")
     print("PASS coordinator records call, cutoff closes vacancy and stops outreach")

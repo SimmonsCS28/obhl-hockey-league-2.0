@@ -462,7 +462,7 @@
       '</div><aside><section class="panel"><p class="label">Game assignment</p><h2>Goalie coverage</h2>' +
       facts([
         ['Requesting team', w.requestingTeam],
-        ['Assigned goalie', g.missingGoalie],
+        ['Assigned goalie', g.assignedGoalie || 'Open'],
         ['Position', w.position],
         ['Target rating', w.targetRating],
         ['Cutoff', stamp(g.cutoff)],

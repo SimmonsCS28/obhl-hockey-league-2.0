@@ -269,6 +269,11 @@ final class CoordinatorStore implements AutoCloseable {
         gameView.put("start", db.start);
         gameView.put("cutoff", game().cutoff());
         gameView.put("missingGoalie", SICK.name());
+        State goalieRequest = db.requests.get(Kind.GOALIE);
+        String assignedGoalie = goalieRequest == null ? SICK.name() : null;
+        if (goalieRequest != null && goalieRequest.assignment() != null)
+            assignedGoalie = byAccount(goalieRequest.assignment().accountId()).name();
+        gameView.put("assignedGoalie", assignedGoalie);
         gameView.put("missingPlayer", missingPlayer);
         var projected = new ArrayList<Map<String,Object>>();
         for (State state : db.requests.values()) {
@@ -291,6 +296,13 @@ final class CoordinatorStore implements AutoCloseable {
                 "now", clock.instant(), "playersByTeam", playersByTeam, "attendance", SkaterDesk.attendance(db.skaters, actor));
     }
 
+    private static boolean inGoalieOfferPool(State request, long accountId) {
+        if (request == null) return true;
+        Offer active = request.offer();
+        return active != null && request.goalieRelease().contains(accountId) &&
+                (active.accountId() == accountId || !request.attempted().contains(accountId));
+    }
+
     private Map<String,Object> workflow(Person actor, Kind kind) {
         State state = db.requests.get(kind);
         boolean staff = actor.coordinator() || actor.gm();
@@ -301,8 +313,11 @@ final class CoordinatorStore implements AutoCloseable {
         result.put("requestingTeam", state == null ? null : teamName(state));
         result.put("actions", actions(actor, kind, state));
         result.put("targetRating", staff ? TARGET_RATING : null);
-        result.put("candidates", !staff ? List.of() : SubstituteWorkflow.rank(candidates(kind), TARGET_RATING, LEAGUE)
-                .stream().map(c -> {
+        Offer offer = state == null ? null : state.offer();
+        boolean showPool = staff && clock.instant().isBefore(game().cutoff());
+        result.put("candidates", !showPool ? List.of() : SubstituteWorkflow.rank(candidates(kind), TARGET_RATING, LEAGUE)
+                .stream().filter(c -> inGoalieOfferPool(state, c.accountId()))
+                .map(c -> {
                     var person = byAccount(c.accountId());
                     return Map.of("id", person.id(), "name", person.name(), "rating", c.rating(), "league", c.league(),
                             "homeApproved", false,
@@ -312,7 +327,6 @@ final class CoordinatorStore implements AutoCloseable {
         result.put("approvedBy", List.of());
         result.put("history", staff ? db.events.stream().filter(e -> e.kind == kind)
                 .map(Event::text).toList() : List.of());
-        Offer offer = state == null ? null : state.offer();
         boolean canSeeOffer = offer != null && (staff || offer.accountId() == actor.account());
         result.put("offeredTo", canSeeOffer ? byAccount(offer.accountId()).name() : null);
         result.put("expiresAt", canSeeOffer ? offer.expiresAt() : null);

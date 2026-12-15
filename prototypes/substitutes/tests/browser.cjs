@@ -193,6 +193,14 @@ const reports = [],
         assert(mime.includes('message/rfc822'));
         await shot('goalie-inbox', p.locator('#inbox'));
         await step('Pass on offer');
+        await login('coord');
+        const remaining = await p.locator('#pool h3').allTextContents();
+        const assigned = p.locator('aside dt').filter({ hasText: /^Assigned goalie$/ }).locator('..').locator('dd');
+        check(
+          'After a pass only the next two goalies remain in the pool and the game slot is open',
+          remaining.join('|') === cs.slice(1).map(c => c.name).join('|') && await assigned.innerText() === 'Open',
+        );
+        await shot('goalie-after-pass', p.locator('#pool'));
         await login(cs[1].id);
         check(
           'Sample email was readable only by its recipient',
@@ -204,6 +212,10 @@ const reports = [],
           s.workflows.goalie.filledBy === cs[1].name,
         );
         await login('coord');
+        check(
+          'The game sheet names the confirmed replacement and closes the offer pool',
+          await assigned.innerText() === cs[1].name && await p.locator('#pool').count() === 0,
+        );
         await shot('goalie-confirmed');
         await hold(700);
       },
