@@ -15,7 +15,14 @@
  * count up from 1, then overtime, then shootout.
  */
 
-function makeRules({ regulationPeriods, regulationMinutes, otMinutes, allowsOT, suddenDeath }) {
+/** Penalty lengths by how the clock is running (league game rule 14b). */
+export const penaltyLengths = [
+    { clock: 'Running time', lengths: [[3, 'Minor'], [6, 'Major']] },
+    { clock: 'Stop time', lengths: [[2, 'Minor'], [4, 'Double minor'], [5, 'Major']] },
+    { clock: 'Any time', lengths: [[10, 'Misconduct']] },
+];
+
+function makeRules({ regulationPeriods, regulationMinutes, otMinutes, allowsOT, suddenDeath, hasStopTime }) {
     const labels = [];
     for (let i = 1; i <= regulationPeriods; i++) labels.push(String(i));
     if (allowsOT) labels.push('OT');
@@ -34,6 +41,16 @@ function makeRules({ regulationPeriods, regulationMinutes, otMinutes, allowsOT, 
     const isOvertime = (period) =>
         period === 'OT' || period === labelToInt.OT || period === 'SO' || period === labelToInt.SO;
 
+    // The clock stops in overtime and for the last three minutes of regulation, unless a team leads
+    // by four or more (league game rules 2 and 5).
+    const isStopTime = (period, clock, lead) => {
+        if (!hasStopTime) return false;
+        if (isOvertime(period)) return true;
+        if (!clock || String(period) !== String(regulationPeriods) || lead >= 4) return false;
+        const [minutes, seconds] = clock.split(':').map(Number);
+        return minutes * 60 + seconds <= 3 * 60;
+    };
+
     return {
         regulationPeriods,
         /** Ordered labels for pickers: ['1','2','3','OT'] or ['1','2'] when there is no overtime. */
@@ -44,6 +61,12 @@ function makeRules({ regulationPeriods, regulationMinutes, otMinutes, allowsOT, 
         order: (label) => labelToInt[label] ?? 99,
         maxMinutes: (period) => (isOvertime(period) ? otMinutes : regulationMinutes),
         isOvertime,
+        /**
+         * Minutes a new minor penalty starts on: 3 in running time, 2 in stop time.
+         * @param clock valid time left as "M:SS", or empty while the scorekeeper is still typing it
+         * @param lead goals separating the teams
+         */
+        minorMinutes: (period, clock, lead) => (isStopTime(period, clock, lead) ? 2 : 3),
         allowsOT,
         /** Overtime ends on the first goal — the scorer should say so rather than imply a clock. */
         suddenDeath,
@@ -57,6 +80,7 @@ export const leagueRules = makeRules({
     otMinutes: 5,
     allowsOT: true,
     suddenDeath: false,
+    hasStopTime: true,
 });
 
 /**
@@ -65,6 +89,8 @@ export const leagueRules = makeRules({
  * Group-stage games have no overtime and may end tied — that is what the points system is for.
  * Elimination games (bracket, placement, consolation) go to sudden death, because somebody has to
  * advance or be placed.
+ *
+ * Every period is running time, overtime included: the league's stop-time window does not apply.
  *
  * @param game the game row; reads tournamentStage, periodCount and periodMinutes. The game is the
  *   preferred source for both period fields: they are stamped onto it when the schedule is
@@ -84,6 +110,7 @@ export function tournamentRules(game, tournament) {
         otMinutes: game?.periodMinutes ?? tournament?.periodMinutes ?? 20,
         allowsOT: !isGroupGame,
         suddenDeath: !isGroupGame,
+        hasStopTime: false,
     });
 }
 
