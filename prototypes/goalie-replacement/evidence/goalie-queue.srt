@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:03,900
+Taylor has the first offer.
+Blake and Jules are next in rating order.
+
+2
+00:00:04,000 --> 00:00:07,300
+Taylor passes. Blake now has the offer,
+and only Jules waits behind him.
+
+3
+00:00:07,400 --> 00:00:10,500
+Blake and Jules also pass.
+No goalie has accepted.
+
+4
+00:00:10,600 --> 00:00:14,500
+The game needs a coordinator.
+The offer queue is empty.
+
+5
+00:00:14,600 --> 00:00:16,700
+The coordinator receives one follow-up notice.

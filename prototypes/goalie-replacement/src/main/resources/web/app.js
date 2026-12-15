@@ -49,11 +49,17 @@ function title(text, detail) {
 function pool(f) {
   const chips=el('div',null,'cc-goalie-pool-list');
   for(const c of f.candidates) {
-    const summary=c.league+' League · rating '+c.rating+(c.name===f.offeredTo?' · offer pending':'');
+    const summary=c.league+' League · rating '+c.rating+(c.offerPending?' · offer pending':'');
     const chip=block('div','cc-goalie-chip',
-      el('span',initials(c.name),'cc-goalie-chip-dot '+(c.name===f.offeredTo?'pending-initials':'free-initials')),
+      el('span',initials(c.name),'cc-goalie-chip-dot '+(c.offerPending?'pending-initials':'free-initials')),
       block('div','',el('div',c.name,'cc-goalie-chip-name'),el('div',summary,'cc-goalie-chip-status')));
     chips.append(chip);
+  }
+  if(!f.candidates.length) {
+    const empty={filled:'Replacement confirmed. No further offers will be sent.',
+      closed:'This request is closed. No further offers will be sent.',
+      exhausted:'No eligible goalies remain to contact. Check the coordinator inbox.'};
+    chips.append(el('p',empty[f.status] || 'No eligible goalies are available for this game.','cc-empty'));
   }
   return block('section','cc-goalie-pool desk-pool',
     block('div','cc-goalie-pool-hd',el('span','Available Goalie Pool','cc-goalie-pool-title'),
@@ -103,8 +109,8 @@ function messages(){
 }
 function render() {
   const f=state.workflow,g=state.game;
-  const staff=f.candidates.length>0;
   const coord=state.me.role==='coordinator';
+  const staff=coord || ['home-gm','away-gm'].includes(state.me.role);
   $('initials').textContent=initials(state.me.name);
   $('role-badge').textContent=coord?'Gated · Coordinator':state.me.role==='sub'?'Goalie · Substitute':state.me.role.replace('-',' ').toUpperCase();
   $('hero').textContent=coord?'Coordinator Console':'Goalie Scheduling';

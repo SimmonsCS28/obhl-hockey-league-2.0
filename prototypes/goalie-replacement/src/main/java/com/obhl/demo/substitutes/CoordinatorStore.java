@@ -231,6 +231,9 @@ final class CoordinatorStore implements AutoCloseable {
     private Map<String,Object> workflow(Person actor, Kind kind) {
         State state = db.request;
         boolean staff = actor.coordinator() || actor.gm();
+        Offer offer = state == null ? null : state.offer();
+        boolean acceptingOffers = clock.instant().isBefore(game().cutoff())
+                && (state == null || state.phase() == Phase.OPEN || state.phase() == Phase.OFFERED);
         var result = new LinkedHashMap<String,Object>();
         result.put("kind", label(kind));
         result.put("status", status(kind, state));
@@ -238,18 +241,19 @@ final class CoordinatorStore implements AutoCloseable {
         result.put("requestingTeam", state == null ? null : teamName(state));
         result.put("actions", actions(actor, kind, state));
         result.put("targetRating", staff ? TARGET_RATING : null);
-        result.put("candidates", !staff ? List.of() : SubstituteWorkflow.rank(candidates(kind), TARGET_RATING, LEAGUE)
-                .stream().map(c -> {
+        result.put("candidates", !staff || !acceptingOffers ? List.of() : SubstituteWorkflow.rank(candidates(kind), TARGET_RATING, LEAGUE)
+                .stream().filter(c -> state == null || !state.attempted().contains(c.accountId())
+                        || (offer != null && offer.accountId() == c.accountId())).map(c -> {
                     var person = byAccount(c.accountId());
                     return Map.of("id", person.id(), "name", person.name(), "rating", c.rating(), "league", c.league(),
                             "homeApproved", false,
                             "awayApproved", false,
-                            "attempted", state != null && state.attempted().contains(c.accountId()));
+                            "attempted", state != null && state.attempted().contains(c.accountId()),
+                            "offerPending", offer != null && offer.accountId() == c.accountId());
                 }).toList());
         result.put("approvedBy", List.of());
         result.put("history", staff ? db.events.stream().filter(e -> e.kind == kind)
                 .map(Event::text).toList() : List.of());
-        Offer offer = state == null ? null : state.offer();
         boolean canSeeOffer = offer != null && (staff || offer.accountId() == actor.account());
         result.put("offeredTo", canSeeOffer ? byAccount(offer.accountId()).name() : null);
         result.put("expiresAt", canSeeOffer ? offer.expiresAt() : null);
