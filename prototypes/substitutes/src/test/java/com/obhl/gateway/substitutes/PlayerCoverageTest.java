@@ -71,6 +71,24 @@ class PlayerCoverageTest {
     }
 
     @Test
+    void formerSkatersSavedGoingDoesNotBlockARequiredSub() {
+        State saved = interested(7);
+        // Skater 7 left after replying. The two GMs now have six current skaters going.
+        State current = new State(saved.game(), saved.homeTeam(), Set.of(1L, 2L, 3L, 4L, 5L, 6L, 8L),
+                saved.attendance(), saved.invitations(), saved.responses(), saved.homeDecisions(),
+                saved.awayDecisions(), saved.selections(), saved.version());
+        assertEquals(Rsvp.GOING, current.attendance().get(7L));
+        assertEquals(6, going(current));
+        assertThrows(IllegalStateException.class, () -> rsvp(current, 7, Rsvp.OUT, NOW));
+
+        State homeApproved = vote(current, HOME, PAT, Decision.APPROVED);
+        assertTrue(homeApproved.selections().isEmpty());
+        State bothApproved = vote(homeApproved, AWAY, PAT, Decision.APPROVED);
+        assertEquals(Selection.JOINTLY_APPROVED, bothApproved.selections().get(PAT));
+        assertEquals(7, going(bothApproved));
+    }
+
+    @Test
     void invitesAllExactRatingPositionMatchesAcrossLeaguesAtAnyCountAndOnlyOnce() {
         List<Candidate> many = new ArrayList<>(POOL);
         many.add(new Candidate(53, 5, "Defense", "C", true, false));

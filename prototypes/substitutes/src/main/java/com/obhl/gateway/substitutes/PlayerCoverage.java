@@ -66,7 +66,6 @@ public final class PlayerCoverage {
             homeDecisions = Map.copyOf(homeDecisions);
             awayDecisions = Map.copyOf(awayDecisions);
             selections = Map.copyOf(selections);
-            Attendance.validate(rosteredSkaters, attendance);
             for (var entry : invitations.entrySet()) {
                 long id = entry.getKey();
                 requireAccount(id);
