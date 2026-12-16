@@ -1,0 +1,17 @@
+1
+00:00:00,000 --> 00:00:04,100
+Lee reports out. The Herons need a goalie.
+
+2
+00:00:04,100 --> 00:00:08,200
+Taylor receives the first offer and passes.
+
+3
+00:00:08,200 --> 00:00:13,000
+The slot stays open. Blake gets the next offer.
+Taylor leaves the available pool.
+
+4
+00:00:13,000 --> 00:00:20,000
+Blake accepts. The assignment now shows Blake,
+and the coordinator’s offer pool closes.

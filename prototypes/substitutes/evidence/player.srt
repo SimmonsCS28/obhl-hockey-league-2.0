@@ -1,0 +1,29 @@
+1
+00:00:00,100 --> 00:00:03,800
+The Herons invite exact-rating skaters.
+Pat volunteers in the local inbox.
+
+2
+00:00:04,100 --> 00:00:08,000
+A roster RSVP brings the team to seven.
+Neither GM can approve the sub.
+
+3
+00:00:08,100 --> 00:00:11,700
+The team drops to six. After the first GM
+signs, Pat can still withdraw.
+
+4
+00:00:11,800 --> 00:00:15,100
+Pat withdraws. The GM sees Passed and
+the first signature is cleared.
+
+5
+00:00:15,200 --> 00:00:19,800
+Pat volunteers again. Both GMs must
+approve the new response.
+
+6
+00:00:19,900 --> 00:00:23,500
+Both GMs confirm Pat. The seventh spot
+is filled and the invitation is locked.
