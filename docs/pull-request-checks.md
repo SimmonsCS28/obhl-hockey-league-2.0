@@ -10,8 +10,9 @@ CODEOWNERS requests reviews from both `@SimmonsCS28` and `@LewisJor` for ordinar
 | --- | --- |
 | Backend / each service | Java 21, validated Gradle wrapper, `test bootJar` for all four services; test reports retained seven days |
 | Frontend | Node 22, `npm ci`, whole-project ESLint, Node's built-in test runner, Vite production build |
+| Phone app | Node 24, clean install, phone tests and iOS and Android JavaScript bundle exports |
 | Repository checks | PR whitespace validation and Python recap-helper tests |
-| CI / required | Always runs after the backend, frontend, and repository jobs; fails for any failed, skipped, or cancelled dependency |
+| CI / required | Requires successful backend, frontend, phone and repository jobs |
 | deploy-lint | Shellcheck for `scripts/deploy/*.sh` and actionlint for every workflow, including workflow shell commands |
 
 **Require both `CI / required` and `deploy-lint`.** The CI aggregator cannot include a job from another workflow; a green CI result alone does not establish that deployment scripts passed shellcheck. Workflow linting runs only in `deploy-lint`, using its SHA-256-verified pinned release binaries.
@@ -48,6 +49,8 @@ npm run lint
 npm test
 npm run build
 ```
+
+In `mobile/`, use Node 24 and run `npm ci`, `npm test` and `npm run bundle`.
 
 In each `backend/<service>` directory, run `bash ./gradlew --no-daemon test bootJar`. From the repository root, run `python3 -m unittest discover -s scripts/tests -v`, `shellcheck -S style scripts/deploy/*.sh`, and `actionlint`. Use the pinned tool versions in `.github/workflows/deploy-lint.yml`; that workflow is the single source of truth for workflow/shell lint tooling.
 
