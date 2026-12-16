@@ -18,21 +18,28 @@ final class DemoStore implements AutoCloseable {
     static final ZoneId ZONE = ZoneId.of("America/Chicago");
     record Person(long id, String name, String position, int number) {}
     enum Team {
-        HERONS("Herons", List.of("Avery Park", "Lee Rowan", "Kai Lin", "Sage Lane", "Parker Bell", "Jo Tanner", "Jules Ash", "Casey Bell")),
-        OTTERS("Otters", List.of("Rowan Cole", "Jamie Marsh", "Dana Lake", "Reese Oak", "Quinn Stone", "Taylor Sage", "Rory Chen", "Morgan Lane"));
+        // Saved replies and local mail use account IDs. 108 and 208 belong to former skaters.
+        HERONS("Herons", 190,
+                new Person(101, "Avery Park", "Defense", 19), new Person(102, "Lee Rowan", "Forward", 20),
+                new Person(103, "Kai Lin", "Forward", 21), new Person(104, "Sage Lane", "Defense", 22),
+                new Person(105, "Parker Bell", "Forward", 23), new Person(106, "Jo Tanner", "Forward", 24),
+                new Person(107, "Jules Ash", "Defense", 25), new Person(109, "Casey Bell", "Forward", 26)),
+        OTTERS("Otters", 290,
+                new Person(201, "Rowan Cole", "Defense", 19), new Person(202, "Jamie Marsh", "Forward", 20),
+                new Person(203, "Dana Lake", "Forward", 21), new Person(204, "Reese Oak", "Defense", 22),
+                new Person(205, "Quinn Stone", "Forward", 23), new Person(206, "Taylor Sage", "Forward", 24),
+                new Person(207, "Rory Chen", "Defense", 25), new Person(209, "Morgan Lane", "Forward", 26));
         final String name;
         final List<Person> skaters;
-        Team(String name, List<String> names) {
+        final long goalieId;
+        Team(String name, long goalieId, Person... skaters) {
             this.name = name;
-            List<Person> roster = new ArrayList<>();
-            for (int i = 0; i < names.size(); i++) {
-                roster.add(new Person(100L * (ordinal() + 1) + i + 1, names.get(i), i % 3 == 0 ? "Defense" : "Forward", 19 + i));
-            }
-            skaters = List.copyOf(roster);
+            this.goalieId = goalieId;
+            this.skaters = List.of(skaters);
         }
         Set<Long> skaterIds() {
             List<Member> fullRoster = new ArrayList<>(skaters.stream().map(p -> new Member(p.id(), false)).toList());
-            fullRoster.add(new Member(100L * (ordinal() + 1) + 90, true));
+            fullRoster.add(new Member(goalieId, true));
             return Attendance.skaters(fullRoster);
         }
         List<Member> confirmed(int game) {
@@ -41,17 +48,17 @@ final class DemoStore implements AutoCloseable {
     }
 
     enum Persona {
-        HOME_PLAYER("Herons player", Team.HERONS, 0, false),
-        AWAY_PLAYER("Otters player", Team.OTTERS, 0, false),
-        HOME_GM("Herons GM", Team.HERONS, 7, true),
-        AWAY_GM("Otters GM", Team.OTTERS, 7, true);
+        HOME_PLAYER("Herons player", Team.HERONS, 101, false),
+        AWAY_PLAYER("Otters player", Team.OTTERS, 201, false),
+        HOME_GM("Herons GM", Team.HERONS, 109, true),
+        AWAY_GM("Otters GM", Team.OTTERS, 209, true);
         final String role, name;
         final Team team;
         final boolean gm;
         private final long account;
         /** A GM is a rostered player with one more permission, as on the real site. */
-        Persona(String role, Team team, int rosterIndex, boolean gm) {
-            Person person = team.skaters.get(rosterIndex);
+        Persona(String role, Team team, long accountId, boolean gm) {
+            Person person = team.skaters.stream().filter(p -> p.id() == accountId).findFirst().orElseThrow();
             this.role = role; this.name = person.name(); this.team = team; this.gm = gm; this.account = person.id();
         }
         long account() { return account; }
@@ -97,11 +104,11 @@ final class DemoStore implements AutoCloseable {
                 .withHour(19).withMinute(0).withSecond(0).withNano(0);
         p.setProperty("game.1", first.toInstant().toString());
         p.setProperty("game.2", first.plusWeeks(1).toInstant().toString());
-        for (Team team : Team.values()) {
-            for (int i = 1; i <= (team == Team.HERONS ? 5 : 7); i++)
-                p.setProperty(key(1, team, team.skaters.get(i).id()), Rsvp.GOING.name());
-        }
-        p.setProperty(key(1, Team.HERONS, Team.HERONS.skaters.get(6).id()), Rsvp.OUT.name());
+        for (long skater : new long[]{102, 103, 104, 105, 106})
+            p.setProperty(key(1, Team.HERONS, skater), Rsvp.GOING.name());
+        for (long skater : new long[]{202, 203, 204, 205, 206, 207, 209})
+            p.setProperty(key(1, Team.OTTERS, skater), Rsvp.GOING.name());
+        p.setProperty(key(1, Team.HERONS, 107), Rsvp.OUT.name());
         return p;
     }
 

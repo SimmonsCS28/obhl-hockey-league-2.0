@@ -53,6 +53,38 @@ def reply_of(page, player):
     """The reply shown in one player's row of the GM roster."""
     return re.search(rf"{player}</td><td><span[^>]+>[^<]+</span></td><td><span[^>]+>([^<]+)", page).group(1)
 
+# Open a season written by #125 (d75c476). Cameron Field, the former eighth Otter,
+# was Going. Both GMs are now rostered for the first time and have not answered.
+with tempfile.TemporaryDirectory(prefix="obhl-attendance-upgrade-") as data:
+    snapshot = Path(data) / "attendance.properties"
+    seed = Path(__file__).parent / "fixtures" / "attendance-125.properties"
+    snapshot.write_bytes(seed.read_bytes())
+    with server(data, "2026-12-18T17:00:00Z") as base:
+        b = Browser(base)
+        b.get()
+        for persona, name, team, account in (("AWAY_GM", "Morgan Lane", "OTTERS", 209),
+                                              ("HOME_GM", "Casey Bell", "HERONS", 109)):
+            page = b.post("/persona", persona=persona)
+            assert reply_of(page, name) == "No reply" and count(page, team) == 6
+            assert page.count("Are you playing Sat, Dec 19 at 7:00 PM CST?") == 1
+            assert count(b.post("/rsvp", choice="GOING"), team) == 7
+            saved = snapshot.read_text()
+            assert f"rsvp.1.{team}.{account}=GOING" in saved
+            assert "rsvp.1.OTTERS.208=GOING" in saved and "rsvp.1.HERONS.108=" not in saved
+    # Early #131 previews also stored local mail under the reused IDs. It has no provenance.
+    with snapshot.open("a") as file:
+        for retired in (108, 208):
+            file.write(f"\nemail.{retired}.1.subject=Earlier inbox {retired}\nemail.{retired}.1.body=Saved locally\n")
+    with server(data, "2026-12-18T17:00:00Z") as base:
+        b = Browser(base)
+        b.get()
+        for persona, name in (("AWAY_GM", "Morgan Lane"), ("HOME_GM", "Casey Bell")):
+            page = b.post("/persona", persona=persona)
+            assert reply_of(page, name) == "Going"
+            assert page.count("Are you playing Sat, Dec 19 at 7:00 PM CST?") == 1
+            assert "Earlier inbox" not in page
+    assert all(f"email.{old}.1.subject=Earlier inbox {old}" in snapshot.read_text() for old in (108, 208))
+
 with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
     with server(data) as base:
         b = Browser(base)

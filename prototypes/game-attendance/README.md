@@ -25,6 +25,12 @@ prototypes/game-attendance/scripts/run.sh
 
 An empty data directory starts a new review. Game one begins at 7 pm Central on the following Saturday at Sun Prairie Ice Arena and game two one week later. A skater can change a reply up to scheduled game start. The store atomically replaces its snapshot on each change. To undo a reply before game time, choose another response. To retire this demo, stop the process and remove its dedicated synthetic data directory when you no longer need the saved fixture.
 
+### Reopening a saved season
+
+Players keep the same account ID when the roster order changes. Casey Bell and Morgan Lane use accounts 109 and 209. In a season saved by #125, accounts 108 and 208 belonged to Ash Ellis and Cameron Field. Their historical replies stay in the file and no longer count toward these teams.
+
+Early versions of #131 gave the GMs those same two old IDs, with the same snapshot format. If you answered as a GM in one of those local versions, open your game and answer again before puck drop. The demo preserves the old replies and local inbox records under their original IDs because the file cannot identify which person owned them.
+
 ### Preview the emails
 
 The demo never sends email. It shows each person their own messages under **Emails to**. Use one new data directory for both steps, and stop the first run before starting the second.
