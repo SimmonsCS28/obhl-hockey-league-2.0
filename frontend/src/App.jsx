@@ -35,6 +35,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { SeasonProvider } from './contexts/SeasonContext';
 import ChangePassword from './pages/ChangePassword';
 import AccountSettings from './pages/AccountSettings';
+import MerchStore from './pages/MerchStore';
 import CoordinatorDashboard from './components/coordinator/CoordinatorDashboard';
 import ConfirmShift from './components/ConfirmShift';
 import PayConfirm from './components/PayConfirm';
@@ -83,6 +84,10 @@ const router = createBrowserRouter([
       { path: "game/:gameId/recap", element: <GameRecap /> },
       { path: "game/:gameId/live", element: <LiveScoreEntry readOnly /> },
       { path: "rules", element: <RulesPage /> },
+
+      ...(import.meta.env.VITE_MERCH_DEMO === 'true' ? [{
+        path: 'account/store', element: <ProtectedRoute><MerchStore /></ProtectedRoute>
+      }] : []),
 
       // Public Staff Signups
       // Unified Signup
