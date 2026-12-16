@@ -123,16 +123,24 @@ with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
         assert "aria-current='page' href='/?game=2'" in b.get(None)
         assert "Attendance closed" not in b.html and "name='choice'" in b.html
         assert "Attendance closed at puck drop." in b.get(1) and "name='choice'" not in b.html
-        assert count(b.html) == 7 and "aria-live='polite'>Going" in b.html
+        assert count(b.html) == 7 and "aria-live='polite'>Going" in b.html and "role='alert'" not in b.html
         before = snapshot.read_bytes()
         b.post("/rsvp", game=1, choice="OUT")
         assert "Attendance closed at puck drop." in b.html and "aria-live='polite'>Going" in b.html
         assert count(b.html) == 7 and snapshot.read_bytes() == before
+        assert "Not saved. The game has started." in b.html
+        assert "You tapped Out after puck drop. Your saved answer is still Going." in b.html
+        assert "role='alert'" not in b.get(1), "The message is for that tap only"
+        b.post("/rsvp", game=1, choice="GOING")
+        assert "role='alert'" not in b.html, "Going was already saved, so nothing was lost"
+        b.post("/rsvp", game=1, skater="102", choice="OUT", status=409)
+        b.post("/rsvp", game=1, skater="102", choice="GOING", status=409)
         b.post("/persona", game=1, persona="HOME_GM")
         assert "aria-current='page' href='/?game=1'" in b.html and count(b.html) == 7
         assert "Answer for a player" not in b.html and "name='choice'" not in b.html
         b.post("/rsvp", game=1, skater="102", choice="OUT")
         assert count(b.html) == 7 and snapshot.read_bytes() == before
+        assert "You tapped Out for Lee Rowan after puck drop. Their saved answer is still Going." in b.html
         b.post("/persona", game=1, persona="HOME_PLAYER")
         assert count(b.post("/rsvp", game=2, choice="GOING")) == 1
 
@@ -142,6 +150,10 @@ with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
         b = Browser(base)
         assert "aria-current='page' href='/?game=2'" in b.get(None) and "name='choice'" not in b.html
         assert count(b.html) == 1 and "Attendance closed at puck drop." in b.html
+        b.post("/persona", game=2, persona="HOME_GM")
+        b.post("/rsvp", game=2, choice="GOING")
+        assert "You tapped Going after puck drop. You have no saved answer for this game." in b.html
+        assert reply_of(b.html, "Casey Bell") == "No reply" and count(b.html) == 1
 
 # A fixed clock walks one season from midweek to the last three hours before Saturday's 7 PM game.
 with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:

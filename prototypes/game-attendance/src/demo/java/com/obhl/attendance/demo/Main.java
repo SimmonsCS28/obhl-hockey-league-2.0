@@ -1,5 +1,6 @@
 package com.obhl.attendance.demo;
 
+import com.obhl.attendance.Attendance;
 import com.obhl.attendance.Attendance.Rsvp;
 import com.obhl.attendance.demo.DemoStore.Persona;
 import com.sun.net.httpserver.HttpExchange;
@@ -17,7 +18,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 public final class Main {
-    private record Session(String key, String context, Persona person) {}
+    /** The late tap, if any, waits here to be shown once. */
+    private record Session(String key, String context, Persona person, GamePage.LateTap late) {
+        Session with(GamePage.LateTap tap) { return new Session(key, context, person, tap); }
+    }
     private final Map<String, Session> sessions = new HashMap<>();
     private final DemoStore store;
     private final String host;
@@ -69,7 +73,9 @@ public final class Main {
                     int game = game(params(x.getRequestURI().getRawQuery()));
                     Session session = session(x);
                     if (session == null) session = login(x, Persona.HOME_PLAYER);
-                    send(x, 200, "text/html", GamePage.render(store, session.person, game, session.context).getBytes(StandardCharsets.UTF_8));
+                    var late = session.late != null && session.late.game() == game ? session.late : null;
+                    if (late != null) sessions.put(session.key, session.with(null));
+                    send(x, 200, "text/html", GamePage.render(store, session.person, game, session.context, late).getBytes(StandardCharsets.UTF_8));
                 } else if ("POST".equals(method) && Set.of("/rsvp","/persona").contains(path)) {
                     post(x, path);
                 } else sendText(x, 404, "Page not found");
@@ -110,7 +116,9 @@ public final class Main {
             if (!form.keySet().equals(forPlayer ? Set.of("game","context","choice","skater") : Set.of("game","context","choice")))
                 throw new IllegalArgumentException();
             long skater = forPlayer ? Long.parseLong(form.get("skater")) : existing.person.account();
-            store.reply(game, existing.person, skater, Rsvp.valueOf(form.get("choice")));
+            Rsvp choice = Rsvp.valueOf(form.get("choice"));
+            try { store.reply(game, existing.person, skater, choice); }
+            catch (Attendance.GameStarted e) { sessions.put(existing.key, existing.with(new GamePage.LateTap(game, skater, choice))); }
         } else {
             if (!form.keySet().equals(Set.of("game","context","persona"))) throw new IllegalArgumentException();
             Persona next = Persona.valueOf(form.get("persona"));
@@ -122,7 +130,7 @@ public final class Main {
     }
 
     private Session login(HttpExchange x, Persona person) {
-        Session session = new Session(UUID.randomUUID().toString(), UUID.randomUUID().toString(), person);
+        Session session = new Session(UUID.randomUUID().toString(), UUID.randomUUID().toString(), person, null);
         sessions.put(session.key, session);
         x.getResponseHeaders().set("Set-Cookie", "attendance-demo=" + session.key + "; Path=/; HttpOnly; SameSite=Strict");
         return session;

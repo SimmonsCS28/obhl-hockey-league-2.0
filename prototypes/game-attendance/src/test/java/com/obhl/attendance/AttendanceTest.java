@@ -31,6 +31,7 @@ public final class AttendanceTest {
         denied(() -> Attendance.skaters(List.of(new Member(1,false), new Member(1,true))));
         rosterChanges(start, now);
         gmAnswers(start, now);
+        afterPuckDrop(start);
         lateOuts();
         reminders();
         System.out.println("Attendance core checks passed");
@@ -64,6 +65,22 @@ public final class AttendanceTest {
         denied(() -> Attendance.replyFor(ids, own, 1, false, 2, Rsvp.GOING, start, now));
         denied(() -> Attendance.replyFor(ids, own, 1, true, 888, Rsvp.GOING, start, now));
         denied(() -> Attendance.replyFor(ids, own, 1, true, 2, Rsvp.GOING, start, start));
+    }
+
+    private static void afterPuckDrop(Instant start) {
+        Set<Long> ids = Set.of(1L, 2L);
+        Map<Long, Rsvp> saved = Map.of(1L, Rsvp.GOING);
+        check(late(() -> Attendance.reply(ids, saved, 1, Rsvp.OUT, start, start)), "A change at puck drop is reported as late");
+        check(late(() -> Attendance.replyFor(ids, saved, 1, true, 2, Rsvp.OUT, start, start)), "So is a GM's change for a player");
+        check(Attendance.reply(ids, saved, 1, Rsvp.GOING, start, start) == saved, "Repeating the saved answer is not late");
+        // Permission comes first, so a late tap cannot be used to learn a teammate's answer.
+        check(!late(() -> Attendance.replyFor(ids, saved, 2, false, 1, Rsvp.OUT, start, start)), "Another player's answer stays private");
+        denied(() -> Attendance.replyFor(ids, saved, 2, false, 1, Rsvp.GOING, start, start));
+    }
+
+    private static boolean late(Runnable action) {
+        try { action.run(); } catch (Attendance.GameStarted expected) { return true; } catch (IllegalStateException other) { return false; }
+        throw new AssertionError("Expected rejected input");
     }
 
     private static void lateOuts() {

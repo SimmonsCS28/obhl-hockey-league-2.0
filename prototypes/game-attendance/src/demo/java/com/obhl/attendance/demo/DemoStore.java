@@ -124,10 +124,9 @@ final class DemoStore implements AutoCloseable {
         return Map.copyOf(result);
     }
 
+    /** Throws Attendance.GameStarted, and saves nothing, when a tab left open at puck drop submits a change. */
     synchronized void reply(int game, Persona actor, long skater, Rsvp choice) throws IOException {
         Instant puckDrop = start(game), now = now();
-        // A player may submit a tab left open at puck drop. Return them to the closed game with their saved reply.
-        if (!now.isBefore(puckDrop)) return;
         var old = responses(game, actor.team);
         var updated = Attendance.replyFor(actor.team.skaterIds(), old, actor.account(), actor.gm, skater, choice, puckDrop, now);
         if (old == updated) return;

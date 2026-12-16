@@ -36,11 +36,11 @@ ATTENDANCE_NOW=2026-12-18T17:00:00Z ATTENDANCE_DATA_DIR=/tmp/attendance-emails p
 ATTENDANCE_NOW=2026-12-19T23:00:00Z ATTENDANCE_DATA_DIR=/tmp/attendance-emails prototypes/game-attendance/scripts/run.sh
 ```
 
-After puck drop, the player can still see their saved reply and the team's headcount. A tab left open across puck drop returns to that read-only view if the player taps a choice. Opening the local game link or the OBHL wordmark takes you to the next scheduled game. When both games have started, it opens the most recent one. Both dates remain available in the schedule.
+After puck drop, the player can still see their saved reply and the team's headcount. If a tab was left open across puck drop and the player taps a different choice, the page returns to that read-only view, says the change was not saved, and shows the answer that still stands. A GM answering for a player sees the same message. Opening the local game link or the OBHL wordmark takes you to the next scheduled game. When both games have started, it opens the most recent one. Both dates remain available in the schedule.
 
 ## Coverage and integration
 
-`src/main/java/com/obhl/attendance/Attendance.java` contains the shared attendance rules. A host passes the authenticated account, one game-team roster and the game's confirmed substitute placements. The core binds the action to the rostered skater, or to a skater on the team the signed-in GM manages. It preserves repeat replies and counts distinct skaters. Goalies, unanswered invitations and Out replies add zero. A skater appears as **No reply** until they choose Going or Out. A blank saved answer, or the retired undecided choice in an older local snapshot, loads as No reply. Confirmed game-only skaters count once, even across duplicate placement input. Seven is the approval threshold for the separate coverage workflow. A rostered player can still say Going after seven have responded.
+`src/main/java/com/obhl/attendance/Attendance.java` contains the shared attendance rules. A host passes the authenticated account, one game-team roster and the game's confirmed substitute placements. The core binds the action to the rostered skater, or to a skater on the team the signed-in GM manages. It preserves repeat replies and counts distinct skaters. Goalies, unanswered invitations and Out replies add zero. Goalies do not appear on the GM's list: they do not belong to one team, and the Goalie Coordinator handles their attendance. A skater appears as **No reply** until they choose Going or Out. A blank saved answer, or the retired undecided choice in an older local snapshot, loads as No reply. Confirmed game-only skaters count once, even across duplicate placement input. Seven is the approval threshold for the separate coverage workflow. A rostered player can still say Going after seven have responded.
 
 The shared rules also cover:
 
@@ -70,7 +70,7 @@ prototypes/game-attendance/scripts/test.sh
 
 The suite checks roster changes, GMs answering for themselves and for teammates, late-Out alerts, day-before reminders, duplicate submissions, counted and excluded positions, game isolation, private roster visibility, ineligible writers, stale role forms and persistence across a server restart. The dedicated **Game attendance prototype** GitHub Actions job runs the same command on JDK 17. Test fixtures use an ephemeral port and temporary data directory.
 
-The puck-drop regression checks a saved season with one or both games started, a late reply, and the GM view of the locked count. A late tap on Out leaves the saved Going and the seven-skater count intact, and the following game accepts its own reply.
+The puck-drop regression checks a saved season with one or both games started, a late reply, and the GM view of the locked count. A late tap on Out leaves the saved Going and the seven-skater count intact and tells the player it was not saved, and the following game accepts its own reply.
 
 The optional capture below records a phone screenshot at 390 × 844, a desktop GM screenshot at 1200 × 900 and a silent walkthrough. It also checks a 320px viewport, an above-the-fold 48px Going target, persisted reload, Back navigation, loaded Saira font faces, real bird and hero image, canonical gold accent, and zero external page requests. Native device and production sign-in remain unverified.
 

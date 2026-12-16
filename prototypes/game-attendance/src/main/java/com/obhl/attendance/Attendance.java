@@ -27,6 +27,12 @@ public final class Attendance {
 
     public enum Rsvp { GOING, OUT }
 
+    /** An allowed change that arrived too late. Nothing was saved, so tell the person who made it. */
+    public static final class GameStarted extends IllegalStateException {
+        private static final long serialVersionUID = 1;
+        GameStarted() { super("This game has started"); }
+    }
+
     /**
      * Decode persisted replies. A missing or blank value, and the retired undecided value, mean the skater has not answered.
      * Any other unknown value is rejected, so a damaged answer is never mistaken for a real one.
@@ -68,7 +74,7 @@ public final class Attendance {
         if (skater != signedInAccount && !managesTeam) throw new IllegalStateException("Only the team's GM can answer for another player");
         if (!rosteredSkaters.contains(skater)) throw new IllegalStateException("Only this team's rostered skaters can RSVP");
         if (responses.get(skater) == choice) return responses;
-        if (!now.isBefore(startsAt)) throw new IllegalStateException("This game has started");
+        if (!now.isBefore(startsAt)) throw new GameStarted();
         Map<Long, Rsvp> updated = new HashMap<>(responses);
         updated.put(skater, choice);
         return Map.copyOf(updated);

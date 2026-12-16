@@ -14,7 +14,10 @@ final class GamePage {
 
     static String when(Instant start) { return DATE.format(start) + " at " + TIME.format(start); }
 
-    static String render(DemoStore db, Persona actor, int game, String contextToken) {
+    /** A change submitted after puck drop, which was not saved. */
+    record LateTap(int game, long skater, Rsvp choice) {}
+
+    static String render(DemoStore db, Persona actor, int game, String contextToken, LateTap late) {
         boolean open = db.now().isBefore(db.start(game));
         Map<Long,Rsvp> replies = db.responses(game, actor.team);
         StringBuilder h = new StringBuilder("""
@@ -33,7 +36,7 @@ final class GamePage {
                     .append("<a class='dash-subnav-link' href='#team'>Team Management</a></div></nav>")
                     .append("<section class='obi-container attendance-content'>");
             games(h, db, game);
-            response(h, actor, game, contextToken, replies, open);
+            response(h, actor, game, contextToken, replies, open, late);
             h.append("<div class='attendance-summary dash-commit-card'><div><p class='obi-eyebrow'>Game attendance</p>")
                     .append("<h2 class='dash-zone-h2'>Herons <span class='obi-gd-title-vs'>vs</span> Otters</h2>");
             metadata(h, db, game);
@@ -53,7 +56,7 @@ final class GamePage {
             metadata(h, db, game);
             h.append("</div></section><section class='obi-gd-body attendance-content'>");
             games(h, db, game);
-            response(h, actor, game, contextToken, replies, open);
+            response(h, actor, game, contextToken, replies, open, late);
         }
         emails(h, db, actor);
         roleSwitcher(h, actor, game, contextToken);
@@ -92,12 +95,13 @@ final class GamePage {
         h.append("</nav>");
     }
 
-    private static void response(StringBuilder h, Persona actor, int game, String token, Map<Long,Rsvp> responses, boolean open) {
+    private static void response(StringBuilder h, Persona actor, int game, String token, Map<Long,Rsvp> responses, boolean open, LateTap late) {
         Rsvp current = responses.get(actor.account());
         h.append("<section class='obi-gd-detail' id='attendance'><div class='attendance-top'><div><div class='obi-eyebrow'>")
                 .append(actor.team.name).append(" · ").append(actor.name).append("</div><h2 class='dash-zone-h2'>Your attendance</h2></div>")
                 .append("<span class='dash-commit-status ").append(statusClass(current)).append("' aria-live='polite'>")
                 .append(status(current)).append("</span></div>");
+        if (late != null) notSaved(h, actor, late, responses.get(late.skater()));
         if (open) choices(h, game, token, current);
         else h.append("<p class='dash-commit-meta'>Attendance closed at puck drop.</p>");
         // The GM page shows both teams' counts in its own summary.
@@ -107,6 +111,16 @@ final class GamePage {
                     .append(count).append("'><strong>").append(count).append("</strong> ").append(actor.team.name).append(" skaters going</p>");
         }
         h.append("</section>");
+    }
+
+    private static void notSaved(StringBuilder h, Persona actor, LateTap late, Rsvp saved) {
+        boolean own = late.skater() == actor.account();
+        h.append("<p class='attendance-late' role='alert'><strong>Not saved. The game has started.</strong><span>You tapped ").append(status(late.choice()));
+        if (!own) for (Person p : actor.team.skaters) if (p.id() == late.skater()) h.append(" for ").append(p.name());
+        h.append(" after puck drop. ");
+        if (saved == null) h.append(own ? "You have" : "They have").append(" no saved answer for this game.");
+        else h.append(own ? "Your" : "Their").append(" saved answer is still ").append(status(saved)).append('.');
+        h.append("</span></p>");
     }
 
     /** For the player who texts their GM instead of opening the site. */
