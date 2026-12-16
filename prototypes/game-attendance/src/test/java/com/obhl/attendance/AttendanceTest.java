@@ -20,6 +20,8 @@ public final class AttendanceTest {
         var bothOut = Attendance.reply(ids, oneOut, 1, Rsvp.OUT, start, now);
         check(Attendance.going(ids, bothOut, List.of()) == 0, "Out replies do not count");
         check(Attendance.storedReply("UNDECIDED").isEmpty(), "Historical undecided becomes no reply");
+        for (String blank : new String[] {null, "", "  "})
+            check(Attendance.storedReply(blank).isEmpty(), "A blank saved value is no reply");
         check(Attendance.storedReply("OUT").orElseThrow() == Rsvp.OUT, "Keep genuine Out replies");
         denied(() -> Rsvp.valueOf("UNDECIDED"));
         denied(() -> Attendance.storedReply("GONE"));

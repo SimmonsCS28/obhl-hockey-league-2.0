@@ -103,14 +103,15 @@ with tempfile.TemporaryDirectory(prefix="obhl-attendance-test-") as data:
         assert "aria-pressed='true'" in b.html and count(b.html, "OTTERS") == 0
     snapshot = Path(data) / "attendance.properties"
     with snapshot.open("a") as file:
-        file.write("\nrsvp.2.HERONS.101=UNDECIDED\n")
+        # A retired value and a blank both mean no reply. Neither may stop the site from opening.
+        file.write("\nrsvp.2.HERONS.101=UNDECIDED\nrsvp.2.HERONS.102=\n")
     with server(data) as base:
         b = Browser(base)
         assert count(b.get()) == 7, "Saved home response was lost over restart"
         assert "No reply" in b.get(2) and count(b.html) == 0
-        assert "rsvp.2.HERONS.101=" not in snapshot.read_text()
+        assert "rsvp.2.HERONS.10" not in snapshot.read_text()
         b.post("/persona", game=2, persona="HOME_GM")
-        assert reply_of(b.html, "Avery Park") == "No reply"
+        assert reply_of(b.html, "Avery Park") == "No reply" and reply_of(b.html, "Lee Rowan") == "No reply"
         b.post("/persona", game=2, persona="AWAY_PLAYER")
         assert "dash-commit-status--declined' aria-live='polite'>Out" in b.html
 

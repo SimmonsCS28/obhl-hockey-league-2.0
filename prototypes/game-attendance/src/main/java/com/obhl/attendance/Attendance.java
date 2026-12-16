@@ -27,9 +27,13 @@ public final class Attendance {
 
     public enum Rsvp { GOING, OUT }
 
-    /** Decode persisted replies. The retired undecided value is equivalent to an unanswered game. */
+    /**
+     * Decode persisted replies. A missing or blank value, and the retired undecided value, mean the skater has not answered.
+     * Any other unknown value is rejected, so a damaged answer is never mistaken for a real one.
+     */
     public static Optional<Rsvp> storedReply(String value) {
-        return "UNDECIDED".equalsIgnoreCase(value) ? Optional.empty() : Optional.of(Rsvp.valueOf(value));
+        boolean unanswered = value == null || value.isBlank() || "UNDECIDED".equalsIgnoreCase(value);
+        return unanswered ? Optional.empty() : Optional.of(Rsvp.valueOf(value));
     }
 
     public record Member(long accountId, boolean goalie) {

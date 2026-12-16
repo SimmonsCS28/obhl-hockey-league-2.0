@@ -40,7 +40,7 @@ After puck drop, the player can still see their saved reply and the team's headc
 
 ## Coverage and integration
 
-`src/main/java/com/obhl/attendance/Attendance.java` contains the shared attendance rules. A host passes the authenticated account, one game-team roster and the game's confirmed substitute placements. The core binds the action to the rostered skater, or to a skater on the team the signed-in GM manages. It preserves repeat replies and counts distinct skaters. Goalies, unanswered invitations and Out replies add zero. A skater appears as **No reply** until they choose Going or Out. Older local snapshots convert the retired undecided choice to No reply on load. Confirmed game-only skaters count once, even across duplicate placement input. Seven is the approval threshold for the separate coverage workflow. A rostered player can still say Going after seven have responded.
+`src/main/java/com/obhl/attendance/Attendance.java` contains the shared attendance rules. A host passes the authenticated account, one game-team roster and the game's confirmed substitute placements. The core binds the action to the rostered skater, or to a skater on the team the signed-in GM manages. It preserves repeat replies and counts distinct skaters. Goalies, unanswered invitations and Out replies add zero. A skater appears as **No reply** until they choose Going or Out. A blank saved answer, or the retired undecided choice in an older local snapshot, loads as No reply. Confirmed game-only skaters count once, even across duplicate placement input. Seven is the approval threshold for the separate coverage workflow. A rostered player can still say Going after seven have responded.
 
 The shared rules also cover:
 
