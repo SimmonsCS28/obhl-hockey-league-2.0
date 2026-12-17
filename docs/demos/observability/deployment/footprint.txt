@@ -1,0 +1,22 @@
+[ 18.4s] App only: starting 90s of fixed loopback reads
+[108.4s] App only: 81 successful reads, 0 errors, 0 missed slots
+[108.4s] Latency ms: median 29.37, p95 34.19, max 36.05
+[108.4s] 18 Docker snapshots. App: CPU mean/max 5.47/8.16%, memory mean/max 905.2/908.3 MiB
+[108.8s] Existing application returned HTTP 200. Only its gateway is on the private scrape bridge.
+[115.4s] Anonymous dashboard access denied (401). Reviewer login accepted.
+[142.9s] App network reached the league API but could not connect to the metrics port.
+[143.1s] Private scrape healthy. Both provisioned dashboards, 11 queries and five rules verified.
+[172.8s] Synthetic schedule clicks increased from 0 to 1. Saved the exact scrape time.
+[173.2s] All 64 gateway-to-league probes returned HTTP 200
+[173.2s] Monitoring attached. Sign in locally at http://127.0.0.1:18230 as reviewer.
+[173.6s] With monitoring: starting 90s of fixed loopback reads
+[263.6s] With monitoring: 81 successful reads, 0 errors, 0 missed slots
+[263.6s] Latency ms: median 27.90, p95 33.43, max 55.83
+[263.6s] 18 Docker snapshots. App: CPU mean/max 4.77/11.06%, memory mean/max 915.2/916.4 MiB
+[263.6s] prometheus: CPU mean/max 0.03/0.49%, memory mean/max 20.8/20.9 MiB
+[263.6s] grafana: CPU mean/max 0.68/3.85%, memory mean/max 94.2/96.8 MiB
+[263.6s] alerts: CPU mean/max 0.24/4.26%, memory mean/max 13.9/14.1 MiB
+[263.6s] Monitoring total: CPU mean/max 0.94/5.05%, memory mean/max 128.9/131.6 MiB
+[293.0s] 3 healthy timed scrapes, a fresh subsequent scrape and the original click sample retained.
+[294.2s] All 2 gateway-to-league probes returned HTTP 200
+[294.2s] Removed the rehearsal tier, temporary metrics and login. The original gateway is still running.

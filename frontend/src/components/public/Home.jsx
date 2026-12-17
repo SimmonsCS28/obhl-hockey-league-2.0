@@ -1,3 +1,4 @@
+import { countInteraction } from '../../utils/interactions';
 import { usePublicSeason } from '../../contexts/SeasonContext';
 import SeasonSelector from '../common/SeasonSelector';
 import { useEffect, useState } from 'react';
@@ -111,9 +112,9 @@ function Home() {
                         Adult beer-league hockey at the Sun Prairie Ice Arena.
                     </p>
                     <div className="obi-hero-cta">
-                        {needsLeague ? <a href="#choose-league" className="obi-btn-gold">Choose your league</a> : <>
-                            <Link to="/schedule" className="obi-btn-gold">View Schedule</Link>
-                            <Link to="/standings" className="obi-btn-ghost">Standings</Link>
+                        {needsLeague ? <a href="#choose-league" onClick={() => countInteraction('choose_league')} className="obi-btn-gold">Choose your league</a> : <>
+                            <Link to="/schedule" onClick={() => countInteraction('view_schedule')} className="obi-btn-gold">View Schedule</Link>
+                            <Link to="/standings" onClick={() => countInteraction('view_standings')} className="obi-btn-ghost">Standings</Link>
                         </>}
                     </div>
                 </div>
