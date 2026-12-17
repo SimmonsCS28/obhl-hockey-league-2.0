@@ -120,6 +120,7 @@ Run these from the repository root. Use a fresh fixture for each complete pass. 
 | `python3 -m unittest discover -s scripts/tests -v` | Seven tests passed, including rejection outside CI and cleanup after simulated startup failure with an unrelated project selected. |
 | `GITHUB_ACTIONS=true bash scripts/payments/ci.sh` in a disposable test checkout | Fresh initialization passed. A replacement registration was blocked by both HTTP and database checks. Migration 003 preserved a populated ledger, refused deliberately conflicting history and passed rollback and reapplication. |
 | [Browser exercise](../scripts/payments/browser.cjs) | Desktop Chrome sign-in, account navigation, registration, missed fee notification, reconciliation, reload and 390 px receipt layout. Third-party browser requests blocked. See linked images and video. |
+| `VITE_PAYMENT_DEMO=true npm --prefix frontend run build`, then `NODE_PATH="$tools/node_modules" node scripts/payments/offer-prices.cjs` | Chrome at 390 px uses an authenticated synthetic account and local API responses. Both **Resume checkout** and **View receipt** show the saved registration description and $225 price after the catalog changes to $275, then $175. A previously expired fee and a new fee display current prices. The test follows both links and simulates one confirmation. |
 
 The images and clip show the first passing run. After adding the per-season eligibility check, the same Chrome journey passed again alongside the cross-league denial test and populated rollback.
 

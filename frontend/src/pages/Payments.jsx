@@ -119,11 +119,14 @@ function MemberPayments({ name, memberId }) {
                     {!account.offers.length && <p>No fees are open.</p>}
                     {account.offers.map(o => {
                         const existing = account.attempts.find(a => a.offer === o.code && ['paid','pending'].includes(a.state));
+                        const [title, ...details] = existing
+                            ? existing.label.split(' · ')
+                            : [o.label, o.league + ' League', o.season];
                         return <article key={o.code}>
-                            <small>{o.league} League · {o.season}</small>
-                            <h3>{o.label}</h3>
+                            <small>{details.join(' · ')}</small>
+                            <h3>{title}</h3>
                             <div className="pay-row">
-                                <strong>{money(o.cents)}</strong>
+                                <strong>{money(existing?.cents ?? o.cents)}</strong>
                                 {existing ? <a href={'#payment-' + existing.id}>{existing.state === 'paid' ? 'View receipt' : 'Resume checkout'} →</a> :
                                     <button className="pay-primary" disabled={busy} onClick={() => begin(o.code)}>
                                         {o.kind === 'registration' ? 'Start registration' : 'Review fee'}
