@@ -1,0 +1,47 @@
+name: obhl-payments-demo
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: practice
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:?generate a private payment demo environment}
+      PAYMENTS_DEMO_PASSWORD: ${PAYMENTS_DEMO_PASSWORD:?generate a private payment demo environment}
+      POSTGRES_DB: obhl_payments_demo
+    volumes:
+      - practice:/var/lib/postgresql/data
+      - ./database/migrations:/schema/migrations:ro
+      - ./database/prototypes/payments:/schema/prototypes/payments:ro
+      - ./scripts/payments/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$${POSTGRES_PASSWORD} psql -h 127.0.0.1 -U practice -d obhl_payments_demo -c 'SELECT 1 FROM payment_demo.offers' >/dev/null"]
+      interval: 3s
+      timeout: 4s
+      retries: 50
+  gateway:
+    build: ./backend/api-gateway
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["127.0.0.1:18300:8000"]
+    environment:
+      <<: &database
+        SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/obhl_payments_demo
+        SPRING_DATASOURCE_USERNAME: practice
+        SPRING_DATASOURCE_PASSWORD: ${PAYMENTS_DB_PASSWORD:?generate a private payment demo environment}
+        INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?generate a local internal key}
+        RESEND_API_KEY: ""
+      SPRING_PROFILES_ACTIVE: payment-demo
+      OBHL_PAYMENTS_MODE: mock
+      PAYMENTS_SIGNING_SECRET: ${PAYMENTS_SIGNING_SECRET:?generate a local signing secret}
+      JWT_SECRET: ${JWT_SECRET:?generate a local JWT key}
+      LEAGUE_SERVICE_URL: http://league:8001
+      FRONTEND_URL: http://127.0.0.1:18373
+      SPRING_JPA_SHOW_SQL: "false"
+  league:
+    build: ./backend/league-service
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      <<: *database
+      JWT_SECRET: ${JWT_SECRET:?generate a local JWT key}
+volumes:
+  practice:

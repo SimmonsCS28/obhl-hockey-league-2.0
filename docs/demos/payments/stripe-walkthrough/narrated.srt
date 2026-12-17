@@ -1,0 +1,58 @@
+1
+00:00:00,155 --> 00:00:02,825
+Hey Cole. Let's sign up for winter hockey.
+
+2
+00:00:03,755 --> 00:00:09,689
+The league sets the price at 225 dollars.
+I'll open Stripe test checkout.
+
+3
+00:00:10,122 --> 00:00:14,477
+This page plays the part of Stripe.
+No card, no real charge.
+
+4
+00:00:16,322 --> 00:00:20,719
+We're back, but the total is still zero.
+The league needs proof of payment.
+
+5
+00:00:22,022 --> 00:00:25,566
+Once the server verifies the
+signed event, we're registered.
+
+6
+00:00:27,522 --> 00:00:30,127
+Let's add 18 dollars for extra ice.
+
+7
+00:00:31,022 --> 00:00:34,182
+That payment was declined. The total stays put.
+
+8
+00:00:35,255 --> 00:00:38,437
+Even if I leave checkout, the attempt stays open.
+
+9
+00:00:38,855 --> 00:00:41,098
+I can pick up right where I left off.
+
+10
+00:00:42,588 --> 00:00:46,687
+This time the notification gets lost.
+I'll tap Check status.
+
+11
+00:00:47,388 --> 00:00:50,911
+There's the missing payment.
+Both receipts survive a refresh.
+
+12
+00:00:53,695 --> 00:00:57,389
+Cole, that was a pretty smooth
+finish. And we used protection.
+
+13
+00:00:57,854 --> 00:00:59,777
+Against duplicate charges.

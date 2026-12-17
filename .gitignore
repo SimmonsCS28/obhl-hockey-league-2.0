@@ -94,3 +94,6 @@ prod_*.sql
 login.json
 gmhash.txt
 *RegistrationReport*.csv
+
+# Local Stripe sandbox configuration. Commit only the blank example.
+scripts/payments/*.env

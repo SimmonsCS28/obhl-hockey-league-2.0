@@ -1,7 +1,7 @@
 import { VolunteerRequests } from '../components/VolunteerRequests';
 import { useSeason } from '../contexts/SeasonContext';
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
 import './AccountSettings.css';
@@ -138,6 +138,9 @@ export default function AccountSettings() {
             <div className="as-card">
                 <p className="as-eyebrow">OBHL · My Account</p>
                 <h1 className="as-title">Account Settings</h1>
+                {import.meta.env.VITE_PAYMENT_DEMO === 'true' && (
+                    <p><Link className="as-eyebrow" to="/account/payments">Registration &amp; fees · Practice mode →</Link></p>
+                )}
                 <label>Default league <select value={preferredCode || ''} onChange={e =>
                     savePreference(e.target.value || null).catch(err => setError(err.message))}>
                     <option value="">Automatic</option>
