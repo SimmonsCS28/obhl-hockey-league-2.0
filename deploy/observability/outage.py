@@ -5,7 +5,6 @@ for about three minutes. The finally block starts it again, even on Ctrl+C.
 """
 from datetime import datetime, timezone
 import json
-from pathlib import Path
 import subprocess
 import time
 from urllib.error import URLError
@@ -13,8 +12,14 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 
+if __package__:
+    from .demo import COMPOSE, require_running_demo
+else:
+    from demo import COMPOSE, require_running_demo
+
+
 def compose(*args):
-    return subprocess.check_output(["docker", "compose", "-f", "compose.yaml", *args],
+    return subprocess.check_output([*COMPOSE, *args],
                                    text=True).strip()
 
 
@@ -49,16 +54,7 @@ def wait(message, condition, timeout=300):
 
 
 def main():
-    config = json.loads(compose("config", "--format", "json"))
-    if config["name"] != "obhl-observe-demo" or Path.cwd().name != "observability":
-        raise SystemExit("Run only in the disposable obhl-observe-demo project")
-    gateway = compose("ps", "-q", "gateway")
-    if not gateway:
-        raise SystemExit("Start the local demo and run smoke.py first")
-    labels = json.loads(subprocess.check_output(
-        ["docker", "inspect", "--format", "{{json .Config.Labels}}", gateway], text=True))
-    if Path(labels["com.docker.compose.project.working_dir"]).resolve() != Path.cwd().resolve():
-        raise SystemExit("Gateway belongs to a different checkout")
+    require_running_demo()
     wait("Gateway scrape healthy and no active outage", lambda: healthy() and not firing(), 90)
     try:
         compose("stop", "gateway")

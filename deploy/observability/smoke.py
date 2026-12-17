@@ -8,7 +8,10 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 
-from demo import FILES
+if __package__:
+    from .demo import COMPOSE, FILES, require_running_demo
+else:
+    from demo import COMPOSE, FILES, require_running_demo
 
 
 def request(port, path, body=None, headers=None, expected=(200,)):
@@ -44,7 +47,7 @@ def query(expr):
 
 
 def rows(service):
-    logs = subprocess.check_output(["docker", "compose", "logs", "--no-color", "--no-log-prefix",
+    logs = subprocess.check_output([*COMPOSE, "logs", "--no-color", "--no-log-prefix",
                                     "--tail=500", service], text=True)
     for line in logs.splitlines():
         if not line.startswith("{"):
@@ -61,10 +64,10 @@ def check_credentials():
     # Capture only in memory. Never include the inspected content or values in failures.
     values = [(Path(".demo-secrets") / name).read_bytes() for name in FILES]
     assert len(set(values)) == 3 and all(len(value) == 64 for value in values)
-    containers = subprocess.check_output(["docker", "compose", "ps", "-q"], text=True).split()
-    for command in (["docker", "compose", "config"],
+    containers = subprocess.check_output([*COMPOSE, "ps", "-q"], text=True).split()
+    for command in ([*COMPOSE, "config"],
                     ["docker", "inspect", "--format", "{{json .Config.Env}}", *containers],
-                    ["docker", "compose", "logs", "--no-color"]):
+                    [*COMPOSE, "logs", "--no-color"]):
         output = subprocess.check_output(command, stderr=subprocess.STDOUT)
         if any(value in output for value in values):
             raise AssertionError("Generated demo credential appeared in configuration or logs")
@@ -72,6 +75,7 @@ def check_credentials():
 
 
 def main():
+    require_running_demo()
     forged = str(uuid4())
     headers, _ = eventually(lambda: request(18200, "/api/v1/seasons", headers={"X-Request-ID": forged}))
     trace = headers["X-Request-ID"]
