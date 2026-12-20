@@ -117,6 +117,13 @@
     border-color: rgba(127, 181, 154, 0.25);
 }
 
+/* Every game day has gone by, but not every game has a score */
+.obi-week-badge.is-past {
+    color: var(--obi-text-muted);
+    background: rgba(157, 185, 205, 0.05);
+    border-color: rgba(157, 185, 205, 0.18);
+}
+
 .obi-week-rule {
     flex: 1;
     height: 1px;
@@ -139,7 +146,8 @@
     padding: 14px 18px;
 }
 
-.obi-game-row.is-done {
+.obi-game-row.is-done,
+.obi-game-row.is-unscored {
     background: var(--obi-bg-card);
     border: 1px solid rgba(157, 185, 205, 0.14);
 }
@@ -309,7 +317,8 @@ a.obi-game-team-name:hover {
     border: 1px solid var(--obi-accent);
 }
 
-.obi-btn-recap {
+.obi-btn-recap,
+.obi-btn-details {
     color: var(--obi-icy);
     background: rgba(157, 185, 205, 0.08);
     border: 1px solid rgba(157, 185, 205, 0.3);
