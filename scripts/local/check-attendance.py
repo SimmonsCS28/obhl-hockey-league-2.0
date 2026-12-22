@@ -28,7 +28,7 @@ SESSION = 'attendance-check'
 DOMAIN = '@attendance-check.test'
 LEAGUES = "('ATT1','ATT2')"
 SWITCHES = "('attendance_league_ATT1','attendance_league_ATT2')"
-SEASONS = f"(SELECT s.id FROM seasons s JOIN calendar_sessions c ON c.id=s.session_id WHERE c.code='{SESSION}')"
+SEASONS = f"(SELECT s.id FROM seasons s JOIN calendar_sessions c ON c.id=s.session_id WHERE c.code LIKE '{SESSION}%')"
 MEMBERS = f'(SELECT id FROM league_memberships WHERE season_id IN {SEASONS})'
 ACCOUNTS = f"(SELECT id FROM users WHERE email LIKE '%{DOMAIN}')"
 
@@ -47,13 +47,14 @@ INSERT INTO users(username,email,password_hash,role,is_active,first_name,last_na
     SELECT 'attendance.'||x,x||'{DOMAIN}',crypt('%s',gen_salt('bf',4)),CASE x WHEN 'admin' THEN 'ADMIN' ELSE 'USER' END,
     true,'Demo',initcap(x),false FROM unnest(ARRAY['skater','manager','rival','outsider','admin']) x;
 INSERT INTO user_roles(user_id,role_id) SELECT u.id,r.id FROM users u JOIN roles r ON r.name=u.role WHERE u.id IN {ACCOUNTS};
--- Team 1 in the first league has eight skaters and a goalie. The manager plays goal in the second league.
+-- Team 1 in the first league has eight skaters and a goalie. The manager plays goal in the second league,
+-- and one of the eight skates there too.
 INSERT INTO players(team_id,season_id,first_name,last_name,position,email,is_active,is_gm,is_ref)
     SELECT t.id,t.season_id,'Demo',initcap(x.who),x.position,x.who||'{DOMAIN}',true,false,false
     FROM (VALUES('ATT1','AT1','skater','F'),('ATT1','AT1','manager','D'),('ATT1','AT1','three','F'),('ATT1','AT1','four','F'),
         ('ATT1','AT1','five','F'),('ATT1','AT1','six','D'),('ATT1','AT1','seven','D'),('ATT1','AT1','eight','D'),
         ('ATT1','AT1','goalie','G'),('ATT1','AT2','rival','F'),('ATT1','AT2','away','F'),
-        ('ATT2','AT1','outsider','F'),('ATT2','AT1','manager','G')) x(league,team,who,position)
+        ('ATT2','AT1','outsider','F'),('ATT2','AT1','three','F'),('ATT2','AT1','manager','G')) x(league,team,who,position)
     JOIN league_definitions l ON l.code=x.league JOIN seasons s ON s.league_definition_id=l.id AND s.id IN {SEASONS}
     JOIN teams t ON t.season_id=s.id AND t.abbreviation=x.team;
 UPDATE teams t SET gm_id=r.id FROM players r WHERE r.team_id=t.id AND t.season_id IN {SEASONS}
@@ -77,7 +78,7 @@ DELETE FROM membership_audit WHERE membership_id IN {MEMBERS};
 DELETE FROM membership_roles WHERE membership_id IN {MEMBERS};
 DELETE FROM league_memberships WHERE season_id IN {SEASONS};
 DELETE FROM seasons WHERE id IN {SEASONS};
-DELETE FROM calendar_sessions WHERE code='{SESSION}';
+DELETE FROM calendar_sessions WHERE code LIKE '{SESSION}%';
 DELETE FROM league_definitions WHERE code IN {LEAGUES};
 DELETE FROM user_roles WHERE user_id IN {ACCOUNTS};
 DELETE FROM users WHERE email LIKE '%{DOMAIN}';
@@ -204,7 +205,7 @@ def check_switches(x):
     sql("INSERT INTO app_settings(setting_key,setting_value) VALUES('attendance_league_ATT2','on')")
     expect(x.ours, x.manager, status=404)
     sql("INSERT INTO app_settings(setting_key,setting_value) VALUES('attendance_league_ATT1','on')")
-    assert own(x) == {'gameId': x.game, 'teamId': x.team, 'gameNight': page, 'open': True, 'suspended': False,
+    assert own(x) == {'gameId': x.game, 'teamId': x.team, 'gameNight': page, 'open': True, 'suspension': None,
                       'reply': None, 'going': 0, 'needed': 7}
 
 
@@ -295,47 +296,129 @@ def check_moved(x):
     move(x, 2, '19:00')
 
 
+def penalize(x, kind='Tripping', minutes=3, who=None, game=None):
+    """Save a penalty the way the scoring page does: ask what it will cost, then save it."""
+    who, game = who or x.player, game or x.last
+    expect(f'/games/{game}/penalties/validate', x.admin, 'POST', {
+        'playerId': who, 'teamId': x.team, 'description': kind, 'penaltyMinutes': minutes})
+    return game, expect(f'/games/{game}/events', x.admin, 'POST', {
+        'gameId': game, 'teamId': x.team, 'playerId': who, 'eventType': 'penalty', 'period': 1, 'timeMinutes': 5,
+        'timeSeconds': 0, 'description': kind, 'penaltyMinutes': minutes}, 201)['id']
+
+
+def remove(x, *penalties):
+    for game, penalty in penalties:
+        expect(f'/games/{game}/events/{penalty}', x.admin, 'DELETE', status=204)
+
+
+def out(x, game=None, who=None):
+    """Why someone is out of a game, for how many, and which one this is. None when they can play."""
+    s = listed(expect(f'/attendance/games/{game or x.game}/teams/{x.team}', x.manager), who or x.player)['suspension']
+    return s and (s['reason'], s['games'], s['game'])
+
+
 def check_suspension(x):
-    """A suspended skater is not one of the seven. The suspension covers one game."""
+    """A suspended player cannot be marked Going, by themselves or their manager. Lifting it brings the old answer back."""
     for who in ('skater', 'manager', 'three', 'four', 'five', 'six', 'seven'):
         for game in (x.game, x.following):
             tap(x, 'GOING', by=x.manager, who=x.players[f'ATT1 {who}'], game=game)
     assert (going(x), going(x, x.following)) == (7, 7)
-    sql(f"""INSERT INTO penalty_tracking(player_id,game_id,penalty_count,is_ejected,is_suspended_next_game)
-        VALUES({x.player},{x.last},2,true,true)""")
-    view = expect(x.ours, x.manager)
-    assert view['team']['going'] == 6 and listed(view, x.player)['suspended'] and listed(view, x.player)['reply'] == 'GOING'
-    assert sum(s['suspended'] for s in view['skaters']) == 1 and expect(x.theirs, x.rival)['opponent']['going'] == 6
-    assert (own(x)['suspended'], own(x)['going']) == (True, 6)
-    assert (own(x, x.following)['suspended'], own(x, x.following)['going'], going(x, x.following)) == (False, 7, 7)
-    # They sit out the next game that is played. A postponed one does not use the suspension up.
+    penalties = [penalize(x), penalize(x)]
+    assert out(x) is None and going(x) == 7
+    penalties.append(penalize(x))
+    mine = own(x)
+    assert mine['suspension'] == {'reason': 'THREE_PENALTIES', 'night': night(x.last), 'games': 1, 'game': 1}, mine
+    assert mine['reply'] is None and mine['going'] == going(x) == 6 and mine['open']
+    assert expect(x.theirs, x.rival)['opponent']['going'] == 6
+    before = saved(x)
+    for body in (tap(x, 'GOING', status=409), tap(x, 'GOING', by=x.manager, status=409)):
+        assert body['suspension'] == mine['suspension'] and body['reply'] is None and body['open'], body
+        assert 'suspended' in body['error']
+    assert saved(x) == before
+    # It costs one game, so the one after is open to them.
+    assert own(x, x.following)['suspension'] is None and going(x, x.following) == 7
+    tap(x, 'GOING', game=x.following)
+    # A postponed game does not use the suspension up.
     sql(f"UPDATE games SET status='postponed' WHERE id={x.game}")
-    assert own(x, x.following)['suspended'] and going(x, x.following) == 6
+    assert out(x) is None and out(x, x.following) == ('THREE_PENALTIES', 1, 1) and going(x, x.following) == 6
     sql(f"UPDATE games SET status='scheduled' WHERE id={x.game}")
-    assert (going(x), going(x, x.following)) == (6, 7)
-    sql(f'DELETE FROM penalty_tracking WHERE player_id={x.player}')
-    assert going(x) == 7
+    # The third penalty was a mistake.
+    remove(x, penalties.pop())
+    assert own(x)['suspension'] is None and own(x)['reply'] == 'GOING' and going(x) == 7
+    penalties.append(penalize(x))
+    assert tap(x, 'OUT')['reply'] == 'OUT', 'They can still say Out'
+    remove(x, *penalties)
+    assert own(x)['reply'] == 'OUT' and tap(x, 'GOING')['going'] == 7
 
 
-def check_scoring(x):
-    """Three penalties in live scoring cost the next game. Removing a mistaken one gives it back."""
-    game = f'/games/{x.last}'
+def check_long_suspensions(x):
+    """Longer suspensions cover the right games, in every league or into the next season where the rules say so."""
+    three, other, partner = x.players['ATT1 three'], x.games['ATT2'][0], x.teams['ATT2 AT1']
 
-    def penalize():
-        expect(f'{game}/penalties/validate', x.admin, 'POST', {'playerId': x.player, 'teamId': x.team})
-        return expect(f'{game}/events', x.admin, 'POST', {
-            'gameId': x.last, 'teamId': x.team, 'playerId': x.player, 'eventType': 'penalty', 'period': 1,
-            'timeMinutes': 5, 'timeSeconds': 0, 'penaltyMinutes': 3}, 201)['id']
+    def elsewhere():
+        view = expect(f'/attendance/games/{other}/teams/{partner}', x.outsider)
+        return (listed(view, x.players['ATT2 three'])['suspension'] or {}).get('reason')
 
-    def seen():
-        return own(x)['suspended'], going(x), own(x, x.following)['suspended'], going(x, x.following)
+    def decide(games, who, token=None, status=204):
+        expect(f'/suspensions/games/{x.last}/players/{who}', token or x.admin, 'PUT', {'games': games}, status)
 
-    penalties = [penalize(), penalize()]
-    assert seen() == (False, 7, False, 7), seen()
-    penalties.append(penalize())
-    assert seen() == (True, 6, False, 7), seen()
-    expect(f'{game}/events/{penalties[0]}', x.admin, 'DELETE', status=204)
-    assert seen() == (False, 7, False, 7), seen()
+    # Two games for a game misconduct.
+    first = penalize(x, 'Game Misconduct', 10)
+    assert (out(x), out(x, x.following)) == (('GAME_MISCONDUCT', 2, 1), ('GAME_MISCONDUCT', 2, 2))
+    tap(x, 'GOING', status=409, game=x.following)
+
+    # Until the hearing for a match penalty, and in the other league too. A game misconduct stays in its own.
+    match = penalize(x, 'Match Penalty', 5, three)
+    assert out(x, who=three) == out(x, x.following, three) == ('MATCH_PENALTY', None, None)
+    assert elsewhere() == 'MATCH_PENALTY'
+    for token in (x.manager, x.rival, x.skater, x.outsider):
+        decide(0, three, token, 403)
+        expect('/suspensions?league=ATT1', token, status=403)
+    decide(-1, three, status=400)
+    listing = {s['playerId']: s for s in expect('/suspensions?league=ATT1', x.admin)}
+    assert set(listing) == {x.player, three} and expect('/suspensions?league=ATT2', x.admin) == []
+    assert (listing[three]['games'], listing[three]['over'], listing[three]['decidedByLeague']) == (None, False, False)
+    decide(1, three)  # the league's decision
+    assert out(x, who=three) == ('MATCH_PENALTY', 1, 1) and out(x, x.following, three) is None and elsewhere() is None
+    decide(0, three)
+    assert out(x, who=three) is None
+    decide(None, three)
+    assert out(x, who=three) == ('MATCH_PENALTY', None, None) and elsewhere() == 'MATCH_PENALTY'
+    remove(x, match)
+    assert out(x, who=three) is None and elsewhere() is None
+
+    # Next season: a new team, and two games. What is left of a suspension is served there.
+    coming = json.loads(sql(f"""WITH c AS (INSERT INTO calendar_sessions(code,name,start_date,end_date)
+            VALUES('{SESSION}-next','Attendance check next',current_date+70,current_date+160) RETURNING id,start_date,end_date),
+        s AS (INSERT INTO seasons(name,start_date,end_date,status,is_active,type,session_id,league_definition_id)
+            SELECT 'Attendance check next',c.start_date,c.end_date,'upcoming',false,'LEAGUE',c.id,l.id
+            FROM c,league_definitions l WHERE l.code='ATT1' RETURNING id),
+        t AS (INSERT INTO teams(name,abbreviation,season_id,eliminated) SELECT 'Attendance next '||n,'AN'||n,s.id,false
+            FROM s,generate_series(1,2) n RETURNING id,season_id,abbreviation),
+        p AS (INSERT INTO players(team_id,season_id,first_name,last_name,position,email,is_active,is_gm,is_ref)
+            SELECT id,season_id,'Demo','Skater','F','skater{DOMAIN}',true,false,false FROM t WHERE abbreviation='AN1'),
+        g AS (INSERT INTO games(season_id,home_team_id,away_team_id,game_date,status)
+            SELECT a.season_id,a.id,b.id,(now() AT TIME ZONE 'UTC')+n*interval '40 days','scheduled'
+            FROM t a,t b,generate_series(2,3) n WHERE a.abbreviation='AN1' AND b.abbreviation='AN2' RETURNING id,game_date)
+        SELECT json_agg(id ORDER BY game_date) FROM g"""))
+    assert [own(x, g)['suspension'] for g in coming] == [None, None]
+    decide(3, x.player)
+    assert own(x, coming[0])['suspension'] == {'reason': 'GAME_MISCONDUCT', 'night': night(x.last), 'games': 3, 'game': 3}
+    assert own(x, coming[1])['suspension'] is None
+    decide(None, x.player)
+
+    # A second suspension of this kind removes them for the season, but not from the next one.
+    earlier = int(sql(f"""INSERT INTO games(season_id,home_team_id,away_team_id,game_date,status)
+        VALUES({x.season},{x.team},{x.opponent},(now() AT TIME ZONE 'UTC')-interval '8 days','completed') RETURNING id"""))
+    penalize(x, 'Game Misconduct', 10, game=earlier)
+    assert out(x) == out(x, x.following) == ('SECOND_SUSPENSION', None, None)
+    assert own(x, coming[0])['suspension'] is None
+    # Fighting keeps them out of both.
+    fight = penalize(x, 'Fighting', 6)
+    assert out(x)[0] == own(x, coming[1])['suspension']['reason'] == 'FIGHTING'
+    remove(x, fight, first)
+    sql(f'DELETE FROM games WHERE id={earlier}')
+    assert out(x) is None and going(x) == 7
 
 
 def check_season_over(x):
@@ -344,7 +427,8 @@ def check_season_over(x):
     before = saved(x)
     for status in ('cancelled', 'completed'):
         sql(f"UPDATE seasons SET status='{status}' WHERE id={x.season}")
-        assert expect('/attendance/mine', x.skater) == [] and expect(x.ours, x.manager)['open'] is False
+        assert x.team not in [g['teamId'] for g in expect('/attendance/mine', x.skater)]
+        assert expect(x.ours, x.manager)['open'] is False
         for body in (tap(x, 'OUT', status=409), tap(x, 'OUT', by=x.manager, status=409)):
             assert body['reply'] == 'GOING' and body['open'] is False
         assert saved(x) == before
@@ -434,7 +518,8 @@ def check_late(x):
     assert sql(f'DELETE FROM games WHERE id={x.game}; SELECT count(*) FROM game_attendance WHERE game_id={x.game}') == '0'
 
 
-CHECKS = (check_switches, check_who, check_roster, check_moved, check_suspension, check_scoring, check_season_over, check_race, check_taps, check_late)
+CHECKS = (check_switches, check_who, check_roster, check_moved, check_suspension, check_long_suspensions, check_season_over, check_race,
+          check_taps, check_late)
 
 
 class Planned(Exception):

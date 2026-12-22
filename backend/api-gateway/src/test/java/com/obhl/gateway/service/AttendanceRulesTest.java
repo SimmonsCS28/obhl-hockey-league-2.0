@@ -4,6 +4,7 @@ import static com.obhl.gateway.service.AttendanceService.Reply.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.obhl.gateway.service.AttendanceService.NotSaved;
+import com.obhl.gateway.service.SuspensionService.Suspension;
 
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,7 @@ class AttendanceRulesTest {
     private static final Instant START = Instant.parse("2026-12-20T01:00:00Z");
     private static final LocalDate SATURDAY = LocalDate.of(2026, 12, 19);
     private static final LocalDate THURSDAY = SATURDAY.minusDays(2);
+    private static final Suspension SUSPENDED = new Suspension("GAME_MISCONDUCT", THURSDAY, 2, 1);
 
     @Test
     void answersCloseAtPuckDropAndWheneverTheGameIsNotScheduled() {
@@ -36,24 +38,24 @@ class AttendanceRulesTest {
     @Test
     void anAnswerBelongsToTheCentralNight() {
         assertEquals(SATURDAY, AttendanceRules.night(START));
-        assertEquals(GOING, AttendanceRules.current(GOING, SATURDAY, START));
+        assertEquals(GOING, AttendanceRules.current(GOING, SATURDAY, START, false));
     }
 
     @Test
     void movingTheGameKeepsTheAnswerOnlyOnTheSameNight() {
         Instant later = START.plus(Duration.ofMinutes(90)), sunday = START.plus(Duration.ofDays(1));
-        assertEquals(OUT, AttendanceRules.current(OUT, SATURDAY, later));
-        assertNull(AttendanceRules.current(GOING, SATURDAY, sunday));
-        assertNull(AttendanceRules.current(GOING, SATURDAY, START.minus(Duration.ofDays(1))));
+        assertEquals(OUT, AttendanceRules.current(OUT, SATURDAY, later, false));
+        assertNull(AttendanceRules.current(GOING, SATURDAY, sunday, false));
+        assertNull(AttendanceRules.current(GOING, SATURDAY, START.minus(Duration.ofDays(1)), false));
     }
 
     @Test
     void eitherChoiceCanBeChangedWhileOpen() {
-        assertTrue(AttendanceRules.changes(null, GOING, SATURDAY, SATURDAY, true));
-        assertTrue(AttendanceRules.changes(null, OUT, SATURDAY, SATURDAY, true));
-        assertTrue(AttendanceRules.changes(GOING, OUT, SATURDAY, SATURDAY, true));
-        assertTrue(AttendanceRules.changes(OUT, GOING, SATURDAY, SATURDAY, true));
-        assertFalse(AttendanceRules.changes(GOING, GOING, SATURDAY, SATURDAY, true));
+        assertTrue(AttendanceRules.changes(null, GOING, SATURDAY, SATURDAY, true, null));
+        assertTrue(AttendanceRules.changes(null, OUT, SATURDAY, SATURDAY, true, null));
+        assertTrue(AttendanceRules.changes(GOING, OUT, SATURDAY, SATURDAY, true, null));
+        assertTrue(AttendanceRules.changes(OUT, GOING, SATURDAY, SATURDAY, true, null));
+        assertFalse(AttendanceRules.changes(GOING, GOING, SATURDAY, SATURDAY, true, null));
     }
 
     @Test
@@ -75,8 +77,27 @@ class AttendanceRulesTest {
         assertFalse(late.open());
         assertNull(notSaved(null, GOING, SATURDAY, false).saved());
         assertFalse(
-                AttendanceRules.changes(GOING, GOING, SATURDAY, SATURDAY, false),
+                AttendanceRules.changes(GOING, GOING, SATURDAY, SATURDAY, false, null),
                 "Repeating it is not late");
+    }
+
+    @Test
+    void aSuspendedSkaterCanSayOutButNotGoing() {
+        for (var current : new AttendanceService.Reply[] {null, OUT}) {
+            NotSaved refused =
+                    assertThrows(
+                            NotSaved.class,
+                            () ->
+                                    AttendanceRules.changes(
+                                            current, GOING, SATURDAY, SATURDAY, true, SUSPENDED));
+            assertEquals(current, refused.saved());
+            assertEquals(SUSPENDED, refused.suspension());
+            assertTrue(refused.open());
+            assertTrue(refused.getMessage().contains("suspended"), refused.getMessage());
+        }
+        assertTrue(AttendanceRules.changes(null, OUT, SATURDAY, SATURDAY, true, SUSPENDED));
+        assertNull(AttendanceRules.current(GOING, SATURDAY, START, true), "Said before the suspension");
+        assertEquals(OUT, AttendanceRules.current(OUT, SATURDAY, START, true));
     }
 
     /** The game is on Saturday. */
@@ -87,6 +108,6 @@ class AttendanceRulesTest {
             boolean open) {
         return assertThrows(
                 NotSaved.class,
-                () -> AttendanceRules.changes(current, choice, shownNight, SATURDAY, open));
+                () -> AttendanceRules.changes(current, choice, shownNight, SATURDAY, open, null));
     }
 }

@@ -1,26 +1,36 @@
 package com.obhl.game.service;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import com.obhl.game.dto.GameDto;
 import com.obhl.game.dto.PenaltyValidationResponse;
 import com.obhl.game.model.Game;
+import com.obhl.game.model.GameEvent;
 import com.obhl.game.model.PenaltyTracking;
 import com.obhl.game.repository.GameEventRepository;
 import com.obhl.game.repository.GameRepository;
 import com.obhl.game.repository.PenaltyTrackingRepository;
+import com.obhl.game.service.SuspensionRules.Outcome;
+import com.obhl.game.service.SuspensionRules.Penalized;
+import com.obhl.game.service.SuspensionRules.Penalty;
 
+/** Keeps each player's ejections and suspensions in line with the penalties saved for them. */
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class PenaltyValidator {
 
-    private static final int GAME_LIMIT = 3;
-    private static final int TWO_GAME_LIMIT = 4;
+    private static final Set<String> CALLED_OFF = Set.of("postponed", "cancelled");
 
     private final PenaltyTrackingRepository penaltyTrackingRepository;
     private final GameRepository gameRepository;
@@ -31,114 +41,138 @@ public class PenaltyValidator {
      * the penalty itself is saved, so asking twice or failing to save cannot count against anyone.
      */
     @Transactional(readOnly = true)
-    public PenaltyValidationResponse validatePenalty(Long playerId, Long gameId, Long teamId) {
-        Game game = gameRepository.findById(gameId)
-                .orElseThrow(() -> new IllegalArgumentException("Game not found: " + gameId));
-        int count = savedPenalties(playerId, gameId) + 1;
-        int previous = previousGamePenalties(playerId, game, teamId);
+    public PenaltyValidationResponse validatePenalty(Long gameId, GameDto.PenaltyValidationRequest request) {
+        GameEvent added = new GameEvent();
+        added.setGameId(gameId);
+        added.setTeamId(request.getTeamId());
+        added.setPlayerId(request.getPlayerId());
+        added.setDescription(request.getDescription());
+        added.setPenaltyMinutes(request.getPenaltyMinutes());
 
-        if (!sitsOut(count, previous)) {
-            return new PenaltyValidationResponse(false, false, count,
-                    String.format("Penalty recorded. Player now has %d penalties in this game.", count),
-                    "NORMAL");
-        }
-        String reason = count >= GAME_LIMIT
-                ? String.format("Player has %d penalties in this game.", count)
-                : String.format("Player has %d penalties in this game and %d in the previous game (total: %d).",
-                        count, previous, count + previous);
-        return new PenaltyValidationResponse(true, true, count,
-                "🚨 EJECTION + SUSPENSION: " + reason
-                        + " Player must be ejected from this game AND is suspended for the next game.",
-                "EJECTION_AND_SUSPENSION");
+        Outcome outcome = season(request.getPlayerId(), find(gameId).getSeasonId(), added).get(gameId);
+        String type = outcome.suspended() ? "EJECTION_AND_SUSPENSION" : outcome.ejected() ? "EJECTION" : "NORMAL";
+        return new PenaltyValidationResponse(
+                outcome.ejected(), outcome.suspended(), outcome.penalties(), message(outcome), type);
     }
 
     /**
-     * Brings the player's record for a game in line with the penalties saved for it. Call it after
-     * a penalty is added, corrected or removed. The team's next game is checked again as well,
-     * because two games in a row count together.
+     * Call after a penalty is added, corrected or removed. One change can lengthen or lift a later
+     * suspension, so the player's whole season is worked out again.
      */
     @Transactional
     public void recount(Long playerId, Long gameId, Long teamId) {
-        // Two scorers saving at once would otherwise both count before either had finished.
-        Game game = gameRepository.lockForScoring(gameId)
-                .orElseThrow(() -> new IllegalArgumentException("Game not found: " + gameId));
-        record(playerId, game, teamId);
-        gameRepository.findBySeasonIdAndTeam(game.getSeasonId(), teamId).stream()
-                .filter(g -> g.getGameDate().isAfter(game.getGameDate()))
-                .findFirst()
-                .flatMap(next -> gameRepository.lockForScoring(next.getId()))
-                .ifPresent(next -> record(playerId, next, teamId));
-    }
-
-    private void record(Long playerId, Game game, Long teamId) {
-        int count = savedPenalties(playerId, game.getId());
-        PenaltyTracking tracking = penaltyTrackingRepository
-                .findByPlayerIdAndGameId(playerId, game.getId())
-                .orElse(null);
-        if (tracking == null) {
-            if (count == 0) return;
-            tracking = new PenaltyTracking();
-            tracking.setPlayerId(playerId);
-            tracking.setGameId(game.getId());
-        }
-        boolean out = sitsOut(count, previousGamePenalties(playerId, game, teamId));
-        tracking.setPenaltyCount(count);
-        tracking.setIsEjected(out);
-        tracking.setIsSuspendedNextGame(out);
-        penaltyTrackingRepository.save(tracking);
+        Game game = find(gameId);
+        // Two scorers saving at once would otherwise both count before either had finished. Always
+        // in date order, and never an earlier game, so they cannot end up waiting for each other.
+        gameRepository.lockFrom(game.getSeasonId(), teamId, game.getGameDate());
+        Map<Long, Outcome> outcomes = season(playerId, game.getSeasonId(), null);
+        Map<Long, PenaltyTracking> records = records(playerId);
+        outcomes.keySet().forEach(id -> records.computeIfAbsent(id, missing -> newRecord(playerId, id)));
+        records.forEach((id, record) -> {
+            Outcome outcome = outcomes.get(id);
+            record.setPenaltyCount(outcome == null ? 0 : outcome.penalties());
+            record.setIsEjected(outcome != null && outcome.ejected());
+            record.setIsSuspendedNextGame(outcome != null && outcome.suspended());
+            record.setSuspensionReason(outcome == null || !outcome.suspended() ? null : outcome.reason().name());
+            record.setSuspendedGames(outcome == null ? null : outcome.games());
+        });
+        penaltyTrackingRepository.saveAll(records.values());
     }
 
     /**
-     * League rules 15(c) and 15(d): three penalties in a game, or four across two games in a row,
-     * cost the rest of that game and the next one. Meeting both still costs only one more game.
-     */
-    private static boolean sitsOut(int count, int previous) {
-        return count >= GAME_LIMIT || (count > 0 && count + previous >= TWO_GAME_LIMIT);
-    }
-
-    private int savedPenalties(Long playerId, Long gameId) {
-        return (int) gameEventRepository.countByPlayerIdAndGameIdAndEventTypeIgnoreCase(playerId, gameId, "penalty");
-    }
-
-    private int previousGamePenalties(Long playerId, Game game, Long teamId) {
-        return gameRepository.findBySeasonIdAndTeam(game.getSeasonId(), teamId).stream()
-                .filter(g -> g.getGameDate().isBefore(game.getGameDate()))
-                .reduce((earlier, later) -> later)
-                .map(g -> savedPenalties(playerId, g.getId()))
-                .orElse(0);
-    }
-
-    /**
-     * Check if a player is currently suspended
-     */
-    public boolean isPlayerSuspended(Long playerId) {
-        List<PenaltyTracking> recentGames = penaltyTrackingRepository
-                .findByPlayerIdOrderByCreatedAtDesc(playerId);
-
-        if (!recentGames.isEmpty()) {
-            PenaltyTracking mostRecent = recentGames.get(0);
-            return mostRecent.getIsSuspendedNextGame();
-        }
-
-        return false;
-    }
-
-    /**
-     * Clear suspension flag after the next game is played
+     * What the league decided, counted in games after this one. It replaces what the rules say:
+     * zero lifts the suspension, and null goes back to the rules.
      */
     @Transactional
-    public void clearSuspension(Long playerId, Long gameId) {
-        // Find the previous game where suspension was set
-        List<PenaltyTracking> recentGames = penaltyTrackingRepository
-                .findByPlayerIdOrderByCreatedAtDesc(playerId);
+    public void rule(Long playerId, Long gameId, Long teamId, Integer games, Long ruledBy) {
+        Game game = find(gameId);
+        gameRepository.lockFrom(game.getSeasonId(), teamId, game.getGameDate());
+        PenaltyTracking record = penaltyTrackingRepository.findByPlayerIdAndGameId(playerId, gameId)
+                .orElseGet(() -> newRecord(playerId, gameId));
+        record.setRuledGames(games);
+        record.setRuledBy(games == null ? null : ruledBy);
+        record.setRuledAt(games == null ? null : LocalDateTime.now());
+        penaltyTrackingRepository.save(record);
+        recount(playerId, gameId, teamId);
+    }
 
-        for (PenaltyTracking tracking : recentGames) {
-            if (tracking.getIsSuspendedNextGame()) {
-                tracking.setIsSuspendedNextGame(false);
-                penaltyTrackingRepository.save(tracking);
-                log.info("Cleared suspension for player {} after serving in game {}", playerId, gameId);
-                break;
-            }
+    private Map<Long, Outcome> season(Long playerId, Long seasonId, GameEvent added) {
+        List<GameEvent> penalties = new ArrayList<>(gameEventRepository.findPenalties(playerId, seasonId));
+        if (added != null) penalties.add(added);
+        Map<Long, PenaltyTracking> records = records(playerId);
+        // One team's games, unless they were traded.
+        Map<Long, List<Game>> schedules = penalties.stream().map(GameEvent::getTeamId).distinct()
+                .collect(Collectors.toMap(team -> team, team -> gameRepository.findBySeasonIdAndTeam(seasonId, team)));
+        Map<Long, List<GameEvent>> byGame = penalties.stream().collect(Collectors.groupingBy(GameEvent::getGameId));
+
+        return SuspensionRules.season(byGame.keySet().stream()
+                .map(this::find)
+                .sorted(Comparator.comparing(Game::getGameDate))
+                .map(game -> {
+                    List<GameEvent> events = byGame.get(game.getId());
+                    Long previous = schedules.get(events.get(0).getTeamId()).stream()
+                            .filter(g -> g.getGameDate().isBefore(game.getGameDate()))
+                            .filter(g -> !CALLED_OFF.contains(g.getStatus()))
+                            .reduce((earlier, later) -> later)
+                            .map(Game::getId)
+                            .orElse(null);
+                    PenaltyTracking record = records.get(game.getId());
+                    return new Penalized(game.getId(), previous,
+                            events.stream().map(e -> new Penalty(e.getDescription(), e.getPenaltyMinutes())).toList(),
+                            record == null ? null : record.getRuledGames());
+                })
+                .toList());
+    }
+
+    private Map<Long, PenaltyTracking> records(Long playerId) {
+        return penaltyTrackingRepository.findByPlayerId(playerId).stream()
+                .collect(Collectors.toMap(PenaltyTracking::getGameId, record -> record, (a, b) -> a, HashMap::new));
+    }
+
+    private static PenaltyTracking newRecord(Long playerId, Long gameId) {
+        PenaltyTracking record = new PenaltyTracking();
+        record.setPlayerId(playerId);
+        record.setGameId(gameId);
+        return record;
+    }
+
+    private Game find(Long gameId) {
+        return gameRepository.findById(gameId)
+                .orElseThrow(() -> new IllegalArgumentException("Game not found: " + gameId));
+    }
+
+    /** What the scorekeeper reads. */
+    private static String message(Outcome outcome) {
+        int count = outcome.penalties();
+        if (!outcome.ejected()) {
+            return String.format("Penalty recorded. Player now has %d penalties in this game.", count);
         }
+        if (!outcome.suspended()) {
+            return "⚠️ EJECTION: Checking from behind. Player must be ejected from this game.";
+        }
+        String why = switch (outcome.reason()) {
+            case THREE_PENALTIES -> String.format("Player has %d penalties in this game.", count);
+            case FOUR_IN_TWO_GAMES -> String.format(
+                    "Player has %d penalties in this game and %d in the previous game (total: %d).",
+                    count, outcome.carried(), count + outcome.carried());
+            case GAME_MISCONDUCT -> "Player has a game misconduct.";
+            case TWO_MAJORS -> "Player has two major penalties in this game.";
+            case SECOND_SUSPENSION -> "This is the player's second suspension this season.";
+            case MATCH_PENALTY -> "Player has a match penalty.";
+            case FIGHTING -> "Player has a fighting penalty.";
+        };
+        String cost = switch (outcome.reason()) {
+            case SECOND_SUSPENSION -> "is removed from the league for the season.";
+            case MATCH_PENALTY -> "may not play in any league game until they have met with the league.";
+            case FIGHTING -> "may not play in any league game until the league lifts it.";
+            default -> outcome.games() == 1
+                    ? "is suspended for the next game."
+                    : "is suspended for the next " + outcome.games() + " games.";
+        };
+        String repeat = outcome.time() < 2 ? ""
+                : outcome.time() == 2 ? " This is the second time this season."
+                : " This has now happened " + outcome.time() + " times this season, so the OBHL Board also votes on"
+                        + " whether they can keep playing.";
+        return "🚨 EJECTION + SUSPENSION: " + why + " Player must be ejected from this game AND " + cost + repeat;
     }
 }

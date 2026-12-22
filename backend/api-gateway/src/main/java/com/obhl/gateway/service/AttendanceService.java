@@ -1,5 +1,7 @@
 package com.obhl.gateway.service;
 
+import com.obhl.gateway.service.SuspensionService.Suspension;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -31,15 +33,15 @@ public class AttendanceService {
     public record Answer(Reply reply, LocalDate gameNight) {}
 
     /**
-     * One of the signed-in skater's own games. A null reply means they have not answered. A suspended
-     * skater can still answer, but is not in the going count.
+     * One of the signed-in skater's own games. A null reply means they have not answered. While
+     * suspended they cannot be Going.
      */
     public record MyGame(
             long gameId,
             long teamId,
             LocalDate gameNight,
             boolean open,
-            boolean suspended,
+            Suspension suspension,
             Reply reply,
             int going,
             int needed) {}
@@ -51,7 +53,7 @@ public class AttendanceService {
             String firstName,
             String lastName,
             Integer jerseyNumber,
-            boolean suspended,
+            Suspension suspension,
             Reply reply,
             String answeredVia,
             Instant answeredAt) {}
@@ -66,18 +68,25 @@ public class AttendanceService {
             Side opponent,
             List<Skater> skaters) {}
 
-    /** The change was too late, or meant for another night. Carries what stands instead. */
+    /** Too late, meant for another night, or Going while suspended. Carries what stands instead. */
     public static final class NotSaved extends RuntimeException {
         private static final long serialVersionUID = 1;
         private final Reply saved;
         private final LocalDate gameNight;
         private final boolean open;
+        private final transient Suspension suspension;
 
-        public NotSaved(String message, Reply saved, LocalDate gameNight, boolean open) {
+        public NotSaved(
+                String message,
+                Reply saved,
+                LocalDate gameNight,
+                boolean open,
+                Suspension suspension) {
             super(message);
             this.saved = saved;
             this.gameNight = gameNight;
             this.open = open;
+            this.suspension = suspension;
         }
 
         public Reply saved() {
@@ -90,6 +99,10 @@ public class AttendanceService {
 
         public boolean open() {
             return open;
+        }
+
+        public Suspension suspension() {
+            return suspension;
         }
     }
 
@@ -130,21 +143,18 @@ LEFT JOIN teams h ON h.id=g.home_team_id LEFT JOIN teams a ON a.id=g.away_team_i
 
     // Goalies are left out: the Goalie Coordinator handles them. Taking someone off a team in the
     // membership editor keeps their player row, so the team assignment decides who is on the list.
-    // Live scoring never clears a suspension. It covers the team's next game that is not called off.
     private static final String SKATERS =
             """
 SELECT g.id AS game_id,g.game_date,r.team_id,r.id,r.first_name,r.last_name,r.jersey_number,
-       a.reply,a.game_night,a.answered_via,a.updated_at,
-       EXISTS (SELECT FROM penalty_tracking p JOIN games e ON e.id=p.game_id
-           WHERE p.player_id=r.id AND p.is_suspended_next_game AND g.id=(SELECT n.id FROM games n
-               WHERE n.season_id=g.season_id AND r.team_id IN (n.home_team_id,n.away_team_id)
-                 AND n.game_date>e.game_date AND n.status NOT IN ('postponed','cancelled')
-               ORDER BY n.game_date,n.id LIMIT 1)) AS suspended
-FROM games g JOIN players r ON r.season_id=g.season_id AND r.team_id IN (g.home_team_id,g.away_team_id)
+       a.reply,a.game_night,a.answered_via,a.updated_at,sits.*
+FROM games g JOIN seasons s ON s.id=g.season_id JOIN players r ON r.season_id=g.season_id AND r.team_id IN (g.home_team_id,g.away_team_id)
      AND r.is_active AND r.position IS DISTINCT FROM 'G'
 JOIN league_memberships m ON m.person_id=r.person_id AND m.season_id=r.season_id AND m.status='active'
 JOIN membership_teams t ON t.membership_id=m.id AND t.team_id=r.team_id AND t.assignment_role='PLAYER'
 LEFT JOIN game_attendance a ON a.game_id=g.id AND a.team_id=r.team_id AND a.player_id=r.id
+"""
+                    + SuspensionService.COVERING
+                    + """
 WHERE g.id=ANY(?) ORDER BY r.last_name,r.first_name,r.id
 """;
 
@@ -246,7 +256,8 @@ ORDER BY g.game_date,g.id
                 answer.reply(),
                 answer.gameNight(),
                 game.night(),
-                game.open())) return game;
+                game.open(),
+                row.skater().suspension())) return game;
         db.update(
                 """
 INSERT INTO game_attendance(game_id,team_id,player_id,reply,game_night,answered_by,answered_via)
@@ -289,7 +300,7 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
                 mine.teamId(),
                 game.night(),
                 game.open(),
-                mine.skater().suspended(),
+                mine.skater().suspension(),
                 mine.skater().reply(),
                 going(rows, mine.teamId()),
                 AttendanceRules.NEEDED_SKATERS);
@@ -300,7 +311,6 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
                 rows.stream()
                         .filter(row -> row.teamId() == teamId)
                         .filter(row -> row.skater().reply() == Reply.GOING)
-                        .filter(row -> !row.skater().suspended())
                         .count();
     }
 
@@ -353,13 +363,15 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
 
     private static Row row(ResultSet rs, int index) throws SQLException {
         String saved = rs.getString("reply");
+        Suspension suspension = SuspensionService.covering(rs);
         Reply reply =
                 saved == null
                         ? null
                         : AttendanceRules.current(
                                 Reply.valueOf(saved),
                                 rs.getObject("game_night", LocalDate.class),
-                                startsAt(rs));
+                                startsAt(rs),
+                                suspension != null);
         return new Row(
                 rs.getLong("game_id"),
                 rs.getLong("team_id"),
@@ -368,7 +380,7 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
                         rs.getString("first_name"),
                         rs.getString("last_name"),
                         rs.getObject("jersey_number", Integer.class),
-                        rs.getBoolean("suspended"),
+                        suspension,
                         reply,
                         reply == null ? null : rs.getString("answered_via"),
                         reply == null

@@ -43,7 +43,7 @@ Cole accepted all four on 2026-12-18.
 
 ## How it fits the site
 
-Everything goes in **api-gateway**, next to teams, accounts and email. The one change elsewhere is in **game-service**, so that live scoring records suspensions correctly. Nothing changes in nginx.
+Everything goes in **api-gateway**, next to teams, accounts and email. The one change elsewhere is in **game-service**, where live scoring works out suspensions. Nothing changes in nginx.
 
 | Need | What already exists |
 | --- | --- |
@@ -61,7 +61,33 @@ Everything goes in **api-gateway**, next to teams, accounts and email. The one c
 
 Skaters are the active players on the team for that season, with an active league membership, a current `PLAYER` assignment to that team and a position other than `G`. The assignment matters because taking someone off a team in the membership editor keeps their player row. This is read each time, never copied, so a trade or drop takes effect at once. An answer from someone no longer on the team is ignored, and counts again if they return.
 
-**Suspended skaters** stay on the list and can still answer, but are not in the Going count. Live scoring records a suspension for three penalties in one game, or four across two in a row (League Rules 15c and 15d), and takes it back if the penalty is removed or corrected. It covers the team's next game that is not postponed or cancelled. They count again for the game after that. Longer suspensions are not recorded anywhere yet: repeat offences, game misconducts, two majors and match penalties.
+### Suspensions
+
+A suspended skater stays on the list but **cannot be marked Going**, by themselves or their GM. They can still say Out. A Going from before the suspension stops counting, and comes back if the suspension is lifted.
+
+Live scoring works these out from the saved penalties, under League Rules 15. Correcting or deleting a penalty corrects the suspension.
+
+| Rule | What happened | How long they sit out |
+| --- | --- | --- |
+| 15c | Three penalties in a game. A game misconduct is not one of the three. | 1 game |
+| 15d | Four penalties across two games in a row | 1 game, not added to 15c |
+| 15e | Either of those again in the same season | 3 games, then 5 each time after |
+| 15f | Game misconduct | 2 games |
+| 15g | Two majors in a game | 3 games |
+| 15h | Match penalty | Until the league decides, in every league |
+| 15i | A second suspension in a season, not counting 15c to 15e | The rest of that season, in that league |
+| 15j | Fighting | Until the league lifts it, in every league |
+
+- **Which games:** the team's next games in the same league that are not postponed or cancelled. Playoff games count. What is left at the end of a season carries into the next one.
+- **Two rules in one game:** the longer one applies. Penalties that already cost a suspension are not used toward another.
+- **Checking from behind (15a)** ends that game only, unless another rule applies.
+- **The league can decide otherwise.** Whoever runs the league sets the number of games, counted from the game where it happened. Zero lifts it. Zero also means it is not held against the player later.
+
+**Not covered:**
+- The rules say two games in a row "in which he or she participates". The site does not know who skated, so it uses the team's last game that was played.
+- The scorekeeper's choice of penalty type decides. A game misconduct saved as "Misconduct" is not a suspension.
+- Goalies are not on the attendance list, so nothing stops the Goalie Coordinator from scheduling a suspended one.
+- Tournament suspensions of a set number of games do not carry into league games.
 
 ### When a game accepts answers
 
@@ -81,6 +107,8 @@ The game's status is `scheduled`, its start time has not passed, it is a league 
 | `updated_at` | |
 
 Including the team means a player traded to the opponent before a game starts again at No reply.
+
+**`penalty_tracking`** gains five columns (migration 081): `suspension_reason` and `suspended_games` for what the rules say, and `ruled_games`, `ruled_by` and `ruled_at` for what the league decided. A reason with no number of games lasts until the league decides.
 
 **`attendance_emails`** (step 3, with its own migration): one row per email, written before it is sent.
 
@@ -120,7 +148,7 @@ One job runs every 30 seconds:
 2. **Send what is pending**, at most 5 a second. Resend allows 10 a second by default, shared with all other league email.
 
 - The answer and its alert are saved together, and the email is sent afterwards. A mail failure never loses an answer.
-- Check again just before sending. Skip a reminder if the player has answered, and a late-Out alert if they are back to Going or the game has started.
+- Check again just before sending. Skip a reminder if the player has answered or is suspended, and a late-Out alert if they are back to Going or the game has started.
 - Retry a failed email three times, then mark it `FAILED`.
 - After a restart, unsent reminders still go out that day, up to midnight.
 - Show "No email on file" on the GM's list for players who cannot be reminded.
@@ -130,7 +158,7 @@ One job runs every 30 seconds:
 - **Player, My Week:** Going and Out on the **Your Next Game** card, and on each row of **My Schedule**. A player in several leagues sees all their games there already.
 - **GM, Team Management:** a **Game day** card above the roster, opening on the next game: both headcounts, then players grouped into No reply, Out and Going, each with a count. Tap a player to answer for them.
 - **Email link:** a small page like `/shift-confirm`.
-- **Admin:** per-league switches for attendance and for its emails, both off at first.
+- **Admin:** per-league switches for attendance and for its emails, both off at first, and a list of suspensions where the league records its decisions.
 
 Use the demo's look and wording. Buttons stay at least 48px tall, and nothing scrolls sideways at 320px. No file in `frontend/src` uses `attendance` in a class name yet, so that prefix is free.
 
@@ -140,13 +168,13 @@ Each step is its own PR. All of it stays switched off until rollout.
 
 ### 1. Rules, storage and API
 
-**Built 2026-12-22.** `AttendanceRules`, `AttendanceService`, `AttendanceController` and migration 080. The demo's reminder and late-Out rules move over in step 3, with the emails that use them.
+**Built 2026-12-22.** `AttendanceRules`, `AttendanceService`, `AttendanceController` and migration 080. For suspensions: `SuspensionRules` in game-service, `SuspensionService` and `SuspensionController` in the gateway, and migration 081. The demo's reminder and late-Out rules move over in step 3, with the emails that use them.
 
-To check it on the local fictional fixture: `python3 scripts/local/check-attendance.py`. It needs the gateway and game-service running. It covers the league switch, who can see and change what, trades, membership edits, moved games, suspensions from live scoring, seasons that are over, changes that land while an answer waits, simultaneous taps and late taps. It makes its own leagues, people and games, removes them, and then checks that every table is as it was.
+To check it on the local fictional fixture: `python3 scripts/local/check-attendance.py`. It needs the gateway and game-service running. It covers the league switch, who can see and change what, trades, membership edits, moved games, every suspension above from live scoring, the league's decisions, seasons that are over, changes that land while an answer waits, simultaneous taps and late taps. It makes its own leagues, people and games, removes them, and then checks that every table is as it was.
 
 ### 2. Player and GM screens
 
-Add the dashboard buttons, the Game day card and the admin switches.
+Add the dashboard buttons, the Game day card, the admin switches and the suspension list.
 
 Done when a test player and a test GM can do everything above on a local copy at phone and desktop size, including a page left open past puck drop.
 

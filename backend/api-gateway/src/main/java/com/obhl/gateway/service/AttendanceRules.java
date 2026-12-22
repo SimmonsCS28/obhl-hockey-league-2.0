@@ -1,5 +1,7 @@
 package com.obhl.gateway.service;
 
+import com.obhl.gateway.service.SuspensionService.Suspension;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -32,23 +34,31 @@ final class AttendanceRules {
         return startsAt.atZone(LEAGUE_TZ).toLocalDate();
     }
 
-    /** A new time on the same night keeps the answer. A game moved to another night asks again. */
+    /**
+     * A new time on the same night keeps the answer. A game moved to another night asks again. A
+     * Going from before a suspension does not count, and returns if the suspension is lifted.
+     */
     static AttendanceService.Reply current(
-            AttendanceService.Reply saved, LocalDate answeredForNight, Instant startsAt) {
+            AttendanceService.Reply saved,
+            LocalDate answeredForNight,
+            Instant startsAt,
+            boolean suspended) {
+        if (suspended && saved == AttendanceService.Reply.GOING) return null;
         return night(startsAt).equals(answeredForNight) ? saved : null;
     }
 
     /**
      * Whether this choice needs saving. Repeating the current answer is never late, so a double tap
      * at puck drop does not report a failure. A tap made while looking at another night is never
-     * taken as an answer for this one.
+     * taken as an answer for this one. A suspended skater cannot be Going, whoever says so.
      */
     static boolean changes(
             AttendanceService.Reply current,
             AttendanceService.Reply choice,
             LocalDate shownNight,
             LocalDate gameNight,
-            boolean open) {
+            boolean open,
+            Suspension suspension) {
         boolean moved = !gameNight.equals(shownNight);
         if (!moved && current == choice) return false;
         if (!open)
@@ -56,7 +66,8 @@ final class AttendanceRules {
                     "Answers are closed for this game. The change was not saved.",
                     current,
                     gameNight,
-                    false);
+                    false,
+                    suspension);
         if (moved)
             throw new AttendanceService.NotSaved(
                     "This game is now on "
@@ -64,7 +75,15 @@ final class AttendanceRules {
                             + ". The change was not saved.",
                     current,
                     gameNight,
-                    true);
+                    true,
+                    suspension);
+        if (suspension != null && choice == AttendanceService.Reply.GOING)
+            throw new AttendanceService.NotSaved(
+                    "A suspended player can't be marked Going. The change was not saved.",
+                    current,
+                    gameNight,
+                    true,
+                    suspension);
         return true;
     }
 }

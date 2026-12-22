@@ -2,10 +2,12 @@ package com.obhl.game.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 
+import com.obhl.game.dto.GameDto;
 import com.obhl.game.dto.GameEventDto;
 import com.obhl.game.dto.PenaltyValidationResponse;
 import com.obhl.game.model.Game;
@@ -57,7 +60,7 @@ class PenaltySuspensionTest {
         penalize(SKATER, second, 2);
         assertFalse(suspendedAfter(SKATER, second));
 
-        PenaltyValidationResponse warning = validator.validatePenalty(SKATER, second, TEAM);
+        PenaltyValidationResponse warning = ask("Tripping", 3);
         assertTrue(warning.isShouldEject());
         assertTrue(warning.isShouldSuspendNextGame());
         assertEquals("EJECTION_AND_SUSPENSION", warning.getWarningType());
@@ -74,7 +77,7 @@ class PenaltySuspensionTest {
         penalize(SKATER, first, 2);
         penalize(SKATER, second, 1);
         assertFalse(suspendedAfter(SKATER, second));
-        assertEquals("EJECTION_AND_SUSPENSION", validator.validatePenalty(SKATER, second, TEAM).getWarningType());
+        assertEquals("EJECTION_AND_SUSPENSION", ask("Tripping", 3).getWarningType());
         penalize(SKATER, second, 1);
         assertTrue(suspendedAfter(SKATER, second));
         assertFalse(suspendedAfter(SKATER, first));
@@ -122,13 +125,8 @@ class PenaltySuspensionTest {
         List<Long> saved = penalize(SKATER, second, 3);
         penalize(TEAMMATE, second, 2);
 
-        GameEventDto.Update correction = new GameEventDto.Update();
-        correction.setTeamId(TEAM);
+        GameEventDto.Update correction = change("Tripping", 3);
         correction.setPlayerId(TEAMMATE);
-        correction.setPeriod(1);
-        correction.setTimeMinutes(5);
-        correction.setTimeSeconds(0);
-        correction.setPenaltyMinutes(3);
         events.updateEvent(saved.get(2), correction);
 
         assertFalse(suspendedAfter(SKATER, second));
@@ -139,10 +137,84 @@ class PenaltySuspensionTest {
     @Test
     void askingWithoutSavingCountsForNothing() {
         for (int i = 0; i < 5; i++) {
-            assertEquals(1, validator.validatePenalty(SKATER, second, TEAM).getPenaltyCount());
+            assertEquals(1, ask("Tripping", 3).getPenaltyCount());
         }
         assertEquals(0, records.count());
-        assertFalse(validator.validatePenalty(SKATER, second, TEAM).isShouldEject());
+        assertFalse(ask("Tripping", 3).isShouldEject());
+    }
+
+    @Test
+    void theKindOfPenaltyDecidesHowLong() {
+        save("Game Misconduct", 10, first);
+        assertEquals("GAME_MISCONDUCT 2", suspension(first));
+        save("Match Penalty", 5, second);
+        assertEquals("MATCH_PENALTY null", suspension(second));
+        events.updateEvent(save("Tripping", 3, third), change("Fighting", 6));
+        assertEquals("FIGHTING null", suspension(third));
+        assertEquals("GAME_MISCONDUCT 2", suspension(first));
+    }
+
+    @Test
+    void removingAnEarlierSuspensionShortensALaterOne() {
+        List<Long> saved = penalize(SKATER, first, 3);
+        penalize(SKATER, third, 3);
+        assertEquals("THREE_PENALTIES 3", suspension(third));
+        events.deleteEvent(saved.get(0));
+        assertEquals("THREE_PENALTIES 1", suspension(third));
+        assertEquals("null null", suspension(first));
+    }
+
+    @Test
+    void aPostponedGameDoesNotComeBetweenTwoInARow() {
+        penalize(SKATER, first, 2);
+        for (String status : List.of("postponed", "cancelled")) {
+            games.findById(second).orElseThrow().setStatus(status);
+            List<Long> saved = penalize(SKATER, third, 2);
+            assertEquals("FOUR_IN_TWO_GAMES 1", suspension(third), status);
+            saved.forEach(events::deleteEvent);
+        }
+    }
+
+    @Test
+    void theLeaguesDecisionIsKeptAndLiftingOneClearsTheirRecord() {
+        penalize(SKATER, first, 3);
+        penalize(SKATER, third, 3);
+        validator.rule(SKATER, first, TEAM, 0, 9L);
+        assertEquals("THREE_PENALTIES 1", suspension(third), "The first one no longer counts");
+        assertEquals(0, record(SKATER, first).getRuledGames());
+        assertEquals(9L, record(SKATER, first).getRuledBy());
+        events.createEvent(event("goal", SKATER, first));
+        penalize(SKATER, first, 1);
+        assertEquals(0, record(SKATER, first).getRuledGames(), "Scoring does not undo a decision");
+        validator.rule(SKATER, first, TEAM, null, 9L);
+        assertEquals("THREE_PENALTIES 3", suspension(third));
+        assertNull(record(SKATER, first).getRuledBy());
+
+        // The league can also suspend someone who was not penalized.
+        validator.rule(TEAMMATE, second, TEAM, 2, 9L);
+        assertEquals(2, record(TEAMMATE, second).getRuledGames());
+        assertEquals(0, record(TEAMMATE, second).getPenaltyCount());
+    }
+
+    @Test
+    void theScorekeeperIsToldWhatItCosts() {
+        assertEquals("NORMAL", ask("Misconduct", 10).getWarningType());
+        assertEquals("EJECTION", ask("Check from Behind", 6).getWarningType());
+        assertFalse(ask("Check from Behind", 6).isShouldSuspendNextGame());
+        for (var expected : Map.of(
+                "Game Misconduct", "suspended for the next 2 games",
+                "Match Penalty", "until they have met with the league",
+                "Fighting", "until the league lifts it").entrySet()) {
+            PenaltyValidationResponse warning = ask(expected.getKey(), 10);
+            assertEquals("EJECTION_AND_SUSPENSION", warning.getWarningType());
+            assertTrue(warning.getWarningMessage().contains(expected.getValue()), warning.getWarningMessage());
+        }
+        save("Game Misconduct", 10, first);
+        assertTrue(ask("Game Misconduct", 10).getWarningMessage().contains("removed from the league for the season"));
+        penalize(SKATER, first, 3);
+        penalize(SKATER, second, 2);
+        String repeat = ask("Hooking", 3).getWarningMessage();
+        assertTrue(repeat.contains("next 3 games. This is the second time this season."), repeat);
     }
 
     @Test
@@ -169,6 +241,34 @@ class PenaltySuspensionTest {
         return IntStream.range(0, times)
                 .mapToObj(i -> events.createEvent(event("penalty", player, game)).getId())
                 .toList();
+    }
+
+    private PenaltyValidationResponse ask(String kind, int minutes) {
+        return validator.validatePenalty(second, new GameDto.PenaltyValidationRequest(SKATER, TEAM, kind, minutes));
+    }
+
+    private Long save(String kind, int minutes, Long game) {
+        GameEventDto.Create dto = event("penalty", SKATER, game);
+        dto.setDescription(kind);
+        dto.setPenaltyMinutes(minutes);
+        return events.createEvent(dto).getId();
+    }
+
+    private static GameEventDto.Update change(String kind, int minutes) {
+        GameEventDto.Update dto = new GameEventDto.Update();
+        dto.setTeamId(TEAM);
+        dto.setPlayerId(SKATER);
+        dto.setPeriod(1);
+        dto.setTimeMinutes(5);
+        dto.setTimeSeconds(0);
+        dto.setDescription(kind);
+        dto.setPenaltyMinutes(minutes);
+        return dto;
+    }
+
+    private String suspension(Long game) {
+        PenaltyTracking record = record(SKATER, game);
+        return record.getSuspensionReason() + " " + record.getSuspendedGames();
     }
 
     private static GameEventDto.Create event(String type, Long player, Long game) {

@@ -11,6 +11,7 @@ import com.obhl.gateway.service.AttendanceService;
 import com.obhl.gateway.service.AttendanceService.*;
 import com.obhl.gateway.service.LeagueScopeResolver;
 import com.obhl.gateway.service.MembershipService;
+import com.obhl.gateway.service.SuspensionService.Suspension;
 import com.obhl.gateway.util.JwtUtil;
 
 import org.junit.jupiter.api.Test;
@@ -93,8 +94,8 @@ class AttendanceControllerTest {
     @Test
     void aLateChangeReturnsTheAnswerThatStands() throws Exception {
         when(attendance.answer(anyString(), anyLong(), any()))
-                .thenThrow(new NotSaved("Closed.", Reply.GOING, THURSDAY, false))
-                .thenThrow(new NotSaved("Closed.", null, THURSDAY, false));
+                .thenThrow(new NotSaved("Closed.", Reply.GOING, THURSDAY, false, null))
+                .thenThrow(new NotSaved("Closed.", null, THURSDAY, false, null));
         var request = reply(put(BASE + "/games/7/me"), "OUT").with(user("skater"));
         mvc.perform(request)
                 .andExpect(status().isConflict())
@@ -107,13 +108,30 @@ class AttendanceControllerTest {
     @Test
     void aTapFromBeforeTheGameMovedReturnsTheNewNight() throws Exception {
         when(attendance.answerFor(anyString(), anyLong(), anyLong(), anyLong(), any()))
-                .thenThrow(new NotSaved("Moved.", null, LocalDate.of(2026, 12, 27), true));
+                .thenThrow(new NotSaved("Moved.", null, LocalDate.of(2026, 12, 27), true, null));
         when(memberships.canManageTeam("gm", 40)).thenReturn(true);
         mvc.perform(reply(put(TEAM + "/players/3"), "GOING").with(user("gm")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.gameNight").value("2026-12-27"))
                 .andExpect(jsonPath("$.open").value(true))
                 .andExpect(jsonPath("$.reply").isEmpty());
+    }
+
+    @Test
+    void goingWhileSuspendedSaysWhy() throws Exception {
+        when(attendance.answer(anyString(), anyLong(), any()))
+                .thenThrow(
+                        new NotSaved(
+                                "Suspended.",
+                                null,
+                                THURSDAY,
+                                true,
+                                new Suspension("MATCH_PENALTY", THURSDAY.minusDays(7), null, null)));
+        mvc.perform(reply(put(BASE + "/games/7/me"), "GOING").with(user("skater")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.suspension.reason").value("MATCH_PENALTY"))
+                .andExpect(jsonPath("$.suspension.night").value("2026-12-17"))
+                .andExpect(jsonPath("$.suspension.games").isEmpty());
     }
 
     private static MockHttpServletRequestBuilder reply(

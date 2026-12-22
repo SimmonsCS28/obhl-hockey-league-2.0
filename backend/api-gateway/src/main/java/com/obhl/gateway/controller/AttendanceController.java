@@ -59,7 +59,7 @@ public class AttendanceController {
         return attendance.answerFor(principal.getName(), gameId, teamId, playerId, answer);
     }
 
-    /** The page shows what stands, so a late tap or one for an old night never looks saved. */
+    /** The page shows what stands, so a tap that did not count never looks saved. */
     @ExceptionHandler(NotSaved.class)
     public ResponseEntity<Map<String, Object>> notSaved(NotSaved ex) {
         Map<String, Object> body = new HashMap<>();
@@ -67,6 +67,7 @@ public class AttendanceController {
         body.put("reply", ex.saved());
         body.put("gameNight", ex.gameNight());
         body.put("open", ex.open());
+        body.put("suspension", ex.suspension());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 
