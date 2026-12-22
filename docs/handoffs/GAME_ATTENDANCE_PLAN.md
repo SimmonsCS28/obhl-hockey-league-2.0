@@ -43,7 +43,7 @@ Cole accepted all four on 2026-12-18.
 
 ## How it fits the site
 
-Everything goes in **api-gateway**, next to teams, accounts and email. No change is needed in the other services or in nginx.
+Everything goes in **api-gateway**, next to teams, accounts and email. The one change elsewhere is in **game-service**, so that live scoring records suspensions correctly. Nothing changes in nginx.
 
 | Need | What already exists |
 | --- | --- |
@@ -61,7 +61,7 @@ Everything goes in **api-gateway**, next to teams, accounts and email. No change
 
 Skaters are the active players on the team for that season, with an active league membership, a current `PLAYER` assignment to that team and a position other than `G`. The assignment matters because taking someone off a team in the membership editor keeps their player row. This is read each time, never copied, so a trade or drop takes effect at once. An answer from someone no longer on the team is ignored, and counts again if they return.
 
-**Suspended skaters** stay on the list and can still answer, but are not in the Going count. When live scoring records a next-game suspension, it covers the team's next game that is not postponed or cancelled. They count again for the game after that.
+**Suspended skaters** stay on the list and can still answer, but are not in the Going count. Live scoring records a suspension for three penalties in one game, or four across two in a row (League Rules 15c and 15d), and takes it back if the penalty is removed or corrected. It covers the team's next game that is not postponed or cancelled. They count again for the game after that. Longer suspensions are not recorded anywhere yet: repeat offences, game misconducts, two majors and match penalties.
 
 ### When a game accepts answers
 
@@ -142,7 +142,7 @@ Each step is its own PR. All of it stays switched off until rollout.
 
 **Built 2026-12-22.** `AttendanceRules`, `AttendanceService`, `AttendanceController` and migration 080. The demo's reminder and late-Out rules move over in step 3, with the emails that use them.
 
-To check it on the local fictional fixture: `python3 scripts/local/check-attendance.py`. It covers the league switch, who can see and change what, trades, membership edits, moved games, suspensions, seasons that are over, changes that land while an answer waits, simultaneous taps and late taps. It makes its own leagues, people and games, removes them, and then checks that every table is as it was.
+To check it on the local fictional fixture: `python3 scripts/local/check-attendance.py`. It needs the gateway and game-service running. It covers the league switch, who can see and change what, trades, membership edits, moved games, suspensions from live scoring, seasons that are over, changes that land while an answer waits, simultaneous taps and late taps. It makes its own leagues, people and games, removes them, and then checks that every table is as it was.
 
 ### 2. Player and GM screens
 

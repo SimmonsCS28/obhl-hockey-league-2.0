@@ -18,5 +18,7 @@ public interface GameEventRepository extends JpaRepository<GameEvent, Long> {
 
     List<GameEvent> findByPlayerId(Long playerId);
 
+    long countByPlayerIdAndGameIdAndEventTypeIgnoreCase(Long playerId, Long gameId, String eventType);
+
     List<GameEvent> findByTeamId(Long teamId);
 }

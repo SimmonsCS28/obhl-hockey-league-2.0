@@ -1,6 +1,7 @@
 package com.obhl.game.service;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -20,6 +21,7 @@ public class GameEventService {
 
     private final GameEventRepository gameEventRepository;
     private final GameRepository gameRepository;
+    private final PenaltyValidator penaltyValidator;
 
     @Transactional(readOnly = true)
     public List<GameEventDto.Response> getEventsByGame(Long gameId) {
@@ -81,7 +83,10 @@ public class GameEventService {
             }
         });
 
-        return toResponse(gameEventRepository.save(event));
+        GameEvent saved = gameEventRepository.save(event);
+        recountPenalties(saved, saved.getPlayerId(), saved.getTeamId());
+
+        return toResponse(saved);
     }
 
     @Transactional
@@ -90,6 +95,7 @@ public class GameEventService {
                 .orElseThrow(() -> new java.util.NoSuchElementException("Game event not found: " + id));
 
         Long oldTeamId = event.getTeamId();
+        Long oldPlayerId = event.getPlayerId();
 
         event.setTeamId(dto.getTeamId());
         event.setPlayerId(dto.getPlayerId());
@@ -102,6 +108,12 @@ public class GameEventService {
         event.setPenaltyMinutes(dto.getPenaltyMinutes());
 
         GameEvent saved = gameEventRepository.save(event);
+
+        // A penalty moved to someone else comes off the first player's record too
+        recountPenalties(saved, oldPlayerId, oldTeamId);
+        if (!Objects.equals(oldPlayerId, saved.getPlayerId())) {
+            recountPenalties(saved, saved.getPlayerId(), saved.getTeamId());
+        }
 
         // If a goal's team changed, move its goal from the old team's score to the new team's
         if ("goal".equalsIgnoreCase(saved.getEventType()) && !dto.getTeamId().equals(oldTeamId)) {
@@ -131,6 +143,7 @@ public class GameEventService {
                 .orElseThrow(() -> new java.util.NoSuchElementException("Game event not found: " + id));
 
         gameEventRepository.deleteById(id);
+        recountPenalties(event, event.getPlayerId(), event.getTeamId());
 
         // Mirror createEvent's score bookkeeping so the game score stays consistent after a goal is removed
         if ("goal".equalsIgnoreCase(event.getEventType())) {
@@ -143,6 +156,13 @@ public class GameEventService {
                     gameRepository.save(game);
                 }
             });
+        }
+    }
+
+    /** Ejections and suspensions follow the saved penalties, so every change to one is recounted. */
+    private void recountPenalties(GameEvent event, Long playerId, Long teamId) {
+        if ("penalty".equalsIgnoreCase(event.getEventType()) && playerId != null) {
+            penaltyValidator.recount(playerId, event.getGameId(), teamId);
         }
     }
 

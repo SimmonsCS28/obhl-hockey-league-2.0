@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise attendance through the local gateway.
+"""Exercise attendance through the local gateway. Game service must be running too, for the penalties.
 
 Everything it touches is its own: two leagues, their teams, players, games, accounts and settings, made at
 the start and removed at the end. It then compares every table with how it started, also after a check that
@@ -317,6 +317,27 @@ def check_suspension(x):
     assert going(x) == 7
 
 
+def check_scoring(x):
+    """Three penalties in live scoring cost the next game. Removing a mistaken one gives it back."""
+    game = f'/games/{x.last}'
+
+    def penalize():
+        expect(f'{game}/penalties/validate', x.admin, 'POST', {'playerId': x.player, 'teamId': x.team})
+        return expect(f'{game}/events', x.admin, 'POST', {
+            'gameId': x.last, 'teamId': x.team, 'playerId': x.player, 'eventType': 'penalty', 'period': 1,
+            'timeMinutes': 5, 'timeSeconds': 0, 'penaltyMinutes': 3}, 201)['id']
+
+    def seen():
+        return own(x)['suspended'], going(x), own(x, x.following)['suspended'], going(x, x.following)
+
+    penalties = [penalize(), penalize()]
+    assert seen() == (False, 7, False, 7), seen()
+    penalties.append(penalize())
+    assert seen() == (True, 6, False, 7), seen()
+    expect(f'{game}/events/{penalties[0]}', x.admin, 'DELETE', status=204)
+    assert seen() == (False, 7, False, 7), seen()
+
+
 def check_season_over(x):
     """Cancelling or completing the season closes its games, which all still say scheduled."""
     tap(x, 'GOING')
@@ -413,7 +434,7 @@ def check_late(x):
     assert sql(f'DELETE FROM games WHERE id={x.game}; SELECT count(*) FROM game_attendance WHERE game_id={x.game}') == '0'
 
 
-CHECKS = (check_switches, check_who, check_roster, check_moved, check_suspension, check_season_over, check_race, check_taps, check_late)
+CHECKS = (check_switches, check_who, check_roster, check_moved, check_suspension, check_scoring, check_season_over, check_race, check_taps, check_late)
 
 
 class Planned(Exception):

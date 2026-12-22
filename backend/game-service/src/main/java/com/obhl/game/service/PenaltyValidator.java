@@ -8,7 +8,10 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.obhl.game.dto.PenaltyValidationResponse;
+import com.obhl.game.model.Game;
 import com.obhl.game.model.PenaltyTracking;
+import com.obhl.game.repository.GameEventRepository;
+import com.obhl.game.repository.GameRepository;
 import com.obhl.game.repository.PenaltyTrackingRepository;
 
 @Service
@@ -16,101 +19,93 @@ import com.obhl.game.repository.PenaltyTrackingRepository;
 @Slf4j
 public class PenaltyValidator {
 
+    private static final int GAME_LIMIT = 3;
+    private static final int TWO_GAME_LIMIT = 4;
+
     private final PenaltyTrackingRepository penaltyTrackingRepository;
-    private final com.obhl.game.repository.GameRepository gameRepository;
+    private final GameRepository gameRepository;
+    private final GameEventRepository gameEventRepository;
 
     /**
-     * Validates if a penalty should result in ejection or suspension
-     * Rules:
-     * - 3 penalties in current game → Ejection
-     * - 4 penalties across last 2 consecutive games → Ejection + Suspension for
-     * next game
+     * What one more penalty for this player would mean. Nothing is recorded here: that happens when
+     * the penalty itself is saved, so asking twice or failing to save cannot count against anyone.
+     */
+    @Transactional(readOnly = true)
+    public PenaltyValidationResponse validatePenalty(Long playerId, Long gameId, Long teamId) {
+        Game game = gameRepository.findById(gameId)
+                .orElseThrow(() -> new IllegalArgumentException("Game not found: " + gameId));
+        int count = savedPenalties(playerId, gameId) + 1;
+        int previous = previousGamePenalties(playerId, game, teamId);
+
+        if (!sitsOut(count, previous)) {
+            return new PenaltyValidationResponse(false, false, count,
+                    String.format("Penalty recorded. Player now has %d penalties in this game.", count),
+                    "NORMAL");
+        }
+        String reason = count >= GAME_LIMIT
+                ? String.format("Player has %d penalties in this game.", count)
+                : String.format("Player has %d penalties in this game and %d in the previous game (total: %d).",
+                        count, previous, count + previous);
+        return new PenaltyValidationResponse(true, true, count,
+                "🚨 EJECTION + SUSPENSION: " + reason
+                        + " Player must be ejected from this game AND is suspended for the next game.",
+                "EJECTION_AND_SUSPENSION");
+    }
+
+    /**
+     * Brings the player's record for a game in line with the penalties saved for it. Call it after
+     * a penalty is added, corrected or removed. The team's next game is checked again as well,
+     * because two games in a row count together.
      */
     @Transactional
-    public PenaltyValidationResponse validatePenalty(Long playerId, Long gameId, Long teamId) {
-        log.info("Validating penalty for player {} in game {} for team {}", playerId, gameId, teamId);
-
-        // Get current game details
-        com.obhl.game.model.Game currentGame = gameRepository.findById(gameId)
+    public void recount(Long playerId, Long gameId, Long teamId) {
+        // Two scorers saving at once would otherwise both count before either had finished.
+        Game game = gameRepository.lockForScoring(gameId)
                 .orElseThrow(() -> new IllegalArgumentException("Game not found: " + gameId));
+        record(playerId, game, teamId);
+        gameRepository.findBySeasonIdAndTeam(game.getSeasonId(), teamId).stream()
+                .filter(g -> g.getGameDate().isAfter(game.getGameDate()))
+                .findFirst()
+                .flatMap(next -> gameRepository.lockForScoring(next.getId()))
+                .ifPresent(next -> record(playerId, next, teamId));
+    }
 
-        // Get or create penalty tracking for current game
-        PenaltyTracking currentGameTracking = penaltyTrackingRepository
-                .findByPlayerIdAndGameId(playerId, gameId)
-                .orElse(new PenaltyTracking());
-
-        if (currentGameTracking.getId() == null) {
-            currentGameTracking.setPlayerId(playerId);
-            currentGameTracking.setGameId(gameId);
-            currentGameTracking.setPenaltyCount(0);
+    private void record(Long playerId, Game game, Long teamId) {
+        int count = savedPenalties(playerId, game.getId());
+        PenaltyTracking tracking = penaltyTrackingRepository
+                .findByPlayerIdAndGameId(playerId, game.getId())
+                .orElse(null);
+        if (tracking == null) {
+            if (count == 0) return;
+            tracking = new PenaltyTracking();
+            tracking.setPlayerId(playerId);
+            tracking.setGameId(game.getId());
         }
+        boolean out = sitsOut(count, previousGamePenalties(playerId, game, teamId));
+        tracking.setPenaltyCount(count);
+        tracking.setIsEjected(out);
+        tracking.setIsSuspendedNextGame(out);
+        penaltyTrackingRepository.save(tracking);
+    }
 
-        // Increment penalty count
-        int newPenaltyCount = currentGameTracking.getPenaltyCount() + 1;
-        currentGameTracking.setPenaltyCount(newPenaltyCount);
+    /**
+     * League rules 15(c) and 15(d): three penalties in a game, or four across two games in a row,
+     * cost the rest of that game and the next one. Meeting both still costs only one more game.
+     */
+    private static boolean sitsOut(int count, int previous) {
+        return count >= GAME_LIMIT || (count > 0 && count + previous >= TWO_GAME_LIMIT);
+    }
 
-        // Check for 3-penalty ejection rule
-        if (newPenaltyCount >= 3) {
-            currentGameTracking.setIsEjected(true);
-            penaltyTrackingRepository.save(currentGameTracking);
+    private int savedPenalties(Long playerId, Long gameId) {
+        return (int) gameEventRepository.countByPlayerIdAndGameIdAndEventTypeIgnoreCase(playerId, gameId, "penalty");
+    }
 
-            return new PenaltyValidationResponse(
-                    true,
-                    false,
-                    newPenaltyCount,
-                    "⚠️ EJECTION: Player has received 3 penalties in this game and must be ejected immediately.",
-                    "EJECTION");
-        }
-
-        // Check for 4-penalty suspension rule (across last 2 consecutive games in season)
-        List<com.obhl.game.model.Game> seasonGames = gameRepository.findBySeasonIdAndTeam(
-                currentGame.getSeasonId(), teamId);
-
-        com.obhl.game.model.Game previousGame = null;
-        // Iterate backwards to find the previous game before the current one
-        for (int i = seasonGames.size() - 1; i >= 0; i--) {
-            com.obhl.game.model.Game g = seasonGames.get(i);
-            if (g.getGameDate().isBefore(currentGame.getGameDate())) {
-                previousGame = g;
-                break;
-            }
-        }
-
-        if (previousGame != null) {
-            // Find penalty tracking for THAT specific previous game
-            PenaltyTracking previousGameTracking = penaltyTrackingRepository
-                    .findByPlayerIdAndGameId(playerId, previousGame.getId())
-                    .orElse(null);
-
-            int previousCount = (previousGameTracking != null) ? previousGameTracking.getPenaltyCount() : 0;
-            int totalPenalties = newPenaltyCount + previousCount;
-
-            if (totalPenalties >= 4) {
-                currentGameTracking.setIsEjected(true);
-                currentGameTracking.setIsSuspendedNextGame(true);
-                penaltyTrackingRepository.save(currentGameTracking);
-
-                return new PenaltyValidationResponse(
-                        true,
-                        true,
-                        newPenaltyCount,
-                        String.format(
-                                "🚨 EJECTION + SUSPENSION: Player has %d penalties in this game and %d in the previous game (total: %d). "
-                                        + "Player must be ejected from this game AND is suspended for the next game.",
-                                newPenaltyCount, previousCount, totalPenalties),
-                        "EJECTION_AND_SUSPENSION");
-            }
-        }
-
-        // No ejection or suspension - just save the updated count
-        penaltyTrackingRepository.save(currentGameTracking);
-
-        return new PenaltyValidationResponse(
-                false,
-                false,
-                newPenaltyCount,
-                String.format("Penalty recorded. Player now has %d penalties in this game.", newPenaltyCount),
-                "NORMAL");
+    private int previousGamePenalties(Long playerId, Game game, Long teamId) {
+        return gameRepository.findBySeasonIdAndTeam(game.getSeasonId(), teamId).stream()
+                .filter(g -> g.getGameDate().isBefore(game.getGameDate()))
+                .reduce((earlier, later) -> later)
+                .map(g -> savedPenalties(playerId, g.getId()))
+                .orElse(0);
     }
 
     /**

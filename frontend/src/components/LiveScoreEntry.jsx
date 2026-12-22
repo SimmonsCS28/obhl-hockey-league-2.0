@@ -701,6 +701,10 @@ function LiveScoreEntry(props) {
         }
     };
 
+    // Their penalty was entered by mistake, so they can be given another one. The server
+    // counts what is saved and ejects them again if they are still over the limit.
+    const letBackIn = (playerId) => setEjectedPlayers(prev => prev.filter(id => id !== playerId));
+
     // Opens the dedicated Edit Event modal for a previously-logged goal/penalty,
     // pre-filled from that event's current values.
     const handleEditEvent = (event) => {
@@ -802,6 +806,7 @@ function LiveScoreEntry(props) {
         const saved = await updateEventOnBackend(updatedEvent);
         setIsDirty(!saved);
         if (saved) flashAutoSaved();
+        if (editEvent.type === 'penalty' && updatedEvent.playerId !== editEvent.playerId) letBackIn(editEvent.playerId);
         setShowEditEventModal(false);
     };
 
@@ -830,6 +835,7 @@ function LiveScoreEntry(props) {
                     else setAwayScore(prev => Math.max(0, prev - 1));
                 }
             }
+            if (event.type === 'penalty') letBackIn(event.playerId);
             return true;
         } catch (error) {
             console.error('Error deleting event:', error);
