@@ -5,6 +5,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -22,6 +23,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 
 import com.obhl.league.client.StatsClient;
+import com.obhl.league.model.Season;
+import com.obhl.league.repository.SeasonRepository;
 
 /**
  * The registration import is a once-a-year, high-stakes operation: if the column mapping
@@ -34,18 +37,21 @@ class ExcelParserServiceTest {
     @Mock
     private StatsClient statsClient;
 
+    @Mock
+    private SeasonRepository seasonRepository;
+
     private ExcelParserService service;
 
     @BeforeEach
     void setUp() {
-        service = new ExcelParserService(statsClient);
+        service = new ExcelParserService(statsClient, seasonRepository);
         // Most tests only care about parsing, so the DB contributes nothing. The
         // rating-resolution tests below stub getAllPlayers() themselves.
         lenient().when(statsClient.getAllPlayers()).thenReturn(Collections.emptyList());
     }
 
     private Map<String, Object> dbPlayer(long id, Long seasonId, String first, String last,
-            String email, int skill) {
+            String email, Integer skill) {
         Map<String, Object> p = new HashMap<>();
         p.put("id", id);
         p.put("seasonId", seasonId);
@@ -54,6 +60,13 @@ class ExcelParserServiceTest {
         p.put("email", email);
         p.put("skillRating", skill);
         return p;
+    }
+
+    private Season season(long id, String startDate) {
+        Season s = new Season();
+        s.setId(id);
+        s.setStartDate(LocalDate.parse(startDate));
+        return s;
     }
 
     private MockMultipartFile workbookOf(String[][] rows) throws Exception {
@@ -224,6 +237,66 @@ class ExcelParserServiceTest {
         assertThat(players.get(0).get("skillRating")).isEqualTo(3);
         assertThat(players.get(0).get("ratingFoundInDb")).isEqualTo(true);
         assertThat(players.get(0).get("dbId")).isEqualTo(300L);
+    }
+
+    /** Past seasons added later carry higher ids than the seasons that came after them. */
+    @Test
+    void goesByWhenTheSeasonStartedRatherThanItsId() throws Exception {
+        when(seasonRepository.findAll()).thenReturn(List.of(
+                season(15L, "2026-09-10"), season(42L, "2025-09-05")));
+        when(statsClient.getAllPlayers()).thenReturn(Arrays.asList(
+                dbPlayer(1900L, 42L, "Rory", "Vale", "rory@example.com", 3),
+                dbPlayer(410L, 15L, "Rory", "Vale", "rory@example.com", 6)));
+
+        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+                { "First Name", "Last Name", "Email", "Skill Rating" },
+                { "Rory", "Vale", "rory@example.com", "1" },
+        }));
+
+        assertThat(players.get(0).get("skillRating")).isEqualTo(6);
+        assertThat(players.get(0).get("dbId")).isEqualTo(410L);
+    }
+
+    /**
+     * Someone's latest row can have no rating (another league that doesn't rate players, or a
+     * past season brought over without them). That must not hide the rating they do have.
+     */
+    @Test
+    void looksPastSeasonsWithNoRating() throws Exception {
+        when(seasonRepository.findAll()).thenReturn(List.of(season(13L, "2026-05-07"),
+                season(15L, "2026-09-10"), season(20L, "2026-09-13"), season(42L, "2025-09-05")));
+        when(statsClient.getAllPlayers()).thenReturn(Arrays.asList(
+                dbPlayer(1900L, 42L, "Rory", "Vale", "rory@example.com", null),
+                dbPlayer(800L, 20L, "Rory", "Vale", "rory@example.com", null),
+                dbPlayer(410L, 15L, "Rory", "Vale", "rory@example.com", 6),
+                dbPlayer(300L, 13L, "Rory", "Vale", "rory@example.com", 5)));
+
+        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+                { "First Name", "Last Name", "Email", "Skill Rating" },
+                { "Rory", "Vale", "rory@example.com", "1" },
+                { "Rory", "Vale", "new.address@example.com", "1" },
+        }));
+
+        assertThat(players.get(0).get("ratingFoundInDb")).isEqualTo(true);
+        assertThat(players.get(0).get("skillRating")).isEqualTo(6);
+        // The name match offers the same rating.
+        assertThat(players.get(1).get("potentialMatchSkill")).isEqualTo(6);
+    }
+
+    /** With no rating in any season, the operator still has to be asked for one. */
+    @Test
+    void reportsNoRatingWhenNoSeasonHasOne() throws Exception {
+        when(statsClient.getAllPlayers()).thenReturn(Arrays.asList(
+                dbPlayer(1900L, 42L, "Rory", "Vale", "rory@example.com", null),
+                dbPlayer(800L, 20L, "Rory", "Vale", "rory@example.com", null)));
+
+        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+                { "First Name", "Last Name", "Email", "Skill Rating" },
+                { "Rory", "Vale", "rory@example.com", "4" },
+        }));
+
+        assertThat(players.get(0).get("ratingFoundInDb")).isEqualTo(false);
+        assertThat(players.get(0).get("skillRating")).isEqualTo(4);
     }
 
     /** Same season on both rows (or no season at all): the higher id is the later one. */

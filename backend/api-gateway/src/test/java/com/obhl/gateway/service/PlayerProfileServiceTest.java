@@ -224,6 +224,58 @@ class PlayerProfileServiceTest {
         verify(rowSync).fanOut(eq(List.of(newest)), eq(LocalDate.now().minusYears(40)), eq("Sun Prairie, WI"), eq("R"));
     }
 
+    /**
+     * Past seasons added later have higher ids, so stats-service returns them first. A player
+     * between seasons must still open on the one that started last.
+     */
+    @Test
+    void ownerBetweenSeasonsOpensOnTheSeasonThatStartedLast() {
+        PlayerDto past = row(1900L, "marco@example.com", 42L, 2L, "7");
+        past.setHometown("Old Town");
+        PlayerDto latest = row(300L, "marco@example.com", 15L, 1L, "12");
+        latest.setHometown("Windsor, ON");
+        ownerWithRows(past, latest);
+        when(leagueClient.getSeasons("ALL")).thenReturn(List.of(
+                season(42L, "2025 Fall C League", "LEAGUE", false, "2025-09-05"),
+                season(15L, "2026 Fall C League", "LEAGUE", false, "2026-09-10")));
+
+        var view = service.getOwnProfile(authAs("marco"));
+
+        assertEquals(Long.valueOf(300L), view.getPlayerId());
+        assertEquals("Windsor, ON", view.getHometown());   // a new profile starts from that season too
+    }
+
+    @Test
+    void ownerInAnActiveSeasonOpensOnItEvenIfAnotherStartedLater() {
+        PlayerDto active = row(800L, "marco@example.com", 20L, 2L, "7");
+        PlayerDto finished = row(300L, "marco@example.com", 15L, 1L, "12");
+        ownerWithRows(active, finished);
+        when(leagueClient.getSeasons("ALL")).thenReturn(List.of(
+                season(20L, "2026 Fall D League", "LEAGUE", true, "2026-09-10"),
+                season(15L, "2026 Fall C League", "LEAGUE", false, "2026-09-13")));
+
+        assertEquals(Long.valueOf(800L), service.getOwnProfile(authAs("marco")).getPlayerId());
+    }
+
+    /** If league-service can't be reached there are no dates to go by, but the editor still opens. */
+    @Test
+    void ownerProfileStillOpensWhenSeasonsCannotBeLoaded() {
+        ownerWithRows(row(300L, "marco@example.com", 15L, 1L, "12"));
+        when(leagueClient.getSeasons("ALL")).thenThrow(org.mockito.Mockito.mock(feign.FeignException.class));
+
+        assertEquals(Long.valueOf(300L), service.getOwnProfile(authAs("marco")).getPlayerId());
+    }
+
+    private void ownerWithRows(PlayerDto... rows) {
+        User me = new User();
+        me.setId(9L);
+        me.setUsername("marco");
+        me.setEmail("marco@example.com");
+        when(userRepository.findByUsername("marco")).thenReturn(Optional.of(me));
+        when(statsClient.getPlayerHistoryByEmail("marco@example.com")).thenReturn(List.of(rows));
+        when(profileRepository.findByEmailLower("marco@example.com")).thenReturn(Optional.empty());
+    }
+
     @Test
     void adminRowEditWritesBackToProfileAndSiblingsOnlyForPresentKeys() {
         PlayerDto edited = row(300L, "marco@example.com", 15L, 1L, "12");

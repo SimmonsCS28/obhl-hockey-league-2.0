@@ -2,8 +2,10 @@ package com.obhl.league.service;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -11,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BinaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,6 +26,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.obhl.league.client.StatsClient;
+import com.obhl.league.model.Season;
+import com.obhl.league.repository.SeasonRepository;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -30,6 +35,7 @@ import lombok.RequiredArgsConstructor;
 public class ExcelParserService {
 
     private final StatsClient statsClient;
+    private final SeasonRepository seasonRepository;
 
     /**
      * Header aliases, keyed by the canonical field name. Header cells are normalized
@@ -275,20 +281,23 @@ public class ExcelParserService {
     }
 
     /**
-     * Of two rows for the same person, the one from the later season - falling back to the
-     * higher id when the season is equal or missing, which covers rows predating season_id
-     * being populated.
+     * Of two rows for the same person, the one whose rating should follow them onto the
+     * board: a rated row over an unrated one, then the season that started later.
+     *
+     * Season ids are not in date order: past seasons brought over from DaySmart have higher
+     * ids than the seasons that came after them, and no ratings. Ids only break ties, which
+     * covers rows with no season and seasons that started on the same day.
      */
-    private static Map<String, Object> mostRecent(Map<String, Object> existing, Map<String, Object> candidate) {
-        return compareRecency(candidate, existing) > 0 ? candidate : existing;
-    }
-
-    private static int compareRecency(Map<String, Object> a, Map<String, Object> b) {
-        int bySeason = Long.compare(asLong(a.get("seasonId")), asLong(b.get("seasonId")));
-        if (bySeason != 0) {
-            return bySeason;
+    private BinaryOperator<Map<String, Object>> latestRated() {
+        Map<Long, LocalDate> startDates = new HashMap<>();
+        for (Season season : seasonRepository.findAll()) {
+            startDates.put(season.getId(), season.getStartDate());
         }
-        return Long.compare(asLong(a.get("id")), asLong(b.get("id")));
+        return BinaryOperator.maxBy(Comparator
+                .comparing((Map<String, Object> row) -> row.get("skillRating") != null)
+                .thenComparing(row -> startDates.getOrDefault(asLong(row.get("seasonId")), LocalDate.MIN))
+                .thenComparing(row -> asLong(row.get("seasonId")))
+                .thenComparing(row -> asLong(row.get("id"))));
     }
 
     /** Missing or non-numeric sorts oldest, so a real row always beats one without a season. */
@@ -305,9 +314,10 @@ public class ExcelParserService {
             List<Map<String, Object>> dbPlayers = statsClient.getAllPlayers();
             Map<String, Map<String, Object>> emailToPlayer = new HashMap<>();
             Map<String, Map<String, Object>> nameToPlayer = new HashMap<>();
+            BinaryOperator<Map<String, Object>> latestRated = latestRated();
 
             // A person has one players row PER SEASON, so several rows share an email and
-            // their ratings differ. Keep the most recent one.
+            // their ratings differ. Keep the most recent one that has a rating.
             //
             // This used to be a plain put(), i.e. whichever row the unordered findAll()
             // happened to return last. Measured against real data that picked the older
@@ -316,12 +326,12 @@ public class ExcelParserService {
             for (Map<String, Object> dbPlayer : dbPlayers) {
                 if (dbPlayer.get("email") != null) {
                     emailToPlayer.merge(dbPlayer.get("email").toString().toLowerCase().trim(),
-                            dbPlayer, ExcelParserService::mostRecent);
+                            dbPlayer, latestRated);
                 }
                 if (dbPlayer.get("firstName") != null && dbPlayer.get("lastName") != null) {
                     String nameKey = dbPlayer.get("firstName").toString().toLowerCase().trim() + " "
                             + dbPlayer.get("lastName").toString().toLowerCase().trim();
-                    nameToPlayer.merge(nameKey, dbPlayer, ExcelParserService::mostRecent);
+                    nameToPlayer.merge(nameKey, dbPlayer, latestRated);
                 }
             }
 
