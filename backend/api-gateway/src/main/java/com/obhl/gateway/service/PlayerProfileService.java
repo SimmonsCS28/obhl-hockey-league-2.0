@@ -330,8 +330,8 @@ public class PlayerProfileService {
         ctx.user = userRepository.findByEmailIgnoreCase(row.getEmail()).filter(User::getIsActive).orElse(null);
         ctx.rows = rows;
         ctx.activeSeasonId = row.getSeasonId();
-        List<PlayerDto> seedRows = rows;
-        ctx.profile = profileRepository.findByEmailLower(emailLower).orElseGet(() -> seedFrom(emailLower, seedRows.get(0)));
+        ctx.profile = profileRepository.findByEmailLower(emailLower)
+                .orElseGet(() -> seedFrom(emailLower, newestFirst(ctx.rows, loadSeasons()).get(0)));
         return ctx;
     }
 
@@ -350,15 +350,16 @@ public class PlayerProfileService {
         if (emailLower == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, ERR_NO_PLAYER);
         }
-        List<PlayerDto> rows = fetchHistory(user.getEmail());
-        if (rows.isEmpty()) {
+        List<PlayerDto> history = fetchHistory(user.getEmail());
+        if (history.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, ERR_NO_PLAYER);
         }
 
+        Map<Long,SeasonInfo> competitions = loadSeasons();
+        List<PlayerDto> rows = newestFirst(history, competitions);
         OwnerContext ctx = new OwnerContext();
         ctx.user = user;
         ctx.rows = rows;
-        Map<Long,SeasonInfo> competitions = loadSeasons();
         ctx.activeSeasonId = rows.stream().map(PlayerDto::getSeasonId)
                 .filter(id -> competitions.containsKey(id) && competitions.get(id).isActive)
                 .findFirst().orElse(null);
@@ -485,6 +486,21 @@ public class PlayerProfileService {
             log.warn("stats-service failed fetching history for a player: {}", e.getMessage());
             return List.of();
         }
+    }
+
+    /**
+     * A person's rows by when the season started, latest first. stats-service returns them by
+     * season id, which is not date order: past seasons brought over from DaySmart have higher
+     * ids than the seasons that came after them. Rows with no known date keep that order, last.
+     */
+    private static List<PlayerDto> newestFirst(List<PlayerDto> rows, Map<Long, SeasonInfo> seasons) {
+        Function<PlayerDto, LocalDate> startDate = r -> {
+            SeasonInfo season = r.getSeasonId() == null ? null : seasons.get(r.getSeasonId());
+            return season == null ? null : season.startDate;
+        };
+        return rows.stream()
+                .sorted(Comparator.comparing(startDate, Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
     }
 
     private static final class SeasonInfo {
