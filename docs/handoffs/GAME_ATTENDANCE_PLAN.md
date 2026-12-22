@@ -59,11 +59,13 @@ Everything goes in **api-gateway**, next to teams, accounts and email. No change
 
 ### Who is on the list
 
-Skaters are the active players on the team for that season, with an active league membership and a position other than `G`. This is read each time, never copied, so a trade or drop takes effect at once. An answer from someone no longer on the team is ignored, and counts again if they return.
+Skaters are the active players on the team for that season, with an active league membership, a current `PLAYER` assignment to that team and a position other than `G`. The assignment matters because taking someone off a team in the membership editor keeps their player row. This is read each time, never copied, so a trade or drop takes effect at once. An answer from someone no longer on the team is ignored, and counts again if they return.
+
+**Suspended skaters** stay on the list and can still answer, but are not in the Going count. When live scoring records a next-game suspension, it covers the team's next game that is not postponed or cancelled. They count again for the game after that.
 
 ### When a game accepts answers
 
-The game's status is `scheduled`, its start time has not passed, it is a league game, and attendance is on for that league. Postponed, cancelled, started and finished games are closed.
+The game's status is `scheduled`, its start time has not passed, it is a league game in an upcoming or active season, and attendance is on for that league. Postponed, cancelled, started and finished games are closed. So is every game in a cancelled or completed season, even though those games still say `scheduled`.
 
 ## Data
 
@@ -103,11 +105,12 @@ These sit under `/api/v1/attendance`, **not** `/api/v1/games`. Every `GET` under
 | `PUT /attendance/games/{gameId}/teams/{teamId}/players/{playerId}` | Same | Saves an answer for that player |
 | `GET` and `POST /auth/attendance` | Anyone with the emailed link | Shows or saves one player's answer for one game |
 
-- A late change returns `409` with the saved answer, so the page can show it.
+- Every game comes with `gameNight`, its Central date. Both `PUT`s must send back the `gameNight` the page was showing, with the reply. A new time on the same night is fine. If the game has moved to another night, nothing is saved.
+- A late change, or one for another night, returns `409` with the answer that stands, the game's `gameNight` now, and whether it is still `open`.
 - A league that is switched off returns no games, and `404` for a single game.
 - The permission check comes before the "has it started" check, so a late request cannot reveal a teammate's answer.
 - Opening the emailed link only shows the page. Saving needs a tap, because mail scanners open links on their own.
-- Two quick taps must not lose an update or send two alerts. Save inside a transaction that locks that player's answer for that game.
+- Two quick taps must not lose an update or send two alerts. Save inside a transaction that locks the player, then reads the game and its season under a lock. A postponement that lands while an answer waits is then always seen.
 
 ## Emails
 
@@ -139,7 +142,7 @@ Each step is its own PR. All of it stays switched off until rollout.
 
 **Built 2026-12-22.** `AttendanceRules`, `AttendanceService`, `AttendanceController` and migration 080. The demo's reminder and late-Out rules move over in step 3, with the emails that use them.
 
-To check it on the local fictional fixture: `python3 scripts/local/check-attendance.py`. It covers the league switch, who can see and change what, trades, moved games, simultaneous taps and late taps.
+To check it on the local fictional fixture: `python3 scripts/local/check-attendance.py`. It covers the league switch, who can see and change what, trades, membership edits, moved games, suspensions, seasons that are over, changes that land while an answer waits, simultaneous taps and late taps. It makes its own leagues, people and games, removes them, and then checks that every table is as it was.
 
 ### 2. Player and GM screens
 

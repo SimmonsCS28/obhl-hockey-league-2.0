@@ -2,9 +2,9 @@ package com.obhl.gateway.controller;
 
 import com.obhl.gateway.service.AttendanceService;
 import com.obhl.gateway.service.AttendanceService.Answer;
-import com.obhl.gateway.service.AttendanceService.AnswersClosed;
 import com.obhl.gateway.service.AttendanceService.GameDay;
 import com.obhl.gateway.service.AttendanceService.MyGame;
+import com.obhl.gateway.service.AttendanceService.NotSaved;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -59,12 +59,14 @@ public class AttendanceController {
         return attendance.answerFor(principal.getName(), gameId, teamId, playerId, answer);
     }
 
-    /** The page shows the answer that stands, so a late tap never looks saved. */
-    @ExceptionHandler(AnswersClosed.class)
-    public ResponseEntity<Map<String, Object>> closed(AnswersClosed ex) {
+    /** The page shows what stands, so a late tap or one for an old night never looks saved. */
+    @ExceptionHandler(NotSaved.class)
+    public ResponseEntity<Map<String, Object>> notSaved(NotSaved ex) {
         Map<String, Object> body = new HashMap<>();
         body.put("error", ex.getMessage());
         body.put("reply", ex.saved());
+        body.put("gameNight", ex.gameNight());
+        body.put("open", ex.open());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 

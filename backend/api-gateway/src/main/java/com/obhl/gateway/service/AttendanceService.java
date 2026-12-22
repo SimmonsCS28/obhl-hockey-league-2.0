@@ -27,10 +27,22 @@ import java.util.stream.Collectors;
 public class AttendanceService {
     public enum Reply { GOING, OUT }
 
-    public record Answer(Reply reply) {}
+    /** gameNight is the Central date on the page where they tapped, so an old page cannot answer for a new night. */
+    public record Answer(Reply reply, LocalDate gameNight) {}
 
-    /** One of the signed-in skater's own games. A null reply means they have not answered. */
-    public record MyGame(long gameId, long teamId, boolean open, Reply reply, int going, int needed) {}
+    /**
+     * One of the signed-in skater's own games. A null reply means they have not answered. A suspended
+     * skater can still answer, but is not in the going count.
+     */
+    public record MyGame(
+            long gameId,
+            long teamId,
+            LocalDate gameNight,
+            boolean open,
+            boolean suspended,
+            Reply reply,
+            int going,
+            int needed) {}
 
     public record Side(long teamId, String name, int going) {}
 
@@ -39,32 +51,52 @@ public class AttendanceService {
             String firstName,
             String lastName,
             Integer jerseyNumber,
+            boolean suspended,
             Reply reply,
             String answeredVia,
             Instant answeredAt) {}
 
     /** What a team's manager sees: names for their own team, and only a headcount for the opponent. */
     public record GameDay(
-            long gameId, boolean open, int needed, Side team, Side opponent, List<Skater> skaters) {}
+            long gameId,
+            LocalDate gameNight,
+            boolean open,
+            int needed,
+            Side team,
+            Side opponent,
+            List<Skater> skaters) {}
 
-    /** The change arrived too late and was not saved. Carries the answer that stands. */
-    public static final class AnswersClosed extends RuntimeException {
+    /** The change was too late, or meant for another night. Carries what stands instead. */
+    public static final class NotSaved extends RuntimeException {
         private static final long serialVersionUID = 1;
         private final Reply saved;
+        private final LocalDate gameNight;
+        private final boolean open;
 
-        public AnswersClosed(Reply saved) {
-            super("Answers are closed for this game. The change was not saved.");
+        public NotSaved(String message, Reply saved, LocalDate gameNight, boolean open) {
+            super(message);
             this.saved = saved;
+            this.gameNight = gameNight;
+            this.open = open;
         }
 
         public Reply saved() {
             return saved;
+        }
+
+        public LocalDate gameNight() {
+            return gameNight;
+        }
+
+        public boolean open() {
+            return open;
         }
     }
 
     private record Game(
             long id,
             long seasonId,
+            String seasonStatus,
             String status,
             Instant startsAt,
             Long homeId,
@@ -72,7 +104,11 @@ public class AttendanceService {
             Long awayId,
             String awayName) {
         boolean open() {
-            return AttendanceRules.open(status, startsAt, Instant.now());
+            return AttendanceRules.open(seasonStatus, status, startsAt, Instant.now());
+        }
+
+        LocalDate night() {
+            return AttendanceRules.night(startsAt);
         }
 
         boolean has(long teamId) {
@@ -85,21 +121,29 @@ public class AttendanceService {
     // game_date is UTC without a zone. A playoff game can be scheduled before both teams are known.
     private static final String GAMES =
             """
-SELECT g.id,g.season_id,g.status,g.game_date,h.id AS home_id,h.name AS home_name,a.id AS away_id,a.name AS away_name
+SELECT g.id,g.season_id,s.status AS season_status,g.status,g.game_date,h.id AS home_id,h.name AS home_name,a.id AS away_id,a.name AS away_name
 FROM games g JOIN seasons s ON s.id=g.season_id AND s.type='LEAGUE'
 JOIN league_definitions l ON l.id=s.league_definition_id
 JOIN app_settings o ON o.setting_key='attendance_league_'||l.code AND o.setting_value='on'
 LEFT JOIN teams h ON h.id=g.home_team_id LEFT JOIN teams a ON a.id=g.away_team_id
 """;
 
-    // Goalies are left out: the Goalie Coordinator handles them.
+    // Goalies are left out: the Goalie Coordinator handles them. Taking someone off a team in the
+    // membership editor keeps their player row, so the team assignment decides who is on the list.
+    // Live scoring never clears a suspension. It covers the team's next game that is not called off.
     private static final String SKATERS =
             """
 SELECT g.id AS game_id,g.game_date,r.team_id,r.id,r.first_name,r.last_name,r.jersey_number,
-       a.reply,a.game_night,a.answered_via,a.updated_at
+       a.reply,a.game_night,a.answered_via,a.updated_at,
+       EXISTS (SELECT FROM penalty_tracking p JOIN games e ON e.id=p.game_id
+           WHERE p.player_id=r.id AND p.is_suspended_next_game AND g.id=(SELECT n.id FROM games n
+               WHERE n.season_id=g.season_id AND r.team_id IN (n.home_team_id,n.away_team_id)
+                 AND n.game_date>e.game_date AND n.status NOT IN ('postponed','cancelled')
+               ORDER BY n.game_date,n.id LIMIT 1)) AS suspended
 FROM games g JOIN players r ON r.season_id=g.season_id AND r.team_id IN (g.home_team_id,g.away_team_id)
      AND r.is_active AND r.position IS DISTINCT FROM 'G'
 JOIN league_memberships m ON m.person_id=r.person_id AND m.season_id=r.season_id AND m.status='active'
+JOIN membership_teams t ON t.membership_id=m.id AND t.team_id=r.team_id AND t.assignment_role='PLAYER'
 LEFT JOIN game_attendance a ON a.game_id=g.id AND a.team_id=r.team_id AND a.player_id=r.id
 WHERE g.id=ANY(?) ORDER BY r.last_name,r.first_name,r.id
 """;
@@ -138,6 +182,7 @@ ORDER BY g.game_date,g.id
                         AttendanceService::game,
                         today,
                         self.toArray(Long[]::new));
+        games.removeIf(game -> !AttendanceRules.running(game.seasonStatus()));
         if (games.isEmpty()) return List.of();
         Map<Long, List<Row>> rows =
                 rows(games.stream().map(Game::id).toList()).stream()
@@ -161,13 +206,12 @@ ORDER BY g.game_date,g.id
 
     @Transactional
     public MyGame answer(String username, long gameId, Answer answer) {
-        Reply reply = require(answer);
-        Game game = find(gameId);
+        require(answer);
         long self =
                 memberships
-                        .playerForAccount(username, game.seasonId())
+                        .playerForAccount(username, find(gameId).seasonId())
                         .orElseThrow(AttendanceService::notASkater);
-        save(username, game, null, self, reply, "PLAYER");
+        Game game = save(username, gameId, null, self, answer, "PLAYER");
         List<Row> rows = rows(List.of(gameId));
         return myGame(game, row(rows, null, self), rows);
     }
@@ -176,26 +220,33 @@ ORDER BY g.game_date,g.id
     @Transactional
     public GameDay answerFor(
             String username, long gameId, long teamId, long playerId, Answer answer) {
-        Reply reply = require(answer);
-        Game game = find(gameId, teamId);
+        require(answer);
         boolean own =
                 memberships
-                        .playerForAccount(username, game.seasonId())
+                        .playerForAccount(username, find(gameId, teamId).seasonId())
                         .filter(self -> self == playerId)
                         .isPresent();
-        save(username, game, teamId, playerId, reply, own ? "PLAYER" : "GM");
+        Game game = save(username, gameId, teamId, playerId, answer, own ? "PLAYER" : "GM");
         return gameDay(game, teamId);
     }
 
-    /** The latest answer wins, whoever gave it. */
-    private void save(
-            String username, Game game, Long teamId, long playerId, Reply reply, String via) {
+    /** The latest answer wins, whoever gave it. Returns the game as it was when the answer was saved. */
+    private Game save(
+            String username, long gameId, Long teamId, long playerId, Answer answer, String via) {
         // Two taps for one skater queue here, so the second compares against the first one's result.
         // A trade waits too, and cannot land between reading the roster and saving.
         db.queryForList(
                 "SELECT id FROM players WHERE id=? FOR NO KEY UPDATE", Long.class, playerId);
-        Row row = row(rows(List.of(game.id())), teamId, playerId);
-        if (!AttendanceRules.changes(row.skater().reply(), reply, game.open())) return;
+        // Read the game only now. It may have been postponed, moved or called off while this waited,
+        // and the lock keeps it as read until the answer is saved. Other skaters can still answer.
+        Game game = find(gameId, GAMES + "WHERE g.id=? FOR SHARE OF g,s");
+        Row row = row(rows(List.of(gameId)), teamId, playerId);
+        if (!AttendanceRules.changes(
+                row.skater().reply(),
+                answer.reply(),
+                answer.gameNight(),
+                game.night(),
+                game.open())) return game;
         db.update(
                 """
 INSERT INTO game_attendance(game_id,team_id,player_id,reply,game_night,answered_by,answered_via)
@@ -203,13 +254,14 @@ VALUES (?,?,?,?,?,(SELECT id FROM users WHERE username=?),?)
 ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_night=EXCLUDED.game_night,
     answered_by=EXCLUDED.answered_by,answered_via=EXCLUDED.answered_via,updated_at=now()
 """,
-                game.id(),
+                gameId,
                 row.teamId(),
                 playerId,
-                reply.name(),
-                AttendanceRules.night(game.startsAt()),
+                answer.reply().name(),
+                game.night(),
                 username,
                 via);
+        return game;
     }
 
     private GameDay gameDay(Game game, long teamId) {
@@ -219,6 +271,7 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
         boolean isHome = Objects.equals(game.homeId(), teamId);
         return new GameDay(
                 game.id(),
+                game.night(),
                 game.open(),
                 AttendanceRules.NEEDED_SKATERS,
                 isHome ? home : away,
@@ -234,7 +287,9 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
         return new MyGame(
                 game.id(),
                 mine.teamId(),
+                game.night(),
                 game.open(),
+                mine.skater().suspended(),
                 mine.skater().reply(),
                 going(rows, mine.teamId()),
                 AttendanceRules.NEEDED_SKATERS);
@@ -245,6 +300,7 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
                 rows.stream()
                         .filter(row -> row.teamId() == teamId)
                         .filter(row -> row.skater().reply() == Reply.GOING)
+                        .filter(row -> !row.skater().suspended())
                         .count();
     }
 
@@ -265,7 +321,11 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
     }
 
     private Game find(long gameId) {
-        return db.query(GAMES + "WHERE g.id=?", AttendanceService::game, gameId).stream()
+        return find(gameId, GAMES + "WHERE g.id=?");
+    }
+
+    private Game find(long gameId, String query) {
+        return db.query(query, AttendanceService::game, gameId).stream()
                 .findFirst()
                 .orElseThrow(
                         () ->
@@ -282,6 +342,7 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
         return new Game(
                 rs.getLong("id"),
                 rs.getLong("season_id"),
+                rs.getString("season_status"),
                 rs.getString("status"),
                 startsAt(rs),
                 rs.getObject("home_id", Long.class),
@@ -307,6 +368,7 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
                         rs.getString("first_name"),
                         rs.getString("last_name"),
                         rs.getObject("jersey_number", Integer.class),
+                        rs.getBoolean("suspended"),
                         reply,
                         reply == null ? null : rs.getString("answered_via"),
                         reply == null
@@ -318,10 +380,12 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
         return rs.getObject("game_date", LocalDateTime.class).toInstant(ZoneOffset.UTC);
     }
 
-    private static Reply require(Answer answer) {
+    private static void require(Answer answer) {
         if (answer == null || answer.reply() == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose Going or Out.");
-        return answer.reply();
+        if (answer.gameNight() == null)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Say which night this answer is for.");
     }
 
     private static ResponseStatusException notASkater() {

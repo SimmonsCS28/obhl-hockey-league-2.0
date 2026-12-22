@@ -3,7 +3,7 @@ package com.obhl.gateway.service;
 import static com.obhl.gateway.service.AttendanceService.Reply.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.obhl.gateway.service.AttendanceService.AnswersClosed;
+import com.obhl.gateway.service.AttendanceService.NotSaved;
 
 import org.junit.jupiter.api.Test;
 
@@ -16,13 +16,21 @@ class AttendanceRulesTest {
     // Saturday 7 PM Central, which is already Sunday in UTC.
     private static final Instant START = Instant.parse("2026-12-20T01:00:00Z");
     private static final LocalDate SATURDAY = LocalDate.of(2026, 12, 19);
+    private static final LocalDate THURSDAY = SATURDAY.minusDays(2);
 
     @Test
     void answersCloseAtPuckDropAndWheneverTheGameIsNotScheduled() {
-        assertTrue(AttendanceRules.open("scheduled", START, START.minusSeconds(1)));
-        assertFalse(AttendanceRules.open("scheduled", START, START));
+        assertTrue(AttendanceRules.open("active", "scheduled", START, START.minusSeconds(1)));
+        assertTrue(AttendanceRules.open("upcoming", "scheduled", START, START.minusSeconds(1)));
+        assertFalse(AttendanceRules.open("active", "scheduled", START, START));
         for (String status : List.of("postponed", "cancelled", "in_progress", "completed"))
-            assertFalse(AttendanceRules.open(status, START, START.minusSeconds(1)), status);
+            assertFalse(AttendanceRules.open("active", status, START, START.minusSeconds(1)), status);
+    }
+
+    @Test
+    void aSeasonThatIsOverClosesItsScheduledGames() {
+        for (String season : List.of("cancelled", "completed"))
+            assertFalse(AttendanceRules.open(season, "scheduled", START, START.minusSeconds(1)), season);
     }
 
     @Test
@@ -41,23 +49,44 @@ class AttendanceRulesTest {
 
     @Test
     void eitherChoiceCanBeChangedWhileOpen() {
-        assertTrue(AttendanceRules.changes(null, GOING, true));
-        assertTrue(AttendanceRules.changes(null, OUT, true));
-        assertTrue(AttendanceRules.changes(GOING, OUT, true));
-        assertTrue(AttendanceRules.changes(OUT, GOING, true));
-        assertFalse(AttendanceRules.changes(GOING, GOING, true));
+        assertTrue(AttendanceRules.changes(null, GOING, SATURDAY, SATURDAY, true));
+        assertTrue(AttendanceRules.changes(null, OUT, SATURDAY, SATURDAY, true));
+        assertTrue(AttendanceRules.changes(GOING, OUT, SATURDAY, SATURDAY, true));
+        assertTrue(AttendanceRules.changes(OUT, GOING, SATURDAY, SATURDAY, true));
+        assertFalse(AttendanceRules.changes(GOING, GOING, SATURDAY, SATURDAY, true));
+    }
+
+    @Test
+    void aTapForAnotherNightIsNeverTakenAsAnAnswer() {
+        for (var current : new AttendanceService.Reply[] {null, OUT, GOING}) {
+            NotSaved moved = notSaved(current, GOING, THURSDAY, true);
+            assertEquals(current, moved.saved());
+            assertEquals(SATURDAY, moved.gameNight());
+            assertTrue(moved.open(), "They can answer again for the new night");
+            assertTrue(moved.getMessage().contains("Saturday, December 19"), moved.getMessage());
+        }
+        assertFalse(notSaved(GOING, GOING, THURSDAY, false).open(), "Moved and closed is closed");
     }
 
     @Test
     void aLateChangeReportsTheAnswerThatStands() {
-        assertEquals(GOING, closed(GOING, OUT).saved());
-        assertNull(closed(null, GOING).saved());
-        assertFalse(AttendanceRules.changes(GOING, GOING, false), "Repeating it is not late");
+        NotSaved late = notSaved(GOING, OUT, SATURDAY, false);
+        assertEquals(GOING, late.saved());
+        assertFalse(late.open());
+        assertNull(notSaved(null, GOING, SATURDAY, false).saved());
+        assertFalse(
+                AttendanceRules.changes(GOING, GOING, SATURDAY, SATURDAY, false),
+                "Repeating it is not late");
     }
 
-    private static AnswersClosed closed(
-            AttendanceService.Reply current, AttendanceService.Reply choice) {
+    /** The game is on Saturday. */
+    private static NotSaved notSaved(
+            AttendanceService.Reply current,
+            AttendanceService.Reply choice,
+            LocalDate shownNight,
+            boolean open) {
         return assertThrows(
-                AnswersClosed.class, () -> AttendanceRules.changes(current, choice, false));
+                NotSaved.class,
+                () -> AttendanceRules.changes(current, choice, shownNight, SATURDAY, open));
     }
 }
