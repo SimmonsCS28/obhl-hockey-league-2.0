@@ -1,0 +1,75 @@
+.pay-wrap {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: clamp(22px, 5vw, 56px) 20px 80px;
+    color: #f7fafc;
+    font: 16px/1.5 var(--obi-font-body);
+}
+.pay-wrap a { color: var(--obi-accent); text-underline-offset: 4px; }
+.pay-title-row, .pay-row, .pay-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.pay-title-row { margin-top: 12px; }
+.pay-row { justify-content: space-between; }
+.pay-wrap h1, .pay-wrap h2, .pay-wrap h3 { font-family: var(--obi-font-display); margin: 0; line-height: 1.15; }
+.pay-wrap h1 { font-size: clamp(32px, 5vw, 48px); font-style: italic; }
+.pay-wrap h2 { font-size: 25px; }
+.pay-wrap h3 { font-size: 22px; margin: 10px 0 12px; }
+.pay-wrap p { color: #c3cfda; margin: 10px 0 16px; }
+.pay-wrap small { display: block; color: #b1c3d2; font-size: 14px; }
+.pay-wrap [role=alert] { color: #ffb4ae; }
+.pay-wrap [role=status]:empty { margin: 0; }
+.pay-columns { display: grid; grid-template-columns: 1fr 1.1fr; gap: 32px; margin-top: 34px; }
+.pay-wrap article {
+    background: var(--obi-bg-card);
+    border: 1px solid #33404d;
+    border-radius: 14px;
+    margin-top: 14px;
+    padding: 20px;
+    scroll-margin-top: 110px;
+}
+.pay-wrap strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.pay-badge {
+    background: #382b15;
+    color: #ffcd74;
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+.pay-paid { background: #15382c; color: #95efc5; }
+.pay-failed, .pay-expired { background: #432728; color: #ffb9af; }
+.pay-wrap button {
+    width: auto;
+    min-height: 44px;
+    border: 1px solid #627282;
+    border-radius: 8px;
+    padding: 8px 14px;
+    color: #fff;
+    background: transparent;
+    font: 600 15px var(--obi-font-body);
+    cursor: pointer;
+}
+.pay-wrap .pay-primary { background: var(--obi-accent); color: #101214; border-color: transparent; }
+.pay-wrap button:hover { border-color: #fff; }
+.pay-wrap button:disabled { opacity: .6; cursor: wait; }
+.pay-wrap details { margin: 12px 0; }
+.pay-wrap summary { padding: 10px 0; cursor: pointer; color: #c3cfda; }
+.pay-wrap :focus-visible { outline: 2px solid #9be0ff; outline-offset: 4px; }
+.pay-wrap h2 { scroll-margin-top: 110px; }
+@media (max-width: 730px) {
+    .pay-columns { grid-template-columns: minmax(0,1fr); }
+    .pay-wrap article { padding: 16px; }
+}
+/* Keep the shared header usable when the wider fallback font loads offline. */
+@media (max-width: 440px) {
+    .obi-public-layout:has(.pay-wrap) .obi-header-inner { gap: 8px; }
+    .obi-public-layout:has(.pay-wrap) .obi-brand { gap: 6px; }
+    .obi-public-layout:has(.pay-wrap) .obi-brand-logo { width: 78px; height: auto; }
+    .obi-public-layout:has(.pay-wrap) .obi-wordmark-top { font-size: 16px; }
+    .obi-public-layout:has(.pay-wrap) .obi-wordmark-sub { font-size: 10px; letter-spacing: 2px; }
+}
+@media (min-width: 1401px) and (max-width: 1600px) {
+    .obi-public-layout:has(.pay-wrap) .obi-wordmark { display: none; }
+}
+.pay-wrap .pay-hosted { margin: 14px 12px 10px 0; }
