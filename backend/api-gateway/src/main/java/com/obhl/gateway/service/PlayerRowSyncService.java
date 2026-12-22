@@ -8,12 +8,14 @@ import java.util.Objects;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.obhl.gateway.config.RestTemplateConfig;
+import com.obhl.gateway.observability.Correlation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
@@ -41,7 +43,11 @@ public class PlayerRowSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(PlayerRowSyncService.class);
 
-    private final RestTemplate restTemplate = new RestTemplate(new HttpComponentsClientHttpRequestFactory());
+    private final RestTemplate restTemplate;
+
+    public PlayerRowSyncService(@Nullable Correlation correlation) {
+        this.restTemplate = RestTemplateConfig.proxyClient(correlation);
+    }
 
     @Value("${stats.service.url:http://localhost:8003}")
     private String statsServiceUrl;

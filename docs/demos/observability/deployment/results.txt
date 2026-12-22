@@ -1,0 +1,26 @@
+$ python3 rehearsal.py attach
+[  6.6s] Existing application returned HTTP 200. Only its gateway is on the private scrape bridge.
+[ 14.3s] Anonymous dashboard access denied (401). Reviewer login accepted.
+[ 41.1s] App network reached the league API but could not connect to the metrics port.
+[ 41.3s] Private scrape healthy. Both provisioned dashboards, 11 queries and five rules verified.
+[ 71.1s] Synthetic schedule clicks increased from 0 to 1. Saved the exact scrape time.
+[ 71.3s] All 64 gateway-to-league probes returned HTTP 200
+[ 71.3s] Monitoring attached. Sign in locally at http://127.0.0.1:18230 as reviewer.
+Running app services: db, gateway, league
+GET /api/v1/seasons -> 200
+
+$ python3 rehearsal.py recreate
+[  1.5s] Replaced all three monitoring containers. Checking the original historical sample.
+[  7.6s] Anonymous dashboard access denied (401). Reviewer login accepted.
+[ 23.4s] App network reached the league API but could not connect to the metrics port.
+[ 23.6s] Private scrape healthy. Both provisioned dashboards, 11 queries and five rules verified.
+[ 23.8s] The exact pre-replacement sample survived in the metrics volume. Gateway identity and start time match.
+[ 23.8s] All 24 gateway-to-league probes returned HTTP 200
+Running app services: db, gateway, league
+GET /api/v1/seasons -> 200
+
+$ python3 rehearsal.py rollback
+[  1.0s] All 2 gateway-to-league probes returned HTTP 200
+[  1.0s] Removed the rehearsal tier, temporary metrics and login. The original gateway is still running.
+Running app services: db, gateway, league
+GET /api/v1/seasons -> 200
