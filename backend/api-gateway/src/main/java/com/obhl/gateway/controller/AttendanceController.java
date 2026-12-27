@@ -3,8 +3,10 @@ package com.obhl.gateway.controller;
 import com.obhl.gateway.service.AttendanceService;
 import com.obhl.gateway.service.AttendanceService.Answer;
 import com.obhl.gateway.service.AttendanceService.GameDay;
+import com.obhl.gateway.service.AttendanceService.LeagueSwitch;
 import com.obhl.gateway.service.AttendanceService.MyGame;
 import com.obhl.gateway.service.AttendanceService.NotSaved;
+import com.obhl.gateway.service.AttendanceService.TeamGames;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +27,8 @@ public class AttendanceController {
     private static final String MANAGES_TEAM =
             "@membershipService.canManageTeam(authentication.name,#teamId)";
 
+    public record Switch(Boolean on) {}
+
     private final AttendanceService attendance;
 
     public AttendanceController(AttendanceService attendance) {
@@ -40,6 +44,27 @@ public class AttendanceController {
     public MyGame answer(
             @PathVariable long gameId, @RequestBody Answer answer, Principal principal) {
         return attendance.answer(principal.getName(), gameId, answer);
+    }
+
+    @GetMapping("/teams/{teamId}/games")
+    @PreAuthorize(MANAGES_TEAM)
+    public TeamGames teamGames(@PathVariable long teamId) {
+        return attendance.teamGames(teamId);
+    }
+
+    @GetMapping("/leagues")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<LeagueSwitch> leagues() {
+        return attendance.leagues();
+    }
+
+    @PutMapping("/leagues/{code}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<LeagueSwitch> turn(
+            @PathVariable String code, @RequestBody Switch wanted, Principal principal) {
+        if (wanted.on() == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose on or off.");
+        return attendance.turn(principal.getName(), code, wanted.on());
     }
 
     @GetMapping("/games/{gameId}/teams/{teamId}")

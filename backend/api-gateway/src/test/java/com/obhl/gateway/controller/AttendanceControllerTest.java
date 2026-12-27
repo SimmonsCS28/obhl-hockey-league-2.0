@@ -48,6 +48,9 @@ class AttendanceControllerTest {
                         get(BASE + "/mine"),
                         reply(put(BASE + "/games/7/me"), "GOING"),
                         get(TEAM),
+                        get(BASE + "/teams/40/games"),
+                        get(BASE + "/leagues"),
+                        turn("true"),
                         reply(put(TEAM + "/players/3"), "OUT")))
             mvc.perform(request).andExpect(status().isUnauthorized());
         verifyNoInteractions(attendance);
@@ -57,8 +60,9 @@ class AttendanceControllerTest {
     void onlyThisTeamsManagerSeesOrAnswersForItsSkaters() throws Exception {
         when(memberships.canManageTeam("gm", 40)).thenReturn(true);
         for (String username : List.of("skater", "othergm")) {
-            mvc.perform(get(TEAM).with(user(username).roles("USER", "GM")))
-                    .andExpect(status().isForbidden());
+            for (String page : List.of(TEAM, BASE + "/teams/40/games"))
+                mvc.perform(get(page).with(user(username).roles("USER", "GM")))
+                        .andExpect(status().isForbidden());
             mvc.perform(
                             reply(put(TEAM + "/players/3"), "OUT")
                                     .with(user(username).roles("USER", "GM")))
@@ -67,9 +71,29 @@ class AttendanceControllerTest {
         verifyNoInteractions(attendance);
 
         mvc.perform(get(TEAM).with(user("gm"))).andExpect(status().isOk());
+        mvc.perform(get(BASE + "/teams/40/games").with(user("gm"))).andExpect(status().isOk());
         mvc.perform(reply(put(TEAM + "/players/3"), "OUT").with(user("gm")))
                 .andExpect(status().isOk());
         verify(attendance).answerFor("gm", 7, 40, 3, new Answer(Reply.OUT, THURSDAY));
+    }
+
+    @Test
+    void onlyAnAdminTurnsALeagueOnOrOff() throws Exception {
+        when(memberships.canManageTeam("gm", 40)).thenReturn(true);
+        for (String role : List.of("USER", "GM", "LEAGUE_ADMIN")) {
+            mvc.perform(get(BASE + "/leagues").with(user("gm").roles(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(turn("true").with(user("gm").roles(role))).andExpect(status().isForbidden());
+        }
+        var admin = user("boss").roles("ADMIN");
+        mvc.perform(turn("null").with(admin)).andExpect(status().isBadRequest());
+        verifyNoInteractions(attendance);
+
+        mvc.perform(get(BASE + "/leagues").with(admin)).andExpect(status().isOk());
+        mvc.perform(turn("true").with(admin)).andExpect(status().isOk());
+        mvc.perform(turn("false").with(admin)).andExpect(status().isOk());
+        verify(attendance).turn("boss", "C", true);
+        verify(attendance).turn("boss", "C", false);
     }
 
     @Test
@@ -132,6 +156,12 @@ class AttendanceControllerTest {
                 .andExpect(jsonPath("$.suspension.reason").value("MATCH_PENALTY"))
                 .andExpect(jsonPath("$.suspension.night").value("2026-12-17"))
                 .andExpect(jsonPath("$.suspension.games").isEmpty());
+    }
+
+    private static MockHttpServletRequestBuilder turn(String on) {
+        return put(BASE + "/leagues/C")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"on\":" + on + "}");
     }
 
     private static MockHttpServletRequestBuilder reply(

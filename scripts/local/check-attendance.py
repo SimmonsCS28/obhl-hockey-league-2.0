@@ -164,6 +164,14 @@ def build():
     return x
 
 
+def turn(x, league, on, token=None, status=200):
+    """Turn a league on or off as an admin. The answer lists every league as it is now."""
+    leagues = expect(f'/attendance/leagues/{league}', token or x.admin, 'PUT', {'on': on}, status)
+    if status == 200:
+        assert leagues == expect('/attendance/leagues', x.admin)
+        assert next(each for each in leagues if each['code'] == league)['on'] is on
+
+
 def own(x, game=None):
     return next((g for g in expect('/attendance/mine', x.skater) if g['gameId'] == (game or x.game)), None)
 
@@ -199,14 +207,40 @@ def going(x, game=None):
 
 def check_switches(x):
     """Off until a league is switched on, and one league's switch does not open another."""
-    page = night(x.game)
+    page, upcoming = night(x.game), f'/attendance/teams/{x.team}/games'
     assert expect('/attendance/mine', x.skater) == []
     tap(x, 'GOING', page, status=404)
-    sql("INSERT INTO app_settings(setting_key,setting_value) VALUES('attendance_league_ATT2','on')")
+    for token in (x.skater, x.manager, x.outsider):
+        expect('/attendance/leagues', token, status=403)
+        turn(x, 'ATT1', True, token, 403)
+    turn(x, 'ATT1', None, status=400)
+    turn(x, 'NOPE', True, status=400)
+    turn(x, 'ATT2', True)
     expect(x.ours, x.manager, status=404)
-    sql("INSERT INTO app_settings(setting_key,setting_value) VALUES('attendance_league_ATT1','on')")
-    assert own(x) == {'gameId': x.game, 'teamId': x.team, 'gameNight': page, 'open': True, 'suspension': None,
-                      'reply': None, 'going': 0, 'needed': 7}
+    assert expect(upcoming, x.manager) == {'on': False, 'games': []}
+    turn(x, 'ATT1', True)
+    mine = own(x)
+    assert mine.pop('startsAt').startswith(sql(f"SELECT to_char(game_date,'YYYY-MM-DD\"T\"HH24:MI') FROM games WHERE id={x.game}"))
+    assert mine == {'gameId': x.game, 'teamId': x.team, 'league': 'Attendance check 1', 'rink': None,
+                    'home': {'id': x.team, 'name': 'Attendance 1', 'color': None},
+                    'away': {'id': x.opponent, 'name': 'Attendance 2', 'color': None},
+                    'gameNight': page, 'open': True, 'suspension': None, 'reply': None, 'movedFrom': None, 'going': 0, 'needed': 7}
+    games = expect(upcoming, x.manager)
+    assert games['on'] and [(g['gameId'], g['opponent']) for g in games['games']] == [
+        (x.game, 'Attendance 2'), (x.following, 'Attendance 2')], games
+    expect(upcoming, x.rival, status=403)
+    expect(upcoming, x.skater, status=403)
+    # A postponed game leaves the manager's list. One without its opponent yet, as in the playoffs, stays.
+    sql(f"UPDATE games SET status='postponed' WHERE id={x.game}; UPDATE games SET away_team_id=NULL WHERE id={x.following}")
+    assert [(g['gameId'], g['opponent']) for g in expect(upcoming, x.manager)['games']] == [(x.following, None)]
+    assert own(x, x.following)['away'] is None
+    sql(f"UPDATE games SET status='scheduled' WHERE id={x.game}; UPDATE games SET away_team_id={x.opponent} WHERE id={x.following}")
+    # Turning it off hides it again and keeps the answers.
+    tap(x, 'OUT')
+    turn(x, 'ATT1', False)
+    assert expect(upcoming, x.manager) == {'on': False, 'games': []} and own(x) is None
+    turn(x, 'ATT1', True)
+    assert own(x)['reply'] == 'OUT'
 
 
 def check_who(x):
@@ -231,6 +265,7 @@ def check_who(x):
     view = expect(x.ours, x.manager)
     assert (view['team']['going'], view['opponent']['going'], len(view['skaters']), view['needed']) == (1, 0, 8, 7)
     assert view['gameNight'] == night(x.game) and listed(view, x.players['ATT1 goalie']) is None
+    assert (listed(view, x.player)['position'], listed(view, x.gm)['position']) == ('F', 'D')
     other = expect(x.theirs, x.rival)
     assert other['opponent']['going'] == 1 and listed(other, x.player) is None
     assert expect(x.ours, x.admin)['team']['going'] == 1
@@ -286,13 +321,14 @@ def check_moved(x):
     before = saved(x)
     move(x, 5, '19:00')
     assert own(x)['reply'] is None and going(x) == 0, 'A new night asks again'
+    assert own(x)['movedFrom'] == page, 'And says which night they answered for'
     for body in (tap(x, 'GOING', page, status=409), tap(x, 'OUT', page, by=x.manager, status=409)):
         assert body['reply'] is None and body['open'] and body['gameNight'] == night(x.game) != page
     assert saved(x) == before and going(x) == 0
     # Someone else already answered for the new night. The old page must not look as if it did.
     tap(x, 'GOING', by=x.manager)
     assert tap(x, 'GOING', page, status=409)['reply'] == 'GOING'
-    assert tap(x, 'OUT')['reply'] == 'OUT'
+    assert tap(x, 'OUT')['reply'] == 'OUT' and own(x)['movedFrom'] is None
     move(x, 2, '19:00')
 
 
@@ -378,6 +414,10 @@ def check_long_suspensions(x):
     listing = {s['playerId']: s for s in expect('/suspensions?league=ATT1', x.admin)}
     assert set(listing) == {x.player, three} and expect('/suspensions?league=ATT2', x.admin) == []
     assert (listing[three]['games'], listing[three]['over'], listing[three]['decidedByLeague']) == (None, False, False)
+    decide(4, x.player)
+    ruled = next(s for s in expect('/suspensions?league=ATT1', x.admin) if s['playerId'] == x.player)
+    assert (ruled['games'], ruled['ruleGames'], ruled['decidedByLeague']) == (4, 2, True), 'The rules stay on record'
+    decide(None, x.player)
     decide(1, three)  # the league's decision
     assert out(x, who=three) == ('MATCH_PENALTY', 1, 1) and out(x, x.following, three) is None and elsewhere() is None
     decide(0, three)
@@ -510,6 +550,8 @@ def check_late(x):
     for body in (tap(x, 'OUT', status=409), tap(x, 'OUT', by=x.manager, status=409)):
         assert body['reply'] == 'GOING' and body['open'] is False
     tap(x, 'GOING')
+    # The manager can still see who said what tonight, for a game that began just now.
+    assert x.game in [g['gameId'] for g in expect(f'/attendance/teams/{x.team}/games', x.manager)['games']]
     tap(x, 'OUT', by=x.rival, status=403)
     move(x, 1, '19:00')
     sql(f"UPDATE games SET status='postponed' WHERE id={x.game}")
