@@ -1,0 +1,141 @@
+/* Game attendance: the player's Going and Out, the GM's Game day list, and the admin's switches and
+   suspensions. Every class starts with attendance-, because no CSS in this app is scoped.
+   Going is always --obi-success and Out --obi-error, never the accent: holiday themes change that. */
+
+/* index.css sets height, padding, colors and an !important radius on every button. */
+.attendance-button {
+    height: auto;
+    padding: 0 16px;
+    border: 1.5px solid var(--attendance-line, rgba(157, 185, 205, 0.5));
+    border-radius: 9px !important;
+    background: #1b212a;
+    color: var(--obi-text);
+    font-family: var(--obi-font-display);
+    font-weight: 800;
+    font-size: 18px;
+    line-height: 1.15;
+    letter-spacing: 0.4px;
+    white-space: normal;
+}
+.attendance-button:hover { border-color: var(--attendance-line, rgba(157, 185, 205, 0.5)); }
+.attendance-button:disabled { cursor: default; }
+/* index.css also rings a button that was only tapped. Keep the ring for keyboards. */
+.attendance-button:focus:not(:focus-visible) { outline: none; }
+.attendance-button:focus-visible,
+.attendance-link:focus-visible,
+.attendance-club:focus-visible { outline: 3px solid var(--obi-icy); outline-offset: 2px; }
+
+.attendance-icon { flex: none; }
+.attendance-icon--busy { animation: attendance-turn 0.8s linear infinite; }
+@keyframes attendance-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .attendance-icon--busy { animation: none; } }
+
+.attendance-link { flex: none; display: grid; place-items: center; min-height: 44px; padding: 0 4px; font-family: var(--obi-font-display); font-weight: 700; font-size: 14px; letter-spacing: 0.8px; text-transform: uppercase; text-decoration: none; color: var(--obi-accent); }
+.attendance-link:hover { color: #fff; }
+.attendance-vs { font-family: var(--obi-font-body); font-weight: 600; font-size: 13px; color: #8e99a3; }
+.attendance-title { margin: 0; font-family: var(--obi-font-display); font-weight: 900; font-size: 20px; line-height: 1.2; letter-spacing: 0.4px; text-transform: uppercase; color: #fff; }
+
+/* ── Going and Out ── */
+.attendance-answers { display: flex; gap: 8px; }
+.attendance-answer { flex: 1 1 0; min-width: 0; height: 48px; gap: 8px; padding: 0 8px; font-size: 17px; --attendance-line: rgba(157, 185, 205, 0.55); }
+.attendance-answers--card { gap: 10px; }
+.attendance-answers--card .attendance-answer { height: 54px; font-size: 19px; }
+.attendance-answers--card .attendance-icon { width: 21px; height: 21px; }
+.attendance-answer--other { color: var(--obi-text-secondary); --attendance-line: rgba(157, 185, 205, 0.26); }
+.attendance-answer--busy { --attendance-line: var(--obi-text); }
+.attendance-answer--barred { border-style: dashed; background: transparent; color: #98a4ae; --attendance-line: rgba(157, 185, 205, 0.4); }
+.attendance-answer--chosen { color: #0b0c0f; }
+.attendance-answer--chosen.attendance-answer--going { background: var(--obi-success); --attendance-line: var(--obi-success); }
+.attendance-answer--chosen.attendance-answer--out { background: var(--obi-error); --attendance-line: var(--obi-error); }
+
+.attendance-note { display: flex; gap: 10px; padding: 11px 13px; border-radius: 9px; font-size: 14.5px; line-height: 1.4; color: var(--obi-text); background: rgba(232, 194, 106, 0.12); }
+.attendance-note .attendance-icon { color: var(--obi-warning); }
+.attendance-note--bad { background: rgba(224, 138, 138, 0.13); }
+.attendance-note--bad .attendance-icon { color: var(--obi-error); }
+
+/* ── Player: the next game ── */
+.attendance-next { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 40px; padding: 20px; border: 1px solid var(--obi-card-border); border-radius: 16px; background: linear-gradient(160deg, var(--obi-bg-card), #10141a); font-family: var(--obi-font-body); font-size: 15px; line-height: 1.4; color: var(--obi-text); }
+.attendance-next--asking { border-color: var(--obi-accent); border-color: color-mix(in srgb, var(--obi-accent) 60%, transparent); }
+.attendance-next-game { flex: 1 1 250px; min-width: 0; }
+.attendance-next-answer { flex: 1 1 280px; min-width: 0; max-width: 560px; }
+.attendance-next-answer .attendance-note { margin-bottom: 14px; }
+.attendance-matchup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 12px; font-family: var(--obi-font-display); font-weight: 700; font-size: 21px; line-height: 1.15; }
+.attendance-club { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 700; color: var(--obi-text); text-decoration: none; }
+a.attendance-club:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.attendance-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: var(--obi-ring-light); }
+.attendance-when { margin-top: 6px; color: var(--obi-icy); }
+.attendance-ask { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; margin-bottom: 10px; }
+.attendance-question { font-family: var(--obi-font-display); font-weight: 800; font-size: 21px; color: #fff; }
+.attendance-count { font-size: 14px; color: var(--obi-text-secondary); }
+.attendance-count strong { font-weight: 700; color: var(--obi-text); }
+.attendance-next-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 2px; font-size: 13.5px; color: #98a4ae; }
+
+/* ── Player: My Schedule ── */
+.attendance-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 14px; border-bottom: 1px solid rgba(157, 185, 205, 0.1); }
+.attendance-row:last-child { border-bottom: 0; }
+.attendance-row-game { flex: 999 1 240px; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.attendance-row-date { flex: none; width: 46px; padding-right: 10px; text-align: center; border-right: 1px solid var(--obi-card-border); }
+.attendance-row-day { font-family: var(--obi-font-display); font-weight: 800; font-size: 14px; letter-spacing: 1px; color: var(--obi-accent); }
+.attendance-row-night { font-size: 13px; white-space: nowrap; color: var(--obi-icy); }
+.attendance-row-info { flex: 1; min-width: 0; }
+.attendance-row-teams { font-family: var(--obi-font-display); font-weight: 700; font-size: 18px; line-height: 1.15; color: #fff; }
+.attendance-row-meta { margin-top: 3px; font-size: 13px; color: #98a4ae; }
+.attendance-row .attendance-answers { flex: 1 1 236px; }
+.attendance-row .attendance-note { flex: 1 1 100%; }
+.attendance-row .attendance-link { font-size: 13px; }
+/* Keeps a game with no buttons in line with the rest on a wide screen, and takes no room on a phone. */
+.attendance-row-gap { flex: 1 1 236px; }
+@media (max-width: 599px) { .attendance-row-gap { display: none; } }
+
+/* ── GM: Game day ── */
+.attendance-day { margin-bottom: 24px; scroll-margin-top: 80px; overflow: hidden; border: 1px solid var(--obi-card-border); border-radius: 16px; background: linear-gradient(160deg, var(--obi-bg-card), #10141a); font-family: var(--obi-font-body); font-size: 15px; line-height: 1.4; color: var(--obi-text); }
+.attendance-day-title { padding: 20px 20px 12px; }
+.attendance-day-line { margin: 0; padding: 14px 20px; }
+.attendance-day-line--closed { border-bottom: 1px solid rgba(157, 185, 205, 0.14); background: rgba(157, 185, 205, 0.07); }
+.attendance-day-body--waiting { opacity: 0.45; pointer-events: none; }
+.attendance-retry { height: 48px; margin-left: 8px; }
+
+.attendance-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: rgba(157, 185, 205, 0.35) transparent; padding: 0 20px 6px; }
+.attendance-chip { flex: none; flex-direction: column; align-items: flex-start; min-width: 88px; height: 56px; padding: 0 12px; background: var(--obi-bg-deep-card); font-family: var(--obi-font-body); font-weight: 400; font-size: 13px; line-height: 1.25; letter-spacing: 0; white-space: nowrap; color: var(--obi-text-secondary); --attendance-line: rgba(157, 185, 205, 0.24); }
+.attendance-chip strong { font-family: var(--obi-font-display); font-weight: 800; font-size: 16px; letter-spacing: 0.3px; color: #fff; }
+.attendance-chip[aria-pressed='true'] { background: #232b35; --attendance-line: var(--obi-text); }
+
+.attendance-headcount { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 48px; padding: 14px 20px 20px; border-bottom: 1px solid rgba(157, 185, 205, 0.14); }
+.attendance-ours { flex: 999 1 280px; min-width: 0; max-width: 560px; }
+.attendance-ours .attendance-when { margin-top: 0; }
+.attendance-ours-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 8px; }
+.attendance-ours-line strong { font-family: var(--obi-font-display); font-weight: 900; font-size: 52px; line-height: 0.9; font-variant-numeric: tabular-nums; color: #fff; }
+.attendance-ours-name { font-family: var(--obi-font-display); font-weight: 700; font-size: 21px; color: #fff; }
+.attendance-ours-left { margin-left: auto; white-space: nowrap; font-size: 14px; color: var(--obi-text-secondary); }
+.attendance-slots { display: flex; gap: 5px; margin-top: 12px; }
+.attendance-slot { flex: 1; height: 10px; box-sizing: border-box; border: 1.5px solid rgba(157, 185, 205, 0.5); border-radius: 3px; }
+.attendance-slot--filled { border-color: var(--obi-success); background: var(--obi-success); }
+.attendance-theirs { flex: 1 1 170px; display: flex; align-items: baseline; gap: 9px; color: var(--obi-text-secondary); }
+.attendance-theirs strong { font-family: var(--obi-font-display); font-weight: 800; font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--obi-text); }
+
+.attendance-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); align-items: start; }
+.attendance-group { min-width: 0; }
+.attendance-group-title { display: flex; align-items: center; gap: 9px; margin: 0; padding: 16px 20px 8px; font-family: var(--obi-font-display); font-weight: 800; font-size: 17px; line-height: 1.4; letter-spacing: 0.4px; color: var(--obi-text); }
+.attendance-group-title span { font-variant-numeric: tabular-nums; color: #fff; }
+.attendance-group-title--out, .attendance-ghost--out { color: var(--obi-error); }
+.attendance-group-title--going, .attendance-ghost--going { color: var(--obi-success); }
+.attendance-group-title--suspended { color: var(--obi-warning); }
+.attendance-group-empty { margin: 0; padding: 2px 20px 16px; font-size: 14px; color: #98a4ae; }
+.attendance-ghost { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 20px; border-top: 1px solid rgba(157, 185, 205, 0.1); font-size: 14px; }
+.attendance-ghost:focus { outline: none; }
+
+.attendance-skater { border-top: 1px solid rgba(157, 185, 205, 0.1); }
+.attendance-skater--open { background: rgba(157, 185, 205, 0.08); }
+.attendance-skater--new { background: rgba(157, 185, 205, 0.05); }
+.attendance-skater-line { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 56px; box-sizing: border-box; padding: 8px 20px; text-align: left; }
+.attendance-button.attendance-skater-line { border: 0; border-radius: 0 !important; background: transparent; font-family: var(--obi-font-body); font-weight: 400; font-size: 14px; line-height: 1.3; letter-spacing: 0; }
+.attendance-button.attendance-skater-line:focus-visible { outline-offset: -3px; }
+.attendance-skater-line .attendance-icon { color: var(--obi-icy); }
+.attendance-number { flex: none; width: 26px; text-align: right; font-family: var(--obi-font-display); font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; color: var(--obi-icy); }
+.attendance-who { flex: 1; min-width: 0; }
+.attendance-name { display: block; font-family: var(--obi-font-display); font-weight: 700; font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; color: #fff; }
+.attendance-detail { display: block; font-size: 13px; color: #98a4ae; }
+.attendance-tag { flex: none; max-width: 40%; text-align: right; font-size: 13px; color: var(--obi-text-secondary); }
+.attendance-skater-answer { padding: 2px 20px 16px; }
+.attendance-skater-answer .attendance-answer { height: 50px; }
+.attendance-skater-answer .attendance-note, .attendance-skater-answer .attendance-detail { margin: 10px 0 0; }

@@ -1,6 +1,6 @@
 # Game attendance on the real site: plan
 
-**Status:** proposed 2026-12-16. Cole accepted the four recommended answers on 2026-12-18. Step 1 was built on 2026-12-22. Only the first league is still to be picked, at rollout.
+**Status:** proposed 2026-12-16. Cole accepted the four recommended answers on 2026-12-18. Step 1 was built on 2026-12-22 and step 2 on 2026-12-26. Only the first league is still to be picked, at rollout.
 **Builds on:** the demo merged in #131 (`prototypes/game-attendance`) and the identity model from #83.
 **Issues:** #120 (attendance), #119 (tracking).
 
@@ -127,10 +127,13 @@ These sit under `/api/v1/attendance`, **not** `/api/v1/games`. Every `GET` under
 
 | Request | Who | Result |
 | --- | --- | --- |
-| `GET /attendance/mine` | Signed-in skater | Their scheduled games from today on, in every league: own answer, team headcount, open or closed |
+| `GET /attendance/mine` | Signed-in skater | Their scheduled games from today on, in every league: both teams, time and rink, own answer, team headcount, open or closed. `movedFrom` is the night they answered for, when the game has moved since |
 | `PUT /attendance/games/{gameId}/me` | Signed-in skater on either team | Saves their answer |
+| `GET /attendance/teams/{teamId}/games` | That team's GM, league admin, admin | Whether attendance is on for the team's league, and its games from today on |
 | `GET /attendance/games/{gameId}/teams/{teamId}` | That team's GM, league admin, admin | Both headcounts, and names and answers for this team only |
 | `PUT /attendance/games/{gameId}/teams/{teamId}/players/{playerId}` | Same | Saves an answer for that player |
+| `GET /attendance/leagues` | Admin | Every league, and whether attendance is on |
+| `PUT /attendance/leagues/{code}` | Admin | Turns attendance on or off for that league |
 | `GET` and `POST /auth/attendance` | Anyone with the emailed link | Shows or saves one player's answer for one game |
 
 - Every game comes with `gameNight`, its Central date. Both `PUT`s must send back the `gameNight` the page was showing, with the reply. A new time on the same night is fine. If the game has moved to another night, nothing is saved.
@@ -151,16 +154,18 @@ One job runs every 30 seconds:
 - Check again just before sending. Skip a reminder if the player has answered or is suspended, and a late-Out alert if they are back to Going or the game has started.
 - Retry a failed email three times, then mark it `FAILED`.
 - After a restart, unsent reminders still go out that day, up to midnight.
-- Show "No email on file" on the GM's list for players who cannot be reminded.
+- Show "No email on file" on the GM's list for players who cannot be reminded, and add the per-league email switch.
 
 ## Screens
 
-- **Player, My Week:** Going and Out on the **Your Next Game** card, and on each row of **My Schedule**. A player in several leagues sees all their games there already.
-- **GM, Team Management:** a **Game day** card above the roster, opening on the next game: both headcounts, then players grouped into No reply, Out and Going, each with a count. Tap a player to answer for them.
-- **Email link:** a small page like `/shift-confirm`.
-- **Admin:** per-league switches for attendance and for its emails, both off at first, and a list of suspensions where the league records its decisions.
+Designed first, then approved by Cole on 2026-12-26. The brief is `GAME_ATTENDANCE_SCREENS_HANDOFF.md`.
 
-Use the demo's look and wording. Buttons stay at least 48px tall, and nothing scrolls sideways at 320px. No file in `frontend/src` uses `attendance` in a class name yet, so that prefix is free.
+- **Player, dashboard:** a **Your next game** card at the top of the page with Going and Out, so it is on screen when the page opens on a phone. Every row of **My Schedule** has the same two buttons. A player in several leagues sees all their games.
+- **GM, Team Management:** a **Game day** card above the roster, opening on the next game: both headcounts, then players grouped into No reply, Out, Going and Suspended, each with a count. Tap a player to answer for them.
+- **Admin, Attendance:** one switch per league, off at first, and the list of suspensions, where an admin records what the league decided. A second suspension shows as out for the rest of the season. A match penalty or a fight waits under "Needs a decision".
+- **With the emails (step 3):** a small page like `/shift-confirm` for the emailed link, a second switch per league for its emails, and "No email on file" on the GM's list.
+
+A league with attendance off looks exactly as it did before. Buttons are at least 48px tall, and nothing here scrolls sideways at 320px. Classes start with `attendance-`.
 
 ## Build order
 
@@ -174,9 +179,9 @@ To check it on the local fictional fixture: `python3 scripts/local/check-attenda
 
 ### 2. Player and GM screens
 
-Add the dashboard buttons, the Game day card, the admin switches and the suspension list.
+**Built 2026-12-26.** The player and GM parts are in `frontend/src/components/attendance`, the admin page is `AttendanceAdmin`, and all of the wording is in `utils/attendance.js` with its own tests. No migration.
 
-Done when a test player and a test GM can do everything above on a local copy at phone and desktop size, including a page left open past puck drop.
+Checked on a local copy with made-up people at 320, 390 and 1280px: every answer and suspension state, a tap that is not saved, a page left open past the start or while the game moves, a player in two leagues, a goalie who is a GM, and the same pages with attendance off compared with the live version.
 
 ### 3. Emails
 

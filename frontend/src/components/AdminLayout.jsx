@@ -14,6 +14,7 @@ const NAV = [
     { id: 'livescore', label: 'Live Score Entry' },
     { id: 'gamemgmt', label: 'Game Management' },
     { id: 'assignments', label: 'Assignments' },
+    { id: 'attendance', label: 'Attendance' },
     { id: 'standings', label: 'Standings' },
     { group: 'League Setup' },
     { route: '/admin/schedule', label: 'Schedule' },
@@ -89,6 +90,7 @@ function AdminLayout({ children, activeTab }) {
         : activeItem?.id === 'livescore' ? 'Live game scoring'
         : activeItem?.id === 'gamemgmt' ? 'Box-score editor for completed games'
         : activeItem?.id === 'assignments' ? 'Assign goalies, referees and scorekeepers'
+        : activeItem?.id === 'attendance' ? 'Who sees Going and Out, and who is suspended'
         : activeItem?.id === 'staffpay' ? 'Referee and scorekeeper pay for the season'
         : activeItem?.id === 'holidays' ? 'Holiday dress-up for the public site'
         : activeItem?.id === 'tournament' ? 'Configure the annual tournament'
