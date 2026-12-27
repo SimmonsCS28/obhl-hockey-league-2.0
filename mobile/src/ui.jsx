@@ -13,7 +13,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { resolveTeamColor } from '../../frontend/src/constants/teamColors.js';
-import { rinkLabel } from './hockey.mjs';
+import { isUnscored, rinkLabel } from './hockey.mjs';
 import { fmtGameDateTime } from '../../frontend/src/utils/gameTime';
 import { color, font } from './theme.mjs';
 
@@ -232,7 +232,15 @@ export function GameCard({ game, featured = false, detail = false }) {
   const navigation = useNavigation();
   const live = game.status === 'in_progress',
     final = game.status === 'completed';
-  const state = live ? 'Live' : final ? 'Final' : game.status === 'scheduled' ? '' : game.status;
+  const state = live
+    ? 'Live'
+    : final
+      ? 'Final'
+      : isUnscored(game)
+        ? 'No score recorded'
+        : game.status === 'scheduled'
+          ? ''
+          : game.status;
   const content = (
     <>
       <View style={s.row}>

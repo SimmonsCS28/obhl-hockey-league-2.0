@@ -21,6 +21,7 @@
 /frontend/src/*
 !/frontend/src/utils
 /frontend/src/utils/*
+!/frontend/src/utils/currentWeek.js
 !/frontend/src/utils/gameTime.js
 !/frontend/src/utils/leagueSelection.js
 !/frontend/src/utils/standings.js

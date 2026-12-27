@@ -2,6 +2,7 @@ import { DomUtils, parseDocument } from 'htmlparser2';
 import { leaguePriority } from '../../frontend/src/utils/leagueSelection.js';
 import { sortByStandings } from '../../frontend/src/utils/standings.js';
 import { parseGameDate } from '../../frontend/src/utils/gameTime.js';
+import { isPastGameDay } from '../../frontend/src/utils/currentWeek.js';
 import { resolveTeamColor } from '../../frontend/src/constants/teamColors.js';
 import { demo } from './demo.mjs';
 
@@ -146,11 +147,15 @@ export async function gameById(base, id, signal) {
   return namedGame(game, new Map(teams.map((t) => [t.id, t])));
 }
 
+// Some games never get a score, and past seasons have many. Use the website's rule for when their day is over.
+export const isUnscored = (game) => game.status === 'scheduled' && isPastGameDay(game);
+
 export function sections(games) {
   return [
     { title: 'Live', data: games.filter((g) => g.status === 'in_progress') },
-    { title: 'Upcoming', data: games.filter((g) => g.status === 'scheduled') },
+    { title: 'Upcoming', data: games.filter((g) => g.status === 'scheduled' && !isUnscored(g)) },
     { title: 'Final scores', data: games.filter((g) => g.status === 'completed').reverse() },
+    { title: 'No score recorded', data: games.filter(isUnscored).reverse() },
     {
       title: 'Schedule updates',
       data: games.filter((g) => !['in_progress', 'scheduled', 'completed'].includes(g.status)),
