@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { resolveTeamColor } from '../../constants/teamColors';
 import { WORD } from '../../utils/attendance';
 import './attendance.css';
 
@@ -10,6 +12,7 @@ const PATHS = {
     alert: 'M12 7v6M12 17v.01M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18',
     down: 'M6 9l6 6 6-6',
     up: 'M6 15l6-6 6 6',
+    next: 'M9 6l6 6-6 6',
     minus: 'M5 12h14',
     plus: 'M5 12h14M12 5v14',
 };
@@ -21,6 +24,12 @@ export function Icon({ name, size = 18, weight = 2.4 }) {
             <path d={PATHS[name]} />
         </svg>
     );
+}
+
+export function Club({ club, link = true }) {
+    if (!club) return <span className="attendance-club">TBD</span>;
+    const name = <><span className="attendance-dot" style={{ background: resolveTeamColor(club.color) }} />{club.name}</>;
+    return link ? <Link className="attendance-club" to={`/teams/${club.id}`}>{name}</Link> : <span className="attendance-club">{name}</span>;
 }
 
 const CHOICES = [['GOING', 'check'], ['OUT', 'cross']];

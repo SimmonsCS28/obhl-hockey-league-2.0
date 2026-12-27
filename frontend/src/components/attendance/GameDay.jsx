@@ -137,7 +137,7 @@ export default function GameDay({ teamId, myPlayerId, playerAnswers = 0, onAnswe
                                 {!people.length && !ghost && <p className="attendance-group-empty">{group.empty}</p>}
                                 {people.map(skater => (
                                     <Skater key={skater.playerId} skater={skater} me={skater.playerId === myPlayerId} locked={!day.open}
-                                        night={day.gameNight} open={open === skater.playerId} justNow={moved?.skater.playerId === skater.playerId}
+                                        emails={day.emails} night={day.gameNight} open={open === skater.playerId} justNow={moved?.skater.playerId === skater.playerId}
                                         landing={moved?.from === 'SUSPENDED' && moved.skater.playerId === skater.playerId ? landing : null}
                                         saving={saving?.playerId === skater.playerId ? saving.choice : null}
                                         result={result?.kind === 'failed' && result.playerId === skater.playerId ? result : null}
@@ -173,15 +173,18 @@ function Headcount({ game, day }) {
     );
 }
 
-function Skater({ skater, me, locked, night, open, justNow, landing, saving, result, game, onToggle, onAnswer }) {
+function Skater({ skater, me, locked, emails, night, open, justNow, landing, saving, result, game, onToggle, onAnswer }) {
     const { suspension, reply, answeredVia } = skater;
     const tag = justNow ? 'Just now' : suspension ? suspensionTag(suspension) : reply ? VIA[answeredVia] : locked ? '' : 'Answer';
+    const position = positionText(skater.position);
+    // The reminder can't reach them, so asking is up to the GM.
+    const unreachable = emails && !locked && !reply && !skater.hasEmail;
     const row = <>
         <span className="attendance-number">{skater.jerseyNumber ?? '–'}</span>
         <span className="attendance-who">
             <span className="attendance-name">{fullName(skater)}{me && ' (you)'}</span>
             <span className="attendance-detail">
-                {suspension ? `${reasonText(suspension.reason)}, ${shortNight(suspension.night)}${reply === 'OUT' ? ' · Said Out' : ''}` : positionText(skater.position)}
+                {suspension ? `${reasonText(suspension.reason)}, ${shortNight(suspension.night)}${reply === 'OUT' ? ' · Said Out' : ''}` : [position, unreachable && 'No email on file'].filter(Boolean).join(' · ')}
             </span>
         </span>
         <span className="attendance-tag">{tag}</span>

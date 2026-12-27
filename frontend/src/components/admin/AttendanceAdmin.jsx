@@ -39,20 +39,39 @@ export default function AttendanceAdmin() {
     );
 }
 
-function Switches({ leagues, setLeagues, load }) {
-    const [asking, setAsking] = useState(null);
-    const [saving, setSaving] = useState(null); // league code
-    const [problem, setProblem] = useState(null); // { code, text }
+// The two switches each league has. `key` is where its state is in what the API sends.
+const SWITCHES = [
+    {
+        key: 'on', label: 'Attendance', save: api.setLeagueAttendance, state: on => on ? 'Players can answer' : 'Hidden from everyone',
+        confirm: ({ name, on, emails }) => on
+            ? [`${name} players and GMs stop seeing attendance right away.`, `Answers already saved are kept.${emails ? ' Emails turn off too.' : ''}`]
+            : [`${name} players see Going and Out for their upcoming games right away, and GMs see who’s coming.`, 'No emails go out until you turn on Emails.'],
+    },
+    {
+        key: 'emails', label: 'Emails', save: api.setLeagueAttendanceEmails, state: on => on ? 'Reminders and GM alerts go out' : 'No emails go out',
+        confirm: ({ name, emails }) => emails
+            ? [`${name} stops getting reminders and GM alerts right away.`, 'Players can still answer on the site.']
+            : [`Real emails start going out: reminders to ${name} players who haven’t answered, and alerts to their GMs.`,
+                'Reminders go out from 10 AM the day before a game. GMs hear when a player goes Out in the last 3 hours.'],
+    },
+];
 
-    async function turn({ code, name, on }) {
-        setAsking(null); setSaving(code); setProblem(null);
+function Switches({ leagues, setLeagues, load }) {
+    const [asking, setAsking] = useState(null); // { league, kind }
+    const [saving, setSaving] = useState(null); // league code and which switch
+    const [problem, setProblem] = useState(null); // { id, text }
+
+    async function turn({ league, kind: { key, label, save } }) {
+        const { code, name, [key]: on } = league;
+        const id = `${code}-${key}`;
+        setAsking(null); setSaving(id); setProblem(null);
         try {
-            setLeagues(await api.setLeagueAttendance(code, !on));
+            setLeagues(await save(code, !on));
         } catch {
             // It may have been saved before the connection dropped, so look before saying it was not.
             const list = await load().catch(() => null);
-            if (list?.find(l => l.code === code)?.on !== !on) {
-                setProblem({ code, text: `Couldn't turn ${on ? 'off' : 'on'} attendance for ${name}. ${list ? `It's still ${on ? 'on' : 'off'}. Try again.` : 'Reload the page to see where it stands.'}` });
+            if (list?.find(l => l.code === code)?.[key] !== !on) {
+                setProblem({ id, text: `Couldn't turn ${on ? 'off' : 'on'} ${label.toLowerCase()} for ${name}. ${list ? `${key === 'on' ? "It's" : "They're"} still ${on ? 'on' : 'off'}. Try again.` : 'Reload the page to see where it stands.'}` });
             }
         }
         setSaving(null);
@@ -62,36 +81,48 @@ function Switches({ leagues, setLeagues, load }) {
         <section className="attendance-panel" aria-label="Attendance switches">
             <div className="attendance-panel-head">
                 <h2 className="attendance-panel-title">Turn attendance on or off</h2>
-                <p>Players mark Going or Out for their games, and GMs see who’s coming. Each league has its own switch, and a change takes effect right away.</p>
+                <p>Players mark Going or Out for their games, and GMs see who’s coming. Each league has its own switches, and a change takes effect right away.</p>
             </div>
-            {leagues.map(league => {
-                const busy = saving === league.code;
-                return (
-                    <div key={league.code} className="attendance-league">
-                        <h3 className="attendance-league-name">{league.name}</h3>
-                        <div className="attendance-league-setting">
-                            <button type="button" role="switch" aria-checked={league.on} aria-label={`Attendance for ${league.name}`} aria-busy={busy}
-                                className={`attendance-button attendance-switch${league.on ? ' attendance-switch--on' : ''}`}
-                                onClick={() => { if (!saving) { setProblem(null); setAsking(league); } }}>
-                                <span className="attendance-switch-track" aria-hidden="true">
-                                    <span className="attendance-switch-knob">{busy ? <Icon name="busy" size={15} weight={3.4} /> : league.on && <Icon name="check" size={15} weight={3.4} />}</span>
-                                </span>
-                                <span>
-                                    <span className="attendance-switch-word">{busy ? 'Attendance' : `Attendance: ${league.on ? 'On' : 'Off'}`}</span>
-                                    <span className="attendance-muted">{busy ? `Turning ${league.on ? 'off' : 'on'}…` : league.on ? 'Players can answer' : 'Hidden from everyone'}</span>
-                                </span>
-                            </button>
-                            {problem?.code === league.code && <Note tone="bad" text={problem.text} />}
-                        </div>
+            {leagues.map(league => (
+                <div key={league.code} className="attendance-league">
+                    <h3 className="attendance-league-name">{league.name}</h3>
+                    <div className="attendance-league-settings">
+                        {SWITCHES.map(kind => {
+                            const id = `${league.code}-${kind.key}`;
+                            return <Switch key={id} league={league} kind={kind} busy={saving === id} problem={problem?.id === id && problem.text}
+                                onAsk={() => { if (!saving) { setProblem(null); setAsking({ league, kind }); } }} />;
+                        })}
                     </div>
-                );
-            })}
-            {asking && <Confirm league={asking} onYes={() => turn(asking)} onCancel={() => setAsking(null)} />}
+                </div>
+            ))}
+            {asking && <Confirm {...asking} onYes={() => turn(asking)} onCancel={() => setAsking(null)} />}
         </section>
     );
 }
 
-function Confirm({ league: { name, on }, onYes, onCancel }) {
+function Switch({ league, kind: { key, label, state }, busy, problem, onAsk }) {
+    const on = league[key];
+    const blocked = key === 'emails' && !league.on;
+    return (
+        <div className="attendance-league-setting">
+            <button type="button" role="switch" aria-checked={on} aria-label={`${label} for ${league.name}`} aria-busy={busy} disabled={blocked}
+                className={`attendance-button attendance-switch${on ? ' attendance-switch--on' : ''}`} onClick={onAsk}>
+                <span className="attendance-switch-track" aria-hidden="true">
+                    <span className="attendance-switch-knob">{busy ? <Icon name="busy" size={15} weight={3.4} /> : on && <Icon name="check" size={15} weight={3.4} />}</span>
+                </span>
+                <span>
+                    <span className="attendance-switch-word">{busy ? label : `${label}: ${on ? 'On' : 'Off'}`}</span>
+                    <span className="attendance-muted">{busy ? `Turning ${on ? 'off' : 'on'}…` : blocked ? 'Turn on attendance first' : state(on)}</span>
+                </span>
+            </button>
+            {problem && <Note tone="bad" text={problem} />}
+        </div>
+    );
+}
+
+function Confirm({ league, kind, onYes, onCancel }) {
+    const on = league[kind.key];
+    const [what, more] = kind.confirm(league);
     const dialog = useRef(null);
     // The browser keeps the keyboard inside, and puts it back on the switch if the box is closed before it is removed.
     useLayoutEffect(() => {
@@ -101,12 +132,11 @@ function Confirm({ league: { name, on }, onYes, onCancel }) {
     }, []);
     return (
         <dialog ref={dialog} className="attendance-confirm" aria-labelledby="attendance-confirm-title" onCancel={e => { e.preventDefault(); onCancel(); }}>
-            <h2 id="attendance-confirm-title">Turn {on ? 'off' : 'on'} attendance for {name}?</h2>
-            <p>{on ? `${name} players and GMs stop seeing attendance right away.`
-                : `${name} players see Going and Out for their upcoming games right away, and GMs see who’s coming.`}</p>
-            <p className="attendance-confirm-more">{on ? 'Answers already saved are kept.' : 'No emails go out.'}</p>
+            <h2 id="attendance-confirm-title">Turn {on ? 'off' : 'on'} {kind.label.toLowerCase()} for {league.name}?</h2>
+            <p>{what}</p>
+            <p className="attendance-confirm-more">{more}</p>
             <div className="attendance-actions">
-                <button type="button" className="attendance-button attendance-main" onClick={onYes}>Turn {on ? 'off' : 'on'} for {name}</button>
+                <button type="button" className="attendance-button attendance-main" onClick={onYes}>Turn {on ? 'off' : 'on'} for {league.name}</button>
                 <button type="button" className="attendance-button attendance-cancel" onClick={onCancel}>Cancel</button>
             </div>
         </dialog>

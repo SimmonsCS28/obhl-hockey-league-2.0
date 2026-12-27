@@ -1,6 +1,6 @@
 # Game attendance on the real site: plan
 
-**Status:** proposed 2026-12-16. Cole accepted the four recommended answers on 2026-12-18. Step 1 was built on 2026-12-22 and step 2 on 2026-12-26. Only the first league is still to be picked, at rollout.
+**Status:** proposed 2026-12-16. Cole accepted the four recommended answers on 2026-12-18. Step 1 was built on 2026-12-22, step 2 on 2026-12-26 and step 3 on 2026-12-27. Only the first league is still to be picked, at rollout.
 **Builds on:** the demo merged in #131 (`prototypes/game-attendance`) and the identity model from #83.
 **Issues:** #120 (attendance), #119 (tracking).
 
@@ -52,10 +52,10 @@ Everything goes in **api-gateway**, next to teams, accounts and email. The one c
 | Which league a request belongs to | `LeagueScopeResolver` reads `/games/{id}` anywhere in the path |
 | Email | `EmailService`, with Reply-To set to the person the email is about |
 | Emailed links without sign-in | the `/shift-confirm` page and `/api/v1/auth/**` |
-| On/off settings | `AppSettingsService`, one key per league: `attendance_league_<CODE>` = `on` |
+| On/off settings | `app_settings`, two keys per league: `attendance_league_<CODE>` and `attendance_emails_<CODE>` = `on` |
 | Central time | `utils/gameTime.js` in the frontend |
 
-**New to this codebase:** a background job. Nothing in the backend runs on a timer today. league-service has Spring scheduling switched on but no jobs, and api-gateway does not have it on.
+**New to this codebase:** a background job, the first thing in the backend that runs on a timer. It is `AttendanceEmailService` in api-gateway.
 
 ### Who is on the list
 
@@ -110,14 +110,16 @@ Including the team means a player traded to the opponent before a game starts ag
 
 **`penalty_tracking`** gains five columns (migration 081): `suspension_reason` and `suspended_games` for what the rules say, and `ruled_games`, `ruled_by` and `ruled_at` for what the league decided. A reason with no number of games lasts until the league decides.
 
-**`attendance_emails`** (step 3, with its own migration): one row per email, written before it is sent.
+**`attendance_emails`** (migration 082): one row per email, written before it is sent.
 
 | Column | Notes |
 | --- | --- |
 | `kind` | `REMINDER`, `LATE_OUT` or `BACK_IN` (decision 3). |
-| `game_id`, `game_night`, `about_player_id`, `to_player_id` | One reminder per player, game and night, enforced by a unique index. |
-| `status`, `attempts`, `sent_at` | `PENDING`, `SENT`, `FAILED` or `SKIPPED`. |
-| `token_hash`, `token_expires_at` | For the reminder's answer link (decision 1). Expires at puck drop. |
+| `game_id`, `game_night`, `about_player_id` | One reminder per player, game and night, enforced by a unique index. |
+| `to_person_id`, `answered_at` | For an alert: which GM, and which answer it is about. One alert per answer and GM, by the same index. Empty for a reminder. |
+| `status`, `attempts`, `retry_at`, `sent_at` | `PENDING`, `SENT`, `FAILED` or `SKIPPED`. One that was skipped comes back if it is due again, such as after a suspension is lifted. |
+
+The code in an answer link is not stored. It is worked out from the game, the player and the gateway's signing key, so a retry sends the same link. Changing the signing key makes earlier links stop working. A link works until the night of its game is over, and only while the player is on that team.
 
 Use plain SQL through `JdbcTemplate`, as `MembershipService` does. The gateway runs Hibernate with `ddl-auto=update`, so new entity classes could create these tables before the migration does.
 
@@ -132,13 +134,14 @@ These sit under `/api/v1/attendance`, **not** `/api/v1/games`. Every `GET` under
 | `GET /attendance/teams/{teamId}/games` | That team's GM, league admin, admin | Whether attendance is on for the team's league, and its games from today on |
 | `GET /attendance/games/{gameId}/teams/{teamId}` | That team's GM, league admin, admin | Both headcounts, and names and answers for this team only |
 | `PUT /attendance/games/{gameId}/teams/{teamId}/players/{playerId}` | Same | Saves an answer for that player |
-| `GET /attendance/leagues` | Admin | Every league, and whether attendance is on |
-| `PUT /attendance/leagues/{code}` | Admin | Turns attendance on or off for that league |
+| `GET /attendance/leagues` | Admin | Every league, and whether attendance and its emails are on |
+| `PUT /attendance/leagues/{code}` | Admin | Turns attendance on or off for that league. Off turns its emails off too |
+| `PUT /attendance/leagues/{code}/emails` | Admin | Turns its emails on or off. Attendance has to be on first |
 | `GET` and `POST /auth/attendance` | Anyone with the emailed link | Shows or saves one player's answer for one game |
 
 - Every game comes with `gameNight`, its Central date. Both `PUT`s must send back the `gameNight` the page was showing, with the reply. A new time on the same night is fine. If the game has moved to another night, nothing is saved.
 - A late change, or one for another night, returns `409` with the answer that stands, the game's `gameNight` now, and whether it is still `open`.
-- A league that is switched off returns no games, and `404` for a single game.
+- A league that is switched off returns no games, and `404` for a single game. A link that does not work is also a `404`, never a `401`, which the site takes as an expired sign-in.
 - The permission check comes before the "has it started" check, so a late request cannot reveal a teammate's answer.
 - Opening the emailed link only shows the page. Saving needs a tap, because mail scanners open links on their own.
 - Two quick taps must not lose an update or send two alerts. Save inside a transaction that locks the player, then reads the game and its season under a lock. A postponement that lands while an answer waits is then always seen.
@@ -147,14 +150,16 @@ These sit under `/api/v1/attendance`, **not** `/api/v1/games`. Every `GET` under
 
 One job runs every 30 seconds:
 
-1. **Add reminders** that are due and not yet recorded, using the demo's `needReminder` rule.
-2. **Send what is pending**, at most 5 a second. Resend allows 10 a second by default, shared with all other league email.
+1. **Write down what is due** and not yet recorded: reminders the day before a game, alerts in its last three hours. This is worked out from the saved answers each time, so saving an answer never waits for an email and a restart misses nothing.
+2. **Send what is pending**, alerts first and at most 5 a second. Resend allows 10 a second by default, shared with all other league email.
 
-- The answer and its alert are saved together, and the email is sent afterwards. A mail failure never loses an answer.
 - Check again just before sending. Skip a reminder if the player has answered or is suspended, and a late-Out alert if they are back to Going or the game has started.
-- Retry a failed email three times, then mark it `FAILED`.
+- After a failure, stop and carry on in the next round. Retry that email after 1, 10 and 30 minutes, then mark it `FAILED`.
+- Every try of one email carries the same `Idempotency-Key`. If the site stops right after sending, Resend drops the second copy.
+- A reply to a GM alert goes to the player. A reply to a reminder does not count as an answer, and the email says so.
+- Nothing is sent without a Resend key, or while `FRONTEND_URL` is a localhost address.
 - After a restart, unsent reminders still go out that day, up to midnight.
-- Show "No email on file" on the GM's list for players who cannot be reminded, and add the per-league email switch.
+- Players who cannot be reminded show "No email on file" on the GM's list, while the league's emails are on.
 
 ## Screens
 
@@ -162,20 +167,20 @@ Designed first, then approved by Cole on 2026-12-26. The brief is `GAME_ATTENDAN
 
 - **Player, dashboard:** a **Your next game** card at the top of the page with Going and Out, so it is on screen when the page opens on a phone. Every row of **My Schedule** has the same two buttons. A player in several leagues sees all their games.
 - **GM, Team Management:** a **Game day** card above the roster, opening on the next game: both headcounts, then players grouped into No reply, Out, Going and Suspended, each with a count. Tap a player to answer for them.
-- **Admin, Attendance:** one switch per league, off at first, and the list of suspensions, where an admin records what the league decided. A second suspension shows as out for the rest of the season. A match penalty or a fight waits under "Needs a decision".
-- **With the emails (step 3):** a small page like `/shift-confirm` for the emailed link, a second switch per league for its emails, and "No email on file" on the GM's list.
+- **Admin, Attendance:** two switches per league, one for attendance and one for its emails, both off at first, and the list of suspensions, where an admin records what the league decided. A second suspension shows as out for the rest of the season. A match penalty or a fight waits under "Needs a decision".
+- **From a reminder, `/attendance`:** a small page with Going and Out for that one game, without signing in. Opening it saves nothing. It says who it is answering for, in case the email was passed on.
 
 A league with attendance off looks exactly as it did before. Buttons are at least 48px tall, and nothing here scrolls sideways at 320px. Classes start with `attendance-`.
 
 ## Build order
 
-Each step is its own PR. All of it stays switched off until rollout.
+Step 1 was its own PR. Steps 2 and 3 share one, at Cole's request. All of it stays switched off until rollout.
 
 ### 1. Rules, storage and API
 
 **Built 2026-12-22.** `AttendanceRules`, `AttendanceService`, `AttendanceController` and migration 080. For suspensions: `SuspensionRules` in game-service, `SuspensionService` and `SuspensionController` in the gateway, and migration 081. The demo's reminder and late-Out rules move over in step 3, with the emails that use them.
 
-To check it on the local fictional fixture: `python3 scripts/local/check-attendance.py`. It needs the gateway and game-service running. It covers the league switch, who can see and change what, trades, membership edits, moved games, every suspension above from live scoring, the league's decisions, seasons that are over, changes that land while an answer waits, simultaneous taps and late taps. It makes its own leagues, people and games, removes them, and then checks that every table is as it was.
+To check it on the local fictional fixture: `python3 scripts/local/check-attendance.py`. It needs the gateway and game-service running, with the settings at the top of that file. It covers the league switch, who can see and change what, trades, membership edits, moved games, every suspension above from live scoring, the league's decisions, seasons that are over, changes that land while an answer waits, simultaneous taps and late taps. It makes its own leagues, people and games, removes them, and then checks that every table is as it was.
 
 ### 2. Player and GM screens
 
@@ -185,14 +190,13 @@ Checked on a local copy with made-up people at 320, 390 and 1280px: every answer
 
 ### 3. Emails
 
-Turn on scheduling in api-gateway. Add the `attendance_emails` table, the demo's reminder and late-Out rules, the job, the three emails, and the answer link page.
+**Built 2026-12-27.** `AttendanceEmailService` is the job, `AttendanceMail` the wording, `AttendanceLinks` and `AttendanceLinkController` the answer link, and migration 082 the table. The page is `AnswerPage`.
 
-Done when:
-- tests with a fixed clock cover each rule above, including a restart mid-send;
-- no reminder is sent twice;
-- one real copy of each email has reached Cole's inbox, with Cole's OK.
+The timing rules have tests with fixed times. `check-attendance.py` runs the job for real against a stand-in for Resend: who is reminded and who is not, a mail service that is down, a restart right after sending, a game that moves, links for the wrong player or game, and which GM hears about which change.
 
-Test with an empty Resend key. A local copy of the site with a live key sends real mail to real members.
+**Still to do, with Cole's OK:** send one real copy of each email to Cole's inbox before a league's emails are turned on.
+
+Test with an empty Resend key, or with `RESEND_API_URL` pointed at a stand-in. A copy of the site with a live key and a public `FRONTEND_URL` sends real mail to real members.
 
 ### 4. Rollout
 

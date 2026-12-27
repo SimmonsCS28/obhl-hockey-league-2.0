@@ -139,3 +139,22 @@ a.attendance-club:hover { color: #fff; text-decoration: underline; text-underlin
 .attendance-skater-answer { padding: 2px 20px 16px; }
 .attendance-skater-answer .attendance-answer { height: 50px; }
 .attendance-skater-answer .attendance-note, .attendance-skater-answer .attendance-detail { margin: 10px 0 0; }
+
+/* ── The page a reminder links to ── */
+.attendance-page { max-width: 480px; margin: 0 auto; box-sizing: border-box; padding: 44px 18px 64px; font-family: var(--obi-font-body); font-size: 16px; line-height: 1.4; color: var(--obi-text); }
+.attendance-page-card { padding: 28px 22px 14px; border: 1px solid var(--obi-card-border); border-radius: 16px; background: linear-gradient(160deg, var(--obi-bg-card), #10141a); }
+.attendance-page-card h1 { margin: 0; font-family: var(--obi-font-display); font-weight: 900; font-size: 34px; line-height: 1.02; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; color: #fff; }
+.attendance-page-card h1 + p { margin: 12px 0 0; }
+.attendance-page-card .attendance-page-who { margin: 8px 0 0; color: var(--obi-icy); }
+.attendance-page-game { margin-top: 22px; padding: 16px 0 18px; border-top: 1px solid rgba(157, 185, 205, 0.14); }
+.attendance-page-game .attendance-matchup { margin: 0 0 6px; font-size: 23px; }
+.attendance-page-card .attendance-note { margin-bottom: 14px; }
+.attendance-answers--page { gap: 10px; }
+.attendance-answers--page .attendance-answer { height: 60px; font-size: 21px; }
+.attendance-answers--page .attendance-icon { width: 22px; height: 22px; }
+.attendance-page-foot { min-height: 44px; margin: 12px 0 0; font-size: 14.5px; color: var(--obi-text-secondary); }
+.attendance-page-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; margin-top: 12px; border-top: 1px solid rgba(157, 185, 205, 0.14); font-weight: 500; text-decoration: none; color: var(--obi-text); }
+.attendance-page-more:hover { color: #fff; }
+.attendance-page-more .attendance-icon { color: var(--obi-icy); }
+.attendance-page-more:focus-visible, .attendance-page-main:focus-visible { outline: 3px solid var(--obi-icy); outline-offset: 2px; }
+.attendance-page-main { display: grid; place-items: center; min-height: 56px; margin: 22px 0 14px; border-radius: 9px; background: var(--obi-accent); font-family: var(--obi-font-display); font-weight: 800; font-size: 20px; letter-spacing: 0.4px; text-decoration: none; color: #0b0c0f; }

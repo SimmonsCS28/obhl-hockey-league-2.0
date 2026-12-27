@@ -1,17 +1,7 @@
 import { Link } from 'react-router-dom';
-import { resolveTeamColor } from '../../constants/teamColors';
 import { longNight, playerNote, question } from '../../utils/attendance';
 import { fmtGameDate, fmtGameTime } from '../../utils/gameTime';
-import { AnswerButtons, Note } from './parts';
-
-function Club({ club }) {
-    if (!club) return <span className="attendance-club">TBD</span>;
-    return (
-        <Link className="attendance-club" to={`/teams/${club.id}`}>
-            <span className="attendance-dot" style={{ background: resolveTeamColor(club.color) }} />{club.name}
-        </Link>
-    );
-}
+import { AnswerButtons, Club, Note } from './parts';
 
 /** The first thing on the dashboard, so a player who opens it on a phone sees the question at once. */
 export default function NextGame({ title, game, saving, result, onAnswer }) {

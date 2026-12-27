@@ -66,10 +66,28 @@ export function playerNote(game, result, now = new Date()) {
         return { tone: 'bad', text: `Couldn't save that. ${still ? `${still} Tap ${WORD[result.choice]} to try again.` : 'Tap again to retry.'}` };
     }
     if (game.suspension) return { tone: 'stop', text: suspendedText(game.suspension) };
-    if (game.movedFrom && !game.reply) {
+    if (game.open && game.movedFrom && !game.reply) {
         return { tone: 'wait', text: `This game moved from ${longNight(game.movedFrom)} to a new night, so we need your answer again.` };
     }
     return null;
+}
+
+// ---- The page a reminder links to ----
+
+/** The question by name, because someone may open a link that was meant for a teammate. */
+export function linkHeading(game, firstName) {
+    if (!game.open && !game.reply) return 'Answers are closed';
+    return question(game).replace(/\??$/, mark => `, ${firstName}${mark}`);
+}
+
+/** The line under the buttons, or in their place once the game is closed. */
+export function linkFoot(game, justSaved, now = new Date()) {
+    if (game.open) {
+        if (game.reply) return `${justSaved ? 'Saved. ' : ''}You can switch here until the game starts.`;
+        return game.suspension ? '' : 'Nothing is saved until you tap one.';
+    }
+    if (hasStarted(game, now)) return game.reply ? 'The game has started, so answers are closed.' : 'The game has started.';
+    return game.reply ? 'Answers are closed for this game. Check the schedule, it may have changed.' : 'Check the schedule. This game may have changed.';
 }
 
 // ---- The GM's list ----

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-    dayText, decisionResult, gmNote, groupSkaters, longNight, needsDecision, playerNote, positionText, question, refusal,
+    dayText, decisionResult, gmNote, groupSkaters, linkFoot, linkHeading, longNight, needsDecision, playerNote, positionText, question, refusal,
     rulesResult, rulesText, standing, standingDetail, stillText, suspensionGroups, suspensionTag, toReach,
 } from '../src/utils/attendance.js';
 
@@ -51,6 +51,7 @@ test('a moved game asks again', () => {
     assert.equal(note(game({ gameNight: '2027-01-10', movedFrom: '2027-01-07' })),
         'This game moved from Thursday, January 7 to a new night, so we need your answer again.');
     assert.equal(note(game({ gameNight: '2027-01-10', movedFrom: '2027-01-07', reply: 'OUT' })), null);
+    assert.equal(note(game({ gameNight: '2027-01-10', movedFrom: '2027-01-07', open: false })), null);
     assert.equal(note(game({ gameNight: '2027-01-10' }), { kind: 'moved' }), "This game is now on Sunday, January 10, so that wasn't saved.");
 });
 
@@ -65,6 +66,27 @@ test('a suspension says why and when they are back', () => {
         "You're suspended until you've met with the league: match penalty on Dec 17.");
     assert.equal(why({ reason: 'SECOND_SUSPENSION', games: null, game: null }),
         "You're suspended for the rest of the season: second suspension this season on Dec 17.");
+});
+
+test('the page from a reminder asks by name', () => {
+    const heading = more => linkHeading(game(more), 'Casey');
+    assert.equal(heading(), 'Are you playing, Casey?');
+    assert.equal(heading({ movedFrom: '2027-01-05' }), 'Are you still playing, Casey?');
+    assert.equal(heading({ reply: 'GOING' }), "You're going, Casey");
+    assert.equal(heading({ suspension: out() }), "You can't play this one, Casey");
+    assert.equal(heading({ open: false, reply: 'OUT' }), "You're out, Casey");
+    assert.equal(heading({ open: false }), 'Answers are closed');
+});
+
+test('the page from a reminder says what a tap does, and when it is too late', () => {
+    const late = new Date('2027-01-08T02:15:00Z');
+    assert.equal(linkFoot(game()), 'Nothing is saved until you tap one.');
+    assert.equal(linkFoot(game({ reply: 'OUT' })), 'You can switch here until the game starts.');
+    assert.equal(linkFoot(game({ reply: 'OUT' }), true), 'Saved. You can switch here until the game starts.');
+    assert.equal(linkFoot(game({ suspension: out() })), '');
+    assert.equal(linkFoot(game({ open: false, reply: 'OUT' }), false, late), 'The game has started, so answers are closed.');
+    assert.equal(linkFoot(game({ open: false }), false, late), 'The game has started.');
+    assert.doesNotMatch(linkFoot(game({ open: false }), false, NOW), /started/);
 });
 
 test('a refused answer is read from what the API sends back', () => {

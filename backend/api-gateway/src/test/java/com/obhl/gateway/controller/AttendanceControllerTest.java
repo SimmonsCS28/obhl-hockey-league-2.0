@@ -51,6 +51,7 @@ class AttendanceControllerTest {
                         get(BASE + "/teams/40/games"),
                         get(BASE + "/leagues"),
                         turn("true"),
+                        turnEmails("true"),
                         reply(put(TEAM + "/players/3"), "OUT")))
             mvc.perform(request).andExpect(status().isUnauthorized());
         verifyNoInteractions(attendance);
@@ -84,14 +85,19 @@ class AttendanceControllerTest {
             mvc.perform(get(BASE + "/leagues").with(user("gm").roles(role)))
                     .andExpect(status().isForbidden());
             mvc.perform(turn("true").with(user("gm").roles(role))).andExpect(status().isForbidden());
+            mvc.perform(turnEmails("true").with(user("gm").roles(role)))
+                    .andExpect(status().isForbidden());
         }
         var admin = user("boss").roles("ADMIN");
         mvc.perform(turn("null").with(admin)).andExpect(status().isBadRequest());
+        mvc.perform(turnEmails("null").with(admin)).andExpect(status().isBadRequest());
         verifyNoInteractions(attendance);
 
         mvc.perform(get(BASE + "/leagues").with(admin)).andExpect(status().isOk());
         mvc.perform(turn("true").with(admin)).andExpect(status().isOk());
         mvc.perform(turn("false").with(admin)).andExpect(status().isOk());
+        mvc.perform(turnEmails("true").with(admin)).andExpect(status().isOk());
+        verify(attendance).turnEmails("boss", "C", true);
         verify(attendance).turn("boss", "C", true);
         verify(attendance).turn("boss", "C", false);
     }
@@ -159,7 +165,15 @@ class AttendanceControllerTest {
     }
 
     private static MockHttpServletRequestBuilder turn(String on) {
-        return put(BASE + "/leagues/C")
+        return turn("/leagues/C", on);
+    }
+
+    private static MockHttpServletRequestBuilder turnEmails(String on) {
+        return turn("/leagues/C/emails", on);
+    }
+
+    private static MockHttpServletRequestBuilder turn(String path, String on) {
+        return put(BASE + path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"on\":" + on + "}");
     }

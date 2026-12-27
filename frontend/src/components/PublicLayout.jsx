@@ -194,7 +194,8 @@ function PublicLayout() {
                 />
             )}
 
-            <DonatePopup />
+            {/* Someone answering from a reminder has one thing to do, so nothing opens on top of it. */}
+            {location.pathname !== '/attendance' && <DonatePopup />}
         </div>
     );
 }

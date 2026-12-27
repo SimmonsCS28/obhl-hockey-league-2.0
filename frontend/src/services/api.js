@@ -1154,6 +1154,16 @@ const api = {
     async setLeagueAttendance(code, on) {
         return request(`/attendance/leagues/${code}`, { method: 'PUT', body: JSON.stringify({ on }) });
     },
+    async setLeagueAttendanceEmails(code, on) {
+        return request(`/attendance/leagues/${code}/emails`, { method: 'PUT', body: JSON.stringify({ on }) });
+    },
+    // From the link in a reminder, without signing in. `link` is the game, the player and the link's own code.
+    async getLinkedAttendance(link) {
+        return request(`/auth/attendance?${new URLSearchParams(link)}`);
+    },
+    async saveLinkedAttendance(link, answer) {
+        return request('/auth/attendance', { method: 'POST', body: JSON.stringify({ ...link, ...answer }) });
+    },
     async getSuspensions(league) {
         return request(`/suspensions?league=${league}`);
     },

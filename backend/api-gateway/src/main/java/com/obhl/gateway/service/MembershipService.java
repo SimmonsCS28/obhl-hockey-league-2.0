@@ -250,6 +250,22 @@ WHERE u.username=? AND u.is_active AND m.status='active' AND mt.team_id=? AND mt
                         teamId));
     }
 
+    public record Manager(long personId, String firstName, String email) {}
+
+    /** A team's GMs who can be emailed. League admins can manage it too, but are not told about its players. */
+    public List<Manager> managers(long teamId) {
+        return jdbc.query(
+                """
+SELECT DISTINCT p.id,p.first_name,p.email_lower FROM membership_teams mt JOIN league_memberships m ON m.id=mt.membership_id
+JOIN people p ON p.id=m.person_id JOIN users u ON u.id=p.user_id
+JOIN membership_roles r ON r.membership_id=m.id AND r.role_code='GM'
+WHERE u.is_active AND m.status='active' AND mt.team_id=? AND mt.assignment_role='GM'
+  AND p.email_lower NOT LIKE '%@obhl.invalid' ORDER BY p.id
+""",
+                (rs, index) -> new Manager(rs.getLong(1), rs.getString(2), rs.getString(3)),
+                teamId);
+    }
+
     public List<String> localRoles(long userId, long seasonId) {
         return jdbc.queryForList(
                 """
