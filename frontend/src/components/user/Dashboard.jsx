@@ -14,6 +14,9 @@ import GMTeam from '../gm/GMTeam';
 import GoalieStatsPanel from '../goalie/GoalieStatsPanel';
 import ChickenLicksSection from './chickenLicks/ChickenLicksSection';
 import MemberPolls from './polls/MemberPolls';
+import NextGame from '../attendance/NextGame';
+import ScheduleRow from '../attendance/ScheduleRow';
+import useMyAttendance from '../attendance/useMyAttendance';
 import './Dashboard.css';
 
 // ── Section tip copy ──
@@ -21,6 +24,7 @@ import './Dashboard.css';
 // change in the same diff. Both of these lists were read off the components below rather than
 // off the handoff — the Signups one in particular described a 48-hour drop deadline that has
 // never existed in the API. Five lines max, fourteen words max each.
+const ATTENDANCE_TIP = 'Mark yourself Going or Out for each upcoming game.'; // only where a league has it on
 const MY_WEEK_TIP = {
     lines: [
         'See your next game, last result and full upcoming schedule.',
@@ -151,6 +155,10 @@ function MemberDashboard() {
         return () => clearInterval(id);
     }, [loadChickenLicks]);
 
+    // Going and Out. Empty while a league has attendance off, and then nothing below changes.
+    const attendance = useMyAttendance();
+    const [hasGameDay, setHasGameDay] = useScopedState(scope, false);
+
     const teamById = id => teams.find(t => t.id === id);
     const teamName = id => teamById(id)?.name || 'TBD';
 
@@ -205,8 +213,16 @@ function MemberDashboard() {
 
     // ── My Week: next / last / schedule ──
     const now = new Date();
-    const { upcoming: mySchedule, scores } = profileGames(entries, multi && allLeagues ? null : selectedSeasonId, now);
+    // A tap that came after the start still has to say so, so its game stays for now.
+    const answered = new Set(Object.keys(attendance.results).filter(id => attendance.results[id]).map(Number));
+    const { upcoming: mySchedule, scores } = profileGames(entries, multi && allLeagues ? null : selectedSeasonId, now, answered);
     const nextGame = mySchedule[0];
+    const asksHere = mySchedule.some(g => attendance.byGame.has(g.id));
+    // The question about the next game sits at the top of the page, whatever My Week is filtered to.
+    // A player's very next game can be in a league that does not ask, so say when this is not it.
+    const asked = attendance.games.find(g => g.open || attendance.results[g.gameId]);
+    const veryNext = profileGames(entries, null, now, answered).upcoming[0];
+    const askedTitle = !veryNext || veryNext.id === asked?.gameId ? 'Your next game' : `Your next ${asked?.league} game`;
     const lastGame = scores[0];
 
     const lastResult = (() => {
@@ -376,11 +392,19 @@ function MemberDashboard() {
                     <a href="#my-week" className="dash-subnav-link">My Week</a>
                     <a href="#polls" className="dash-subnav-link">League Polls</a>
                     {isOfficial && <a href="#signups" className="dash-subnav-link">Signups</a>}
+                    {isGM && hasGameDay && <a href="#game-day" className="dash-subnav-link">Game Day</a>}
                     {isGM && <a href="#team" className="dash-subnav-link">Team Management</a>}
                     {(isGM || isAdmin) && <a href="#goalie-stats" className="dash-subnav-link">Goalie Stats</a>}
                     <a href="#chicken-licks" className="dash-subnav-link">Chicken Licks</a>
                 </div>
             </div>
+
+            {asked && (
+                <div className="obi-container dash-next">
+                    <NextGame title={askedTitle} game={asked} saving={attendance.saving[asked.gameId]}
+                        result={attendance.results[asked.gameId]} onAnswer={attendance.answer} />
+                </div>
+            )}
 
             <MemberPolls />
 
@@ -430,8 +454,21 @@ function MemberDashboard() {
                         onChange={e => setAllLeagues(e.target.checked)} /> All my leagues</label>}
                 </div>
                 {missing.length > 0 && <p role="status">Couldn’t load games for {missing.join(', ')}. <button onClick={() => setAttempt(n => n + 1)}>Retry</button></p>}
+                {attendance.failed && <p role="status">Couldn’t load who’s Going and Out. <button onClick={attendance.reload}>Retry</button></p>}
                 {loading ? <p className="dash-state" role="status">Loading games…</p> : <>
-                <div className="dash-grid-2">
+                {asked && nextGame?.id === asked.gameId ? lastGame && (
+                    <div className="dash-last">
+                        <h2 className="dash-last-title">Last Game{multi && ` · ${lastGame.league}`}</h2>
+                        <div className="dash-last-score">
+                            {teamName(lastGame.homeTeamId)}
+                            <strong>{lastGame.homeScore ?? '—'} – {lastGame.awayScore ?? '—'}</strong>
+                            {teamName(lastGame.awayTeamId)}
+                            {lastResult && <span className={`dash-last-result dash-result--${lastResult.toLowerCase()}`}>{lastResult}</span>}
+                        </div>
+                        <Link className="attendance-link" to={`/game/${lastGame.id}/recap`}
+                            state={{ from: '/dashboard', backLabel: 'Dashboard', fromTeamId: lastGame.playerTeamId }}>Recap</Link>
+                    </div>
+                ) : <div className="dash-grid-2">
                     {/* Next Game */}
                     <div className="dash-card">
                         <div className="dash-card-title">Your Next Game{multi && nextGame && ` · ${nextGame.league}`}</div>
@@ -465,20 +502,25 @@ function MemberDashboard() {
                             </>
                         ) : <div className="dash-empty">No games played yet.</div>}
                     </div>
-                </div>
+                </div>}
 
                 {/* My Schedule */}
                 {/* My Week has no heading of its own, so its tip rides the first one in the
                     section. The copy covers the whole zone, not just the schedule. */}
                 <div className="dash-sched-head">
                     <span className="dash-zone-title">My Schedule</span>
-                    <SectionTip id="my-week" section="My Week" {...MY_WEEK_TIP} />
+                    <SectionTip id="my-week" section="My Week" {...MY_WEEK_TIP}
+                        lines={asksHere ? [ATTENDANCE_TIP, ...MY_WEEK_TIP.lines] : MY_WEEK_TIP.lines} />
                     {!multi && team && <span className="dash-zone-sub">{team.name} · upcoming games</span>}
                 </div>
                 <div className="dash-sched-card">
                     {mySchedule.length === 0 ? (
                         <div className="dash-empty" style={{ padding: '20px' }}>No upcoming games.</div>
-                    ) : mySchedule.map(g => (
+                    ) : mySchedule.map(g => asksHere ? (
+                        <ScheduleRow key={g.id} game={g} home={teamName(g.homeTeamId)} away={teamName(g.awayTeamId)}
+                            league={multi && g.league} mine={attendance.byGame.get(g.id)} saving={attendance.saving[g.id]}
+                            result={attendance.results[g.id]} onAnswer={attendance.answer} />
+                    ) : (
                         <div key={g.id} className="dash-sched-row">
                             <div className="dash-sched-date">
                                 <div className="dash-sched-day">{fmtDay(g.gameDate)}</div>
@@ -877,7 +919,8 @@ function MemberDashboard() {
                 <section id="team" className="dash-zone">
                     <div className="obi-container">
                         <div className="dash-team-editor">
-                            <GMTeam key={selectedSeasonId} />
+                            <GMTeam key={selectedSeasonId} onGameDay={setHasGameDay}
+                                playerAnswers={attendance.saves} onAnswered={attendance.reload} />
                         </div>
                     </div>
                 </section>

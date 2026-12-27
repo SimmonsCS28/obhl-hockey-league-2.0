@@ -3,6 +3,18 @@
 
 const parseGameDate = (s) => new Date(s.endsWith('Z') ? s : s + 'Z');
 
+// True once a game's day is over: the same day-level test earliestUpcomingWeek
+// uses, so a game later today still counts as upcoming. A game with no date is
+// never past.
+export const isPastGameDay = (game) => {
+    if (!game?.gameDate) return false;
+    const d = parseGameDate(game.gameDate);
+    d.setHours(0, 0, 0, 0);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return d < today;
+};
+
 // Earliest week whose games haven't all already happened (by date, not by
 // whether someone's finalized the score), falling back to the last week once
 // every game date in the list is in the past.

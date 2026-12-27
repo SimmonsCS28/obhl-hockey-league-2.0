@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import PlayoffBracket from './PlayoffBracket';
 import { resolveTeamColor } from '../constants/teamColors';
-import { earliestUpcomingWeek } from '../utils/currentWeek';
+import { earliestUpcomingWeek, isPastGameDay } from '../utils/currentWeek';
 import heroBg from '../assets/images/buzzard-full.jpg';
 import { parseGameDate, fmtGameDate, fmtGameTime } from '../utils/gameTime';
 import './SchedulePage.css';
@@ -20,15 +20,9 @@ const computeCurrentWeek = (gamesList) =>
 // regular season. `every` on an empty list also covers a playoff-only season.
 const playoffsAreCurrent = (gamesList) => {
     if (!gamesList.some(g => g.gameType === 'PLAYOFF')) return false;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
     return gamesList
         .filter(g => g.gameType !== 'PLAYOFF' && g.gameDate)
-        .every(g => {
-            const d = parseGameDate(g.gameDate);
-            d.setHours(0, 0, 0, 0);
-            return d < today;
-        });
+        .every(isPastGameDay);
 };
 
 const SchedulePage = () => {
@@ -75,6 +69,12 @@ const SchedulePage = () => {
     const weekStatus = (wkGames, isCurrent) => {
         if (wkGames.length > 0 && wkGames.every(g => g.status === 'completed')) {
             return { label: 'Completed', cls: 'is-completed' };
+        }
+        // Every game day has gone by but not every game got a score (past seasons
+        // brought over from DaySmart have many). Not "This Week", even when a
+        // finished season falls back to opening on its last week.
+        if (wkGames.length > 0 && wkGames.every(isPastGameDay)) {
+            return { label: 'Past', cls: 'is-past' };
         }
         if (isCurrent) return { label: 'This Week', cls: 'is-thisweek' };
         return { label: 'Scheduled', cls: 'is-scheduled' };
@@ -134,6 +134,12 @@ const SchedulePage = () => {
     const renderGameRow = (game) => {
         const done = game.status === 'completed';
         const live = game.status === 'in_progress';
+        // Its day has gone by and no score was ever entered: not upcoming, so no
+        // start time and no Preview call-to-action, but its details stay reachable.
+        const unscored = !done && !live && isPastGameDay(game);
+        const rowCls = done ? 'is-done' : live ? 'is-live' : unscored ? 'is-unscored' : 'is-upcoming';
+        const btnCls = done ? 'obi-btn-recap' : live ? 'obi-btn-view' : unscored ? 'obi-btn-details' : 'obi-btn-preview';
+        const btnLabel = done ? 'Recap' : live ? 'View' : unscored ? 'Details' : 'Preview';
         const day = fmtGameDate(game.gameDate, { weekday: 'short' }).toUpperCase();
         const date = fmtGameDate(game.gameDate);
         const time = fmtGameTime(game.gameDate);
@@ -141,7 +147,7 @@ const SchedulePage = () => {
         const awayWin = done && game.awayScore > game.homeScore;
 
         return (
-            <div key={game.id} className={`obi-game-row ${done ? 'is-done' : live ? 'is-live' : 'is-upcoming'}`}>
+            <div key={game.id} className={`obi-game-row ${rowCls}`}>
                 <div className="obi-game-date">
                     <div className="obi-game-day">{day}</div>
                     <div className="obi-game-datenum">{date}</div>
@@ -176,15 +182,15 @@ const SchedulePage = () => {
                     <div className="obi-game-meta">
                         {live ? (
                             <span className="obi-live-badge"><span className="obi-live-dot" />Live</span>
-                        ) : done ? 'Final' : time}{game.rink ? ` · ${game.rink}` : ''}
+                        ) : done ? 'Final' : unscored ? 'No score recorded' : time}{game.rink ? ` · ${game.rink}` : ''}
                     </div>
                 </div>
 
                 <button
-                    className={`obi-game-btn ${done ? 'obi-btn-recap' : live ? 'obi-btn-view' : 'obi-btn-preview'}`}
+                    className={`obi-game-btn ${btnCls}`}
                     onClick={() => navigate(`/game/${game.id}/${done ? 'recap' : live ? 'live' : 'preview'}`)}
                 >
-                    {done ? 'Recap' : live ? 'View' : 'Preview'}
+                    {btnLabel}
                 </button>
             </div>
         );

@@ -1,0 +1,71 @@
+@font-face {
+  font-family: "Saira";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./Saira_400Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Saira";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./Saira_500Medium.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Saira";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./Saira_600SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Saira";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./Saira_700Bold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Saira Condensed";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./SairaCondensed_500Medium.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Saira Condensed";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./SairaCondensed_600SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Saira Condensed";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./SairaCondensed_700Bold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Saira Condensed";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("./SairaCondensed_800ExtraBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Saira Condensed";
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("./SairaCondensed_900Black.ttf") format("truetype");
+}

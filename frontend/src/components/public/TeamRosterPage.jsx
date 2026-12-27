@@ -5,6 +5,7 @@ import { resolveTeamColor } from '../../constants/teamColors';
 import { sortByStandings, ordinal } from '../../utils/standings';
 import PlayerProfileCard from '../common/PlayerProfileCard';
 import { parseGameDate, fmtGameDate, fmtGameTime } from '../../utils/gameTime';
+import { isPastGameDay } from '../../utils/currentWeek';
 import './TeamRosterPage.css';
 
 const posLabel = (pos) => {
@@ -112,6 +113,8 @@ function TeamRosterPage() {
 
     const renderGameRow = (game) => {
         const done = game.status === 'completed';
+        // Its day has gone by with no score entered (common in past seasons).
+        const unscored = !done && game.status !== 'in_progress' && isPastGameDay(game);
         const isHome = game.homeTeamId === parseInt(teamId);
         const day = fmtGameDate(game.gameDate, { weekday: 'short' }).toUpperCase();
         const date = fmtGameDate(game.gameDate);
@@ -119,7 +122,7 @@ function TeamRosterPage() {
         const homeWin = done && game.homeScore > game.awayScore;
         const awayWin = done && game.awayScore > game.homeScore;
 
-        let tag = { label: 'Sched', cls: 'is-sched' };
+        let tag = unscored ? { label: 'No score', cls: 'is-sched' } : { label: 'Sched', cls: 'is-sched' };
         if (done) {
             const myScore = isHome ? game.homeScore : game.awayScore;
             const oppScore = isHome ? game.awayScore : game.homeScore;
@@ -131,9 +134,9 @@ function TeamRosterPage() {
         return (
             <div
                 key={game.id}
-                className={`obi-game-row ${done ? 'is-done' : 'is-upcoming'} obi-tr-game`}
+                className={`obi-game-row ${done ? 'is-done' : unscored ? 'is-unscored' : 'is-upcoming'} obi-tr-game`}
                 onClick={() => navigate(`/game/${game.id}/${done ? 'recap' : 'preview'}`, { state: { fromTeamId: teamId } })}
-                title={done ? 'View recap' : 'View preview'}
+                title={done ? 'View recap' : unscored ? 'View details' : 'View preview'}
             >
                 <div className="obi-game-date">
                     <div className="obi-game-day">{day}</div>
@@ -160,7 +163,7 @@ function TeamRosterPage() {
                         </span>
                     </div>
                     <div className="obi-game-meta">
-                        {done ? 'Final' : time}{game.rink ? ` · ${game.rink}` : ''} · {isHome ? 'Home' : 'Away'}
+                        {done ? 'Final' : unscored ? 'No score recorded' : time}{game.rink ? ` · ${game.rink}` : ''} · {isHome ? 'Home' : 'Away'}
                     </div>
                 </div>
                 <span className={`obi-tr-tag ${tag.cls}`}>{tag.label}</span>

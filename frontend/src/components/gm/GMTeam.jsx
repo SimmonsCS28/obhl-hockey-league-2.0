@@ -1,8 +1,9 @@
 import axios from 'axios';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import SectionTip from '../common/SectionTip';
+import GameDay from '../attendance/GameDay';
 import './GMTeam.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
@@ -20,6 +21,16 @@ const TEAM_TIP = {
         'Copy the whole roster’s emails to your clipboard.',
     ],
     footnote: 'Goals, assists and PIM come from scoresheets. Emails are read-only here.',
+};
+// Where the league has attendance on. A tip holds five lines at most, so the roster ones are combined.
+const GAME_DAY_TIP = {
+    ...TEAM_TIP,
+    lines: [
+        TEAM_TIP.lines[0],
+        'See who’s Going, Out or hasn’t answered, and answer for a player.',
+        'Set jersey numbers and skill ratings, then hit Save Changes.',
+        TEAM_TIP.lines.at(-1),
+    ],
 };
 
 const getAuthHeaders = () => {
@@ -41,10 +52,14 @@ const shortPos = (pos) => {
     return 'F';
 };
 
-function GMTeam() {
+/** `playerAnswers`, `onAnswered` and `onGameDay` keep the dashboard and the Game day list in step. */
+function GMTeam({ playerAnswers, onAnswered, onGameDay }) {
     const { user } = useAuth();
     const [roster, setRoster] = useState([]);
     const [teamInfo, setTeamInfo] = useState(null);
+    const [myPlayerId, setMyPlayerId] = useState(null);
+    const [hasGameDay, setHasGameDay] = useState(false);
+    const showGameDay = useCallback(shown => { setHasGameDay(shown); onGameDay?.(shown); }, [onGameDay]);
     const [playerStats, setPlayerStats] = useState({});
     const [editedPlayers, setEditedPlayers] = useState({});
     const [editedSkills, setEditedSkills] = useState({});
@@ -84,6 +99,7 @@ function GMTeam() {
             }
 
             setTeamInfo(dashData.team);
+            setMyPlayerId(dashData.playerId);
 
             const rosterRes = await axios.get(
                 `${API_BASE_URL}/gm/team/${currentTeamId}/roster?seasonId=${currentSeasonId}`,
@@ -330,7 +346,7 @@ function GMTeam() {
                 <div className="gm-team-headings">
                     <div className="obi-sectiontip-row">
                         <h2 className="gm-team-title">Team Management</h2>
-                        <SectionTip id="team-management" section="Team Management" {...TEAM_TIP} />
+                        <SectionTip id="team-management" section="Team Management" {...(hasGameDay ? GAME_DAY_TIP : TEAM_TIP)} />
                     </div>
 
                     {/* The team name is a captioned field, not styled-down text: the caption names
@@ -442,6 +458,9 @@ function GMTeam() {
             {message && (
                 <div className={`gm-msg gm-msg-${message.type}`}>{message.text}</div>
             )}
+
+            {teamInfo && <GameDay teamId={teamInfo.id} myPlayerId={myPlayerId} playerAnswers={playerAnswers}
+                onAnswered={onAnswered} onShown={showGameDay} />}
 
             <div className="gm-roster">
                 {roster.length > 0 ? (

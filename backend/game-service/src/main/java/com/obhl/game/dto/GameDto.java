@@ -2,6 +2,7 @@ package com.obhl.game.dto;
 
 import java.time.LocalDateTime;
 
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -113,6 +114,25 @@ public class GameDto {
         
         @NotNull
         private Long teamId;
+
+        /** The penalty about to be saved. Some kinds bring a suspension on their own. */
+        private String description;
+
+        private Integer penaltyMinutes;
+    }
+
+    /** What the league decided about a suspension. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Ruling {
+        @NotNull
+        private Long teamId;
+
+        @Min(0)
+        private Integer games;
+
+        private Long ruledBy;
     }
 
     @Data

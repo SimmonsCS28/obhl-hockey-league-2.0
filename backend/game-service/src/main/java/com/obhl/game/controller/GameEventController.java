@@ -11,10 +11,8 @@ import lombok.RequiredArgsConstructor;
 import com.obhl.game.dto.GameEventDto;
 import com.obhl.game.dto.GoalValidationRequest;
 import com.obhl.game.dto.GoalValidationResponse;
-import com.obhl.game.dto.PenaltyValidationResponse;
 import com.obhl.game.service.GameEventService;
 import com.obhl.game.service.GoalLimitValidator;
-import com.obhl.game.service.PenaltyValidator;
 
 @RestController
 @RequestMapping("${api.v1.prefix}/game-events")
@@ -23,20 +21,10 @@ public class GameEventController {
 
     private final GameEventService gameEventService;
     private final GoalLimitValidator goalLimitValidator;
-    private final PenaltyValidator penaltyValidator;
 
     @PostMapping("/validate-goal")
     public ResponseEntity<GoalValidationResponse> validateGoal(@RequestBody GoalValidationRequest request) {
         GoalValidationResponse response = goalLimitValidator.validateGoal(request);
-        return ResponseEntity.ok(response);
-    }
-
-    @PostMapping("/validate-penalty")
-    public ResponseEntity<PenaltyValidationResponse> validatePenalty(
-            @RequestParam Long playerId,
-            @RequestParam Long gameId,
-            @RequestParam Long teamId) {
-        PenaltyValidationResponse response = penaltyValidator.validatePenalty(playerId, gameId, teamId);
         return ResponseEntity.ok(response);
     }
 

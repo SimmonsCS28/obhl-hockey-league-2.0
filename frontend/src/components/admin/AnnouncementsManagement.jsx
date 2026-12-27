@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
-import api from '../../services/api';
+import api, { request } from '../../services/api';
 import './AnnouncementsManagement.css';
 
 function AnnouncementsManagement() {
@@ -13,7 +13,7 @@ function AnnouncementsManagement() {
     const [leagues, setLeagues] = useState([]);
     const [audience, setAudience] = useState('');
     useEffect(() => {
-        api.request('/session-catalog').then(catalog => setLeagues(catalog.leagues))
+        request('/session-catalog').then(catalog => setLeagues(catalog.leagues))
             .catch(() => setError('Could not load league audiences.'));
     }, []);
     const audienceName = id => id == null ? 'OBHL-wide' : leagues.find(l => l.id === id)?.name || 'League ' + id;

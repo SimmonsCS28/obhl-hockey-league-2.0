@@ -33,6 +33,24 @@ public class PenaltyTracking {
     @Column(name = "is_suspended_next_game")
     private Boolean isSuspendedNextGame = false;
 
+    /** Which rule they are suspended under, or null when they are not. */
+    @Column(name = "suspension_reason", length = 24)
+    private String suspensionReason;
+
+    /** How many games the rules cost them. Null with a reason means until the league decides. */
+    @Column(name = "suspended_games")
+    private Integer suspendedGames;
+
+    /** What the league decided instead, or null if it has not. Zero lifts the suspension. */
+    @Column(name = "ruled_games")
+    private Integer ruledGames;
+
+    @Column(name = "ruled_by")
+    private Long ruledBy;
+
+    @Column(name = "ruled_at")
+    private LocalDateTime ruledAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
