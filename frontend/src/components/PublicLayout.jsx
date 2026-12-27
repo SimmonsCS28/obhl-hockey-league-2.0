@@ -182,7 +182,7 @@ function PublicLayout() {
                 <div className="obi-footer-bottom">
                     <div className="obi-container obi-footer-bottom-inner">
                         <span>© {new Date().getFullYear()} Old Buzzard Hockey League · Sun Prairie, WI</span>
-                        <span>All rights reserved.</span>
+                        <span><Link to="/privacy">Privacy Policy</Link> · All rights reserved.</span>
                     </div>
                 </div>
             </footer>
@@ -194,8 +194,9 @@ function PublicLayout() {
                 />
             )}
 
-            {/* Someone answering from a reminder has one thing to do, so nothing opens on top of it. */}
-            {location.pathname !== '/attendance' && <DonatePopup />}
+            {/* Someone answering from a reminder or reading the privacy policy from the phone app has one
+                thing to do, so nothing opens on top of it. */}
+            {!['/attendance', '/privacy'].includes(location.pathname) && <DonatePopup />}
         </div>
     );
 }

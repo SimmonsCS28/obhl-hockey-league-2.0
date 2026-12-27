@@ -23,6 +23,22 @@
         "EXPO_PUBLIC_API_BASE_URL": "https://oldbuzzardhockey.com/api/v1"
       },
       "android": { "buildType": "apk" }
+    },
+    "store": {
+      "distribution": "store",
+      "environment": "production",
+      "node": "24.21.0",
+      "autoIncrement": true,
+      "env": {
+        "OBHL_VARIANT": "store",
+        "EXPO_PUBLIC_API_BASE_URL": "https://oldbuzzardhockey.com/api/v1"
+      },
+      "android": { "buildType": "app-bundle" }
+    }
+  },
+  "submit": {
+    "store": {
+      "android": { "track": "internal" }
     }
   }
 }

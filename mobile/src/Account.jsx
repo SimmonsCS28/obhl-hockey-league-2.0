@@ -6,7 +6,7 @@ import { LeagueContext } from './state';
 import { color } from './theme.mjs';
 import { base } from './session';
 import { request } from './hockey.mjs';
-import { adminUrl } from './member.mjs';
+import { adminUrl, privacyUrl } from './member.mjs';
 import { Button, Picker, s, usePageStyle } from './ui';
 
 function Field({ label, secret = false, ...props }) {
@@ -26,6 +26,10 @@ function Field({ label, secret = false, ...props }) {
     </View>
   );
 }
+const openWebsite = (url) =>
+  Linking.openURL(url).catch(() => {
+    throw new Error('Unable to open the website.');
+  });
 export function Account({ navigation }) {
   const { session, member, login, logout, prefer, warning, refresh } = useContext(LeagueContext);
   const [username, setUsername] = useState(''),
@@ -118,13 +122,7 @@ export function Account({ navigation }) {
                     </Text>
                     <Button
                       title="Open admin tools"
-                      onPress={() =>
-                        run(() =>
-                          Linking.openURL(admin).catch(() => {
-                            throw new Error('Unable to open the website.');
-                          }),
-                        )
-                      }
+                      onPress={() => run(() => openWebsite(admin))}
                     />
                   </View>
                 )}
@@ -238,6 +236,11 @@ export function Account({ navigation }) {
             )}
           </>
         )}
+        <Button
+          title="Privacy policy"
+          secondary
+          onPress={() => run(() => openWebsite(privacyUrl(base)))}
+        />
         {!!error && (
           <Text accessibilityRole="alert" style={s.body}>
             {error}

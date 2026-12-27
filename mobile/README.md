@@ -60,7 +60,18 @@ The `beta` profile signs in to the real league at oldbuzzardhockey.com. It insta
 npx eas-cli@latest build --profile beta --platform android
 ```
 
-Open the finished build on the phone, or send its link to a tester. Anyone with the link can install the app. They still need an OBHL account to see anything personal. `org.oldbuzzardleague.obhl` is reserved for a store release.
+Open the finished build on the phone, or send its link to a tester. Anyone with the link can install the app. They still need an OBHL account to see anything personal. The store app uses `org.oldbuzzardleague.obhl`.
+
+## Build for the app stores
+
+The `store` profile makes the public app, **OBHL** (`org.oldbuzzardleague.obhl`), against the real league. Raise the store version in `app.config.js` for each public release. Expo raises the build number itself.
+
+```sh
+npx eas-cli@latest build --profile store --platform android
+npx eas-cli@latest build --profile store --platform ios
+```
+
+Android produces an app bundle, which only Google Play can install. `eas submit --profile store` sends it to Play's internal testing track, never straight to the public. What has to happen before the first release is in the [store checklist](../docs/app-store-checklist.md).
 
 To run a native debug build on an emulator, install Android Studio, set `ANDROID_HOME` and run `npx expo run:android`. On Windows the ninja in the SDK’s CMake fails with “Filename longer than 260 characters”. Run `python -m pip install ninja` (1.12 or later), then add its path to `defaultConfig` in the generated `android/app/build.gradle`: `externalNativeBuild { cmake { arguments "-DCMAKE_MAKE_PROGRAM=C:/path/to/ninja.exe" } }`. Cloud builds are unaffected.
 
@@ -84,4 +95,4 @@ Use [fictional fixture accounts](../arch/README.md#local-fictional-fixture-and-a
 - `npm test` runs the phone tests. `npm run bundle` exports both native JavaScript bundles. The Phone app CI job runs both after a clean install.
 - Installed builds handle `obhl://game/428` and the preview, live and recap path variants. Substitute a real game ID. Expo Go uses its own development URL. Verify the registered scheme with an installed development build.
 
-Push alerts, shift responses, official scoring and store distribution remain future work.
+Push alerts, shift responses and official scoring remain future work.

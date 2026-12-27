@@ -118,6 +118,10 @@ export function adminUrl(base, member) {
   return base && allowed ? base.replace(/\/api\/v1$/, '') + '/admin' : null;
 }
 
+// Both stores require a privacy policy link inside the app.
+export const privacyUrl = (base) =>
+  (base ? base.replace(/\/api\/v1$/, '') : 'https://oldbuzzardhockey.com') + '/privacy';
+
 export async function loadMember(base, session, signal) {
   const read = (path) => request(base, path, { token: session.token, signal });
   // A denied staff action should never end a valid account session.

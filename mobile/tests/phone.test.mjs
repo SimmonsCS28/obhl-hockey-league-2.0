@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { catalog, competition, memberNotices, noticesFor, sections } from '../src/hockey.mjs';
@@ -9,6 +11,7 @@ import {
   loadMember,
   nextGame,
   personalGames,
+  privacyUrl,
   sessionKey,
   simultaneousGames,
 } from '../src/member.mjs';
@@ -98,6 +101,18 @@ test('two simultaneous games remain distinct, while player and staff duties on o
   );
   assert.equal(mine.length, 1);
   assert.equal(mine[0].duty, 'ref · player');
+});
+
+test('a past game without a score is not upcoming, but a game later today is', () => {
+  const ids = Object.fromEntries(
+    sections([
+      { id: 1, status: 'scheduled', gameDate: '2021-01-01T02:00:00' },
+      { id: 2, status: 'scheduled', gameDate: new Date().toISOString() },
+      { id: 3, status: 'scheduled', gameDate: null },
+      { id: 4, status: 'completed', gameDate: '2021-01-01T02:00:00' },
+    ]).map((group) => [group.title, group.data.map((game) => game.id)]),
+  );
+  assert.deepEqual(ids, { Upcoming: [2, 3], 'Final scores': [4], 'No score recorded': [1] });
 });
 
 test('a live game remains first after puck drop and old scheduled games are skipped', () => {
@@ -210,6 +225,11 @@ test('a global admin is recognized from the sign-in token, the only place the ga
   assert.equal(await admin('not-a-token'), false);
 });
 
+test('the privacy policy opens on the website the app is signed in to', () => {
+  assert.equal(privacyUrl('https://league.example/api/v1'), 'https://league.example/privacy');
+  assert.equal(privacyUrl(undefined), 'https://oldbuzzardhockey.com/privacy');
+});
+
 test('announcement links have readable labels and retain web destinations', async (t) => {
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json([{ content: '<a href="https://example.org/rink">Rink map</a>' }]),
@@ -259,4 +279,23 @@ test('a single unavailable league still leaves the other member notices readable
     feed.rows.map((row) => row.id),
     [1],
   );
+});
+
+test('the store app is the real league under its permanent ID', (t) => {
+  const config = createRequire(import.meta.url)('../app.config.js');
+  const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8')).expo;
+  const eas = JSON.parse(readFileSync(new URL('../eas.json', import.meta.url), 'utf8'));
+  const saved = { ...process.env };
+  t.after(() => {
+    process.env = saved;
+  });
+  process.env = { ...saved, ...eas.build.store.env };
+  const store = config({ config: app });
+  assert.equal(store.name, 'OBHL');
+  assert.equal(store.android.package, 'org.oldbuzzardleague.obhl');
+  assert.equal(store.ios.bundleIdentifier, 'org.oldbuzzardleague.obhl');
+  delete process.env.EXPO_PUBLIC_API_BASE_URL;
+  assert.throws(() => config({ config: app }), /needs EXPO_PUBLIC_API_BASE_URL/);
+  process.env.OBHL_VARIANT = 'stroe';
+  assert.throws(() => config({ config: app }), /Unknown OBHL_VARIANT/);
 });
