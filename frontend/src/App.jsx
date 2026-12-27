@@ -58,6 +58,7 @@ import OpenSlots from './components/user/OpenSlots';
 import GoalieAvailability from './components/user/GoalieAvailability';
 import RefereeShiftSignup from './components/user/RefereeShiftSignup';
 import ScorekeeperShiftSignup from './components/user/ScorekeeperShiftSignup';
+import AnswerPage from './components/attendance/AnswerPage';
 
 const router = createBrowserRouter([
   {
@@ -91,6 +92,7 @@ const router = createBrowserRouter([
       { path: "reset-password", element: <ResetPassword /> },
       { path: "shift-confirm", element: <ConfirmShift /> },
       { path: "pay-confirm", element: <PayConfirm /> },
+      { path: "attendance", element: <AnswerPage /> },
 
       // Legacy Routes - Redirect to unified signup
       { path: "referee/signup", element: <Signup /> },

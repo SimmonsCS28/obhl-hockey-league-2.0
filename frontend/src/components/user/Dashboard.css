@@ -46,7 +46,8 @@
 .dash-subnav-link:hover { color: #fff; border-bottom-color: rgba(246, 169, 28, 0.5); }
 
 /* ── Zones ── */
-.dash-zone { padding: 40px 0 20px; scroll-margin-top: 80px; }
+/* Top and bottom only: My Week is also an .obi-container, and this must not cancel its side gutter. */
+.dash-zone { padding-top: 40px; padding-bottom: 20px; scroll-margin-top: 80px; }
 .dash-zone--alt { background: var(--obi-bg-elevated); border-top: 1px solid rgba(157, 185, 205, 0.1); }
 .dash-zone-title { font-family: var(--obi-font-display); font-weight: 900; font-style: italic; font-size: 22px; color: #fff; text-transform: uppercase; letter-spacing: 0.4px; }
 .dash-zone-sub { font-size: 13px; color: var(--obi-text-muted); margin-left: 12px; }
@@ -110,6 +111,21 @@
 
 /* Inline GM roster editor embedded in the Team Management zone */
 .dash-team-editor { margin-top: 6px; }
+
+/* The next game and its question, above everything else on the page. */
+.dash-next { padding-top: 18px; padding-bottom: 18px; }
+
+/* Last game, once the next one has moved to the top. */
+.dash-last { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 14px 20px; background: linear-gradient(160deg, var(--obi-bg-card), #10141a); border: 1px solid var(--obi-card-border); border-radius: 14px; }
+.dash-last-title { flex: 1 1 90px; margin: 0; font-family: var(--obi-font-display); font-weight: 900; font-size: 18px; letter-spacing: 0.4px; text-transform: uppercase; color: #fff; }
+.dash-last-score { display: flex; align-items: center; gap: 10px; font-family: var(--obi-font-display); font-weight: 700; font-size: 16px; color: var(--obi-text); }
+.dash-last-score strong { font-weight: 900; font-size: 26px; line-height: 1; white-space: nowrap; color: #fff; }
+.dash-last-result { font-weight: 800; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; padding: 3px 10px; border-radius: 5px; }
+@media (max-width: 599px) {
+    .dash-last { gap: 0 14px; padding: 4px 16px 14px; }
+    .dash-last-title { flex: 1; min-width: 0; }
+    .dash-last-score { order: 3; flex-basis: 100%; flex-wrap: wrap; }
+}
 
 /* ── My Schedule ── */
 .dash-sched-head { display: flex; align-items: center; margin: 18px 0 14px; }

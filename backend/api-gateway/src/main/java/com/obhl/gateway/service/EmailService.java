@@ -8,7 +8,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
 /**
@@ -19,9 +21,15 @@ import org.springframework.web.client.RestTemplate;
 public class EmailService {
 
     private static final Logger logger = LoggerFactory.getLogger(EmailService.class);
-    private static final String RESEND_API_URL = "https://api.resend.com/emails";
 
     private final RestTemplate restTemplate;
+
+    /** For mail nobody is waiting on. The shared one never gives up on a slow answer. */
+    private final RestTemplate hurried;
+
+    /** Point this somewhere else to see what would be sent without sending it. */
+    @Value("${resend.api.url:https://api.resend.com/emails}")
+    private String resendApiUrl;
 
     @Value("${resend.api.key:}")
     private String resendApiKey;
@@ -39,6 +47,10 @@ public class EmailService {
 
     public EmailService(RestTemplate restTemplate) {
         this.restTemplate = restTemplate;
+        SimpleClientHttpRequestFactory limits = new SimpleClientHttpRequestFactory();
+        limits.setConnectTimeout(5_000);
+        limits.setReadTimeout(15_000);
+        this.hurried = new RestTemplate(limits);
     }
 
     public void sendPasswordResetEmail(String toEmail, String resetLink) {
@@ -630,14 +642,55 @@ public class EmailService {
      */
     private boolean send(String toEmail, String subject, String html, String replyTo,
             java.util.List<Map<String, String>> attachments) {
-        if (resendApiKey == null || resendApiKey.isBlank()) {
+        if (!ready()) {
             logger.warn("RESEND_API_KEY is not configured; skipping email send to {}", toEmail);
             return false;
         }
 
+        try {
+            restTemplate.postForEntity(resendApiUrl,
+                    message(toEmail, subject, html, replyTo, attachments, null), String.class);
+            return true;
+        } catch (Exception e) {
+            logger.error("Failed to send email to {}: {}", toEmail, e.getMessage());
+            return false;
+        }
+    }
+
+    /** Whether a mail key is set at all. Without one nothing is ever sent. */
+    public boolean ready() {
+        return resendApiKey != null && !resendApiKey.isBlank();
+    }
+
+    /**
+     * For mail that is tried again after a failure. Resend sends one email per key for 24 hours, so
+     * trying again is safe even when the first one went out and only its answer got lost.
+     *
+     * @return true once Resend has it, from this try or an earlier one
+     */
+    public boolean sendOnce(String key, String toEmail, String subject, String html, String replyTo) {
+        try {
+            hurried.postForEntity(resendApiUrl, message(toEmail, subject, html, replyTo, null, key), String.class);
+            return true;
+        } catch (HttpClientErrorException.Conflict e) {
+            // The same key with other wording, such as a new headcount: the earlier one went out.
+            if (e.getResponseBodyAsString().contains("invalid_idempotent_request")) return true;
+            logger.error("Failed to send email {}: {}", key, e.getMessage());
+            return false;
+        } catch (Exception e) {
+            logger.error("Failed to send email {}: {}", key, e.getMessage());
+            return false;
+        }
+    }
+
+    private HttpEntity<Map<String, Object>> message(String toEmail, String subject, String html, String replyTo,
+            java.util.List<Map<String, String>> attachments, String key) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(resendApiKey);
+        if (key != null) {
+            headers.set("Idempotency-Key", key);
+        }
 
         String reply = (replyTo != null && !replyTo.isBlank()) ? replyTo : defaultReplyTo;
 
@@ -652,13 +705,6 @@ public class EmailService {
         if (attachments != null && !attachments.isEmpty()) {
             body.put("attachments", attachments);
         }
-
-        try {
-            restTemplate.postForEntity(RESEND_API_URL, new HttpEntity<>(body, headers), String.class);
-            return true;
-        } catch (Exception e) {
-            logger.error("Failed to send email to {}: {}", toEmail, e.getMessage());
-            return false;
-        }
+        return new HttpEntity<>(body, headers);
     }
 }

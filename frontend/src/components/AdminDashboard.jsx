@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import AdminOverview from './admin/AdminOverview';
 import AdminAssignments from './admin/AdminAssignments';
+import AttendanceAdmin from './admin/AttendanceAdmin';
 import StaffPayAdmin from './admin/StaffPayAdmin';
 import AdminStandings from './admin/AdminStandings';
 import GameManagementAdmin from './admin/GameManagementAdmin';
@@ -37,6 +38,7 @@ function AdminDashboard() {
             {activeTab === 'livescore' && <ScorekeeperContent />}
             {activeTab === 'gamemgmt' && <GameManagementAdmin />}
             {activeTab === 'assignments' && <>{selectedSeason?.leagueCode && <VolunteerRequests key={selectedSeason.leagueCode} league={selectedSeason.leagueCode} review />}<AdminAssignments /></>}
+            {activeTab === 'attendance' && <AttendanceAdmin />}
             {activeTab === 'standings' && <AdminStandings />}
             {activeTab === 'teams' && <TeamManagement />}
             {activeTab === 'players' && <PlayerManagement />}

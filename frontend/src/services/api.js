@@ -51,12 +51,13 @@ export const request = async (url, options = {}) => {
 
             const errorBody = await response.text();
             // Surface the server's message (JSON {error|message} or plain text) cleanly.
-            let message = errorBody;
+            let message = errorBody, body = null;
             try {
-                const parsed = JSON.parse(errorBody);
-                message = parsed.error || parsed.message || errorBody;
+                body = JSON.parse(errorBody);
+                message = body.error || body.message || errorBody;
             } catch { /* not JSON — use raw text */ }
-            throw new Error(message || `Request failed with status ${response.status}`);
+            // Some refusals say more than a message, such as which answer still stands.
+            throw Object.assign(new Error(message || `Request failed with status ${response.status}`), { status: response.status, body });
         }
 
         const text = await response.text();
@@ -1129,6 +1130,46 @@ const api = {
             method: 'PUT',
             body: JSON.stringify(config)
         });
+    },
+    // ---- Game attendance and suspensions ----
+    // Every answer sends back the night the page was showing. A 409 carries what stands instead.
+    async getMyAttendance() {
+        return request('/attendance/mine');
+    },
+    async saveMyAttendance(gameId, answer) {
+        return request(`/attendance/games/${gameId}/me`, { method: 'PUT', body: JSON.stringify(answer) });
+    },
+    async getTeamAttendance(teamId) {
+        return request(`/attendance/teams/${teamId}/games`);
+    },
+    async getGameDay(gameId, teamId) {
+        return request(`/attendance/games/${gameId}/teams/${teamId}`);
+    },
+    async savePlayerAttendance(gameId, teamId, playerId, answer) {
+        return request(`/attendance/games/${gameId}/teams/${teamId}/players/${playerId}`, { method: 'PUT', body: JSON.stringify(answer) });
+    },
+    async getAttendanceLeagues() {
+        return request('/attendance/leagues');
+    },
+    async setLeagueAttendance(code, on) {
+        return request(`/attendance/leagues/${code}`, { method: 'PUT', body: JSON.stringify({ on }) });
+    },
+    async setLeagueAttendanceEmails(code, on) {
+        return request(`/attendance/leagues/${code}/emails`, { method: 'PUT', body: JSON.stringify({ on }) });
+    },
+    // From the link in a reminder, without signing in. `link` is the game, the player and the link's own code.
+    async getLinkedAttendance(link) {
+        return request(`/auth/attendance?${new URLSearchParams(link)}`);
+    },
+    async saveLinkedAttendance(link, answer) {
+        return request('/auth/attendance', { method: 'POST', body: JSON.stringify({ ...link, ...answer }) });
+    },
+    async getSuspensions(league) {
+        return request(`/suspensions?league=${league}`);
+    },
+    // games counts from the game after the one where it happened. Null goes back to the rules.
+    async decideSuspension({ gameId, playerId }, games) {
+        return request(`/suspensions/games/${gameId}/players/${playerId}`, { method: 'PUT', body: JSON.stringify({ games }) });
     },
     // The workbook is binary, so this can't go through request(), which JSON-parses every
     // response. Resolves to { blob, filename } for the caller to hand to an anchor download.

@@ -4,9 +4,14 @@
 Everything it touches is its own: two leagues, their teams, players, games, accounts and settings, made at
 the start and removed at the end. It then compares every table with how it started, also after a check that
 fails partway. A run that is killed leaves only its own rows, and the next run removes them.
+
+The emails are caught here instead of being sent. For that, start the gateway with these settings:
+    RESEND_API_KEY=not-a-real-key  RESEND_API_URL=http://127.0.0.1:18025/emails  FRONTEND_URL=http://obhl.test
+    ATTENDANCE_EMAIL_EVERY=PT1S  ATTENDANCE_EMAIL_REMIND_FROM=00:00
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 import json
@@ -14,7 +19,9 @@ import os
 import runpy
 import secrets
 import subprocess
+import threading
 import time
+from urllib.parse import parse_qs, urlparse
 
 call = runpy.run_path(str(Path(__file__).with_name('check-multi-league.py')))['call']
 DOCKER = os.environ.get('OBHL_DOCKER_BIN', 'docker')
@@ -27,7 +34,7 @@ shared = None
 SESSION = 'attendance-check'
 DOMAIN = '@attendance-check.test'
 LEAGUES = "('ATT1','ATT2')"
-SWITCHES = "('attendance_league_ATT1','attendance_league_ATT2')"
+SWITCHES = "('attendance_league_ATT1','attendance_league_ATT2','attendance_emails_ATT1','attendance_emails_ATT2')"
 SEASONS = f"(SELECT s.id FROM seasons s JOIN calendar_sessions c ON c.id=s.session_id WHERE c.code LIKE '{SESSION}%')"
 MEMBERS = f'(SELECT id FROM league_memberships WHERE season_id IN {SEASONS})'
 ACCOUNTS = f"(SELECT id FROM users WHERE email LIKE '%{DOMAIN}')"
@@ -70,6 +77,9 @@ COMMIT;
 
 REMOVE = f"""
 BEGIN;
+-- A run that stopped partway can leave someone without the address that people are found by below.
+UPDATE people SET email_lower=id||'{DOMAIN}' WHERE email_lower IS NULL
+    AND id IN (SELECT person_id FROM players WHERE season_id IN {SEASONS});
 DELETE FROM app_settings WHERE setting_key IN {SWITCHES};
 DELETE FROM games WHERE season_id IN {SEASONS};
 DELETE FROM players WHERE season_id IN {SEASONS};
@@ -164,6 +174,14 @@ def build():
     return x
 
 
+def turn(x, league, on, token=None, status=200):
+    """Turn a league on or off as an admin. The answer lists every league as it is now."""
+    leagues = expect(f'/attendance/leagues/{league}', token or x.admin, 'PUT', {'on': on}, status)
+    if status == 200:
+        assert leagues == expect('/attendance/leagues', x.admin)
+        assert next(each for each in leagues if each['code'] == league)['on'] is on
+
+
 def own(x, game=None):
     return next((g for g in expect('/attendance/mine', x.skater) if g['gameId'] == (game or x.game)), None)
 
@@ -199,14 +217,40 @@ def going(x, game=None):
 
 def check_switches(x):
     """Off until a league is switched on, and one league's switch does not open another."""
-    page = night(x.game)
+    page, upcoming = night(x.game), f'/attendance/teams/{x.team}/games'
     assert expect('/attendance/mine', x.skater) == []
     tap(x, 'GOING', page, status=404)
-    sql("INSERT INTO app_settings(setting_key,setting_value) VALUES('attendance_league_ATT2','on')")
+    for token in (x.skater, x.manager, x.outsider):
+        expect('/attendance/leagues', token, status=403)
+        turn(x, 'ATT1', True, token, 403)
+    turn(x, 'ATT1', None, status=400)
+    turn(x, 'NOPE', True, status=400)
+    turn(x, 'ATT2', True)
     expect(x.ours, x.manager, status=404)
-    sql("INSERT INTO app_settings(setting_key,setting_value) VALUES('attendance_league_ATT1','on')")
-    assert own(x) == {'gameId': x.game, 'teamId': x.team, 'gameNight': page, 'open': True, 'suspension': None,
-                      'reply': None, 'going': 0, 'needed': 7}
+    assert expect(upcoming, x.manager) == {'on': False, 'games': []}
+    turn(x, 'ATT1', True)
+    mine = own(x)
+    assert mine.pop('startsAt').startswith(sql(f"SELECT to_char(game_date,'YYYY-MM-DD\"T\"HH24:MI') FROM games WHERE id={x.game}"))
+    assert mine == {'gameId': x.game, 'teamId': x.team, 'league': 'Attendance check 1', 'rink': None,
+                    'home': {'id': x.team, 'name': 'Attendance 1', 'color': None},
+                    'away': {'id': x.opponent, 'name': 'Attendance 2', 'color': None},
+                    'gameNight': page, 'open': True, 'suspension': None, 'reply': None, 'movedFrom': None, 'going': 0, 'needed': 7}
+    games = expect(upcoming, x.manager)
+    assert games['on'] and [(g['gameId'], g['opponent']) for g in games['games']] == [
+        (x.game, 'Attendance 2'), (x.following, 'Attendance 2')], games
+    expect(upcoming, x.rival, status=403)
+    expect(upcoming, x.skater, status=403)
+    # A postponed game leaves the manager's list. One without its opponent yet, as in the playoffs, stays.
+    sql(f"UPDATE games SET status='postponed' WHERE id={x.game}; UPDATE games SET away_team_id=NULL WHERE id={x.following}")
+    assert [(g['gameId'], g['opponent']) for g in expect(upcoming, x.manager)['games']] == [(x.following, None)]
+    assert own(x, x.following)['away'] is None
+    sql(f"UPDATE games SET status='scheduled' WHERE id={x.game}; UPDATE games SET away_team_id={x.opponent} WHERE id={x.following}")
+    # Turning it off hides it again and keeps the answers.
+    tap(x, 'OUT')
+    turn(x, 'ATT1', False)
+    assert expect(upcoming, x.manager) == {'on': False, 'games': []} and own(x) is None
+    turn(x, 'ATT1', True)
+    assert own(x)['reply'] == 'OUT'
 
 
 def check_who(x):
@@ -231,6 +275,7 @@ def check_who(x):
     view = expect(x.ours, x.manager)
     assert (view['team']['going'], view['opponent']['going'], len(view['skaters']), view['needed']) == (1, 0, 8, 7)
     assert view['gameNight'] == night(x.game) and listed(view, x.players['ATT1 goalie']) is None
+    assert (listed(view, x.player)['position'], listed(view, x.gm)['position']) == ('F', 'D')
     other = expect(x.theirs, x.rival)
     assert other['opponent']['going'] == 1 and listed(other, x.player) is None
     assert expect(x.ours, x.admin)['team']['going'] == 1
@@ -286,13 +331,14 @@ def check_moved(x):
     before = saved(x)
     move(x, 5, '19:00')
     assert own(x)['reply'] is None and going(x) == 0, 'A new night asks again'
+    assert own(x)['movedFrom'] == page, 'And says which night they answered for'
     for body in (tap(x, 'GOING', page, status=409), tap(x, 'OUT', page, by=x.manager, status=409)):
         assert body['reply'] is None and body['open'] and body['gameNight'] == night(x.game) != page
     assert saved(x) == before and going(x) == 0
     # Someone else already answered for the new night. The old page must not look as if it did.
     tap(x, 'GOING', by=x.manager)
     assert tap(x, 'GOING', page, status=409)['reply'] == 'GOING'
-    assert tap(x, 'OUT')['reply'] == 'OUT'
+    assert tap(x, 'OUT')['reply'] == 'OUT' and own(x)['movedFrom'] is None
     move(x, 2, '19:00')
 
 
@@ -378,6 +424,10 @@ def check_long_suspensions(x):
     listing = {s['playerId']: s for s in expect('/suspensions?league=ATT1', x.admin)}
     assert set(listing) == {x.player, three} and expect('/suspensions?league=ATT2', x.admin) == []
     assert (listing[three]['games'], listing[three]['over'], listing[three]['decidedByLeague']) == (None, False, False)
+    decide(4, x.player)
+    ruled = next(s for s in expect('/suspensions?league=ATT1', x.admin) if s['playerId'] == x.player)
+    assert (ruled['games'], ruled['ruleGames'], ruled['decidedByLeague']) == (4, 2, True), 'The rules stay on record'
+    decide(None, x.player)
     decide(1, three)  # the league's decision
     assert out(x, who=three) == ('MATCH_PENALTY', 1, 1) and out(x, x.following, three) is None and elsewhere() is None
     decide(0, three)
@@ -419,6 +469,235 @@ def check_long_suspensions(x):
     remove(x, fight, first)
     sql(f'DELETE FROM games WHERE id={earlier}')
     assert out(x) is None and going(x) == 7
+
+
+class Mailbox:
+    """Stands in for Resend: keeps what the gateway sends, one per key, and refuses when told to."""
+
+    def __init__(self):
+        box = self
+        self.mails, self.keys, self.tries, self.refuse = [], set(), [], False
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                mail = json.loads(self.body())
+                key = self.headers['Idempotency-Key']
+                box.tries.append(key)
+                if not box.refuse and key not in box.keys:
+                    box.keys.add(key)
+                    box.mails.append(SimpleNamespace(to=mail['to'].split('@')[0], subject=mail['subject'], html=mail['html'],
+                                                     reply_to=(mail.get('reply_to') or '').split('@')[0]))
+                body = b'{}'
+                self.send_response(500 if box.refuse else 200)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def body(self):
+                if 'Content-Length' in self.headers:
+                    return self.rfile.read(int(self.headers['Content-Length']))
+                parts = []  # Sent in chunks: a size, that many bytes and an empty line, until a size of 0.
+                while size := int(self.rfile.readline(), 16):
+                    parts.append(self.rfile.read(size))
+                    self.rfile.readline()
+                self.rfile.readline()
+                return b''.join(parts)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(('127.0.0.1', 18025), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def take(self, count=0):
+        """Wait for this many, then through another round of the job to see that no more come."""
+        deadline = time.monotonic() + 8
+        while len(self.mails) < count and time.monotonic() < deadline:
+            time.sleep(0.05)
+        time.sleep(1.6)
+        taken, self.mails = self.mails, []
+        assert len(taken) == count, (count, [(m.to, m.subject) for m in taken])
+        return taken
+
+
+def emails(x, on, league='ATT1', token=None, status=200):
+    body = expect(f'/attendance/leagues/{league}/emails', token or x.admin, 'PUT', {'on': on}, status)
+    if status == 200:
+        assert next(each for each in body if each['code'] == league)['emails'] is on
+
+
+def state(x, who, kind='REMINDER'):
+    return sql(f"""SELECT status||' '||attempts FROM attendance_emails WHERE game_id={x.game} AND kind='{kind}'
+        AND about_player_id={who} ORDER BY id DESC LIMIT 1""")
+
+
+def again(x):
+    """Do not wait for the next try."""
+    sql(f"UPDATE attendance_emails SET retry_at=now() WHERE game_id={x.game} AND status='PENDING'")
+
+
+def until(check, wanted):
+    deadline = time.monotonic() + 6
+    while check() != wanted and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert check() == wanted, (check(), wanted)
+
+
+def check_email_switch(x):
+    """Emails have their own switch. It needs attendance on, only admins have it, and it goes off with attendance."""
+    for token in (x.skater, x.manager, x.outsider):
+        emails(x, True, token=token, status=403)
+    turn(x, 'ATT1', False)
+    emails(x, True, status=400)
+    turn(x, 'ATT1', True)
+    emails(x, None, status=400)
+    emails(x, True, 'NOPE', status=400)
+    assert expect(x.ours, x.manager)['emails'] is False
+    emails(x, True)
+    assert expect(x.ours, x.manager)['emails'] is True
+    turn(x, 'ATT1', False)
+    turn(x, 'ATT1', True)
+    assert not any(each['emails'] for each in expect('/attendance/leagues', x.admin) if each['code'] in ('ATT1', 'ATT2'))
+
+
+def check_reminders(x):
+    """The day before, everyone who can play and has not answered gets one email, whatever goes wrong on the way."""
+    four, five, three = (x.players[f'ATT1 {who}'] for who in ('four', 'five', 'three'))
+    sql(f'DELETE FROM game_attendance WHERE game_id IN ({x.game},{x.following})')
+    move(x, 2, '19:00')
+    emails(x, True)
+    x.mail.take(0)  # Two days before is too early.
+    emails(x, False)
+    move(x, 1, '19:00')
+    x.mail.take(0)  # And nothing goes out while emails are off.
+    tap(x, 'OUT')
+    match = penalize(x, 'Match Penalty', 5, three)
+    sql(f"UPDATE people SET email_lower=NULL WHERE email_lower='five{DOMAIN}'")
+    assert [listed(expect(x.ours, x.manager), who)['hasEmail'] for who in (four, five)] == [True, False]
+    emails(x, True)
+    # Not the skater who answered, the one who is suspended, the one with no address, or the goalie.
+    sent = x.mail.take(7)
+    assert {m.to for m in sent} == {'manager', 'four', 'six', 'seven', 'eight', 'rival', 'away'}
+    x.reminder = next(m for m in sent if m.to == 'four')
+    assert 'Hi Demo,' in x.reminder.html and x.reminder.reply_to == '' and 'Are you playing' in x.reminder.subject
+    # Lifting the suspension makes them due after all.
+    remove(x, match)
+    assert [m.to for m in x.mail.take(1)] == ['three']
+    # On another night they are asked again, and a mail service that is down does not lose or repeat it.
+    x.mail.refuse, x.mail.tries = True, []
+    sql(f'UPDATE attendance_emails SET game_night=game_night-7 WHERE game_id={x.game} AND about_player_id={four}')
+    until(lambda: state(x, four), 'PENDING 1')
+    x.mail.take(0)
+    assert len(x.mail.tries) == 1, 'It waits before trying again'
+    x.mail.refuse = False
+    again(x)
+    assert [m.to for m in x.mail.take(1)] == ['four'] and state(x, four) == 'SENT 2'
+    # The site stops right after sending, before it could note that down.
+    sql(f"UPDATE attendance_emails SET status='PENDING',retry_at=now() WHERE game_id={x.game} AND about_player_id={four} AND status='SENT' AND attempts=2")
+    x.mail.take(0)
+    assert state(x, four) == 'SENT 3' and len(x.mail.tries) == 3 and len(set(x.mail.tries)) == 1
+    # It gives up after the fourth try.
+    x.mail.refuse = True
+    sql(f"UPDATE attendance_emails SET game_night=game_night-14,status='SENT' WHERE game_id={x.game} AND about_player_id={four}")
+    for attempt in ('PENDING 1', 'PENDING 2', 'PENDING 3', 'FAILED 4'):
+        until(lambda: state(x, four), attempt)
+        again(x)
+    x.mail.refuse = False
+    x.mail.take(0)
+    sql(f"UPDATE people SET email_lower='five{DOMAIN}' WHERE id=(SELECT person_id FROM players WHERE id={five})")
+    assert [m.to for m in x.mail.take(1)] == ['five']
+
+
+def check_link(x):
+    """The link answers for one player in one game without signing in. Opening it saves nothing."""
+    four, six = x.players['ATT1 four'], x.players['ATT1 six']
+    link = urlparse(x.reminder.html.split('href="')[1].split('"')[0].replace('&amp;', '&'))
+    assert (link.netloc, link.path) == ('obhl.test', '/attendance')
+    link = {key: value[0] for key, value in parse_qs(link.query).items()}
+    assert (link['game'], link['player']) == (str(x.game), str(four))
+
+    def page(status=200, **other):
+        q = {**link, **other}
+        return expect(f"/auth/attendance?game={q['game']}&player={q['player']}&code={q['code']}", status=status)
+
+    def answer(reply, shown=None, status=200, **other):
+        return expect('/auth/attendance', None, 'POST', {**link, 'reply': reply, 'gameNight': shown or night(x.game), **other}, status)
+
+    seen = page()
+    assert (seen['firstName'], seen['lastName'], seen['game']['reply'], seen['game']['teamId']) == ('Demo', 'Four', None, x.team)
+    assert sql(f'SELECT count(*) FROM game_attendance WHERE player_id={four}') == '0'
+    for other in ({'player': six}, {'game': x.following}, {'code': link['code'][:-1]}, {'code': ''}):
+        page(404, **other)
+        answer('OUT', status=404, **other)
+    answer(None, status=400)
+    assert answer('GOING')['game']['reply'] == 'GOING'
+    assert listed(expect(x.ours, x.manager), four)['answeredVia'] == 'EMAIL'
+    assert answer('OUT', '2020-01-01', 409)['reply'] == 'GOING'
+    # No longer on the team, attendance off, or an old game: the link is dead.
+    sql(f'UPDATE players SET is_active=false WHERE id={four}')
+    page(404)
+    answer('OUT', status=404)
+    sql(f'UPDATE players SET is_active=true WHERE id={four}')
+    turn(x, 'ATT1', False)
+    page(404)
+    turn(x, 'ATT1', True)
+    move(x, -1, '19:00')
+    page(404)
+    move(x, 0, '00:00')
+    assert page()['game']['open'] is False, 'Until the night is over it says that answers are closed'
+    answer('OUT', night(x.game), 409)
+
+
+def check_alerts(x):
+    """In the last three hours the manager hears who went Out, and who came back, but not about their own changes."""
+    four = x.players['ATT1 four']
+
+    def starts(minutes):
+        sql(f"UPDATE games SET game_date=(now() AT TIME ZONE 'UTC')+interval '{minutes} minutes' WHERE id={x.game}")
+
+    starts(120)
+    emails(x, True)
+    tap(x, 'GOING')
+    x.mail.take(0)
+    tap(x, 'OUT')
+    alert, = x.mail.take(1)
+    assert (alert.to, alert.reply_to) == ('manager', 'skater') and 'Demo Skater is out' in alert.subject
+    assert '</strong> said Out at' in alert.html and 'Attendance 1: 0 going. 7 more to reach 7.' in alert.html
+    tap(x, 'OUT')
+    x.mail.take(0)
+    tap(x, 'GOING')
+    back, = x.mail.take(1)
+    assert back.to == 'manager' and 'is going after all' in back.subject and '1 going' in back.html
+    # Changed and changed back before anything was sent.
+    emails(x, False)
+    tap(x, 'OUT')
+    tap(x, 'GOING')
+    emails(x, True)
+    # What the manager does themselves, for a player or for their own answer.
+    tap(x, 'OUT', by=x.manager, who=four)
+    tap(x, 'GOING', by=x.manager, who=x.gm)
+    tap(x, 'OUT', by=x.manager, who=x.gm)
+    x.mail.take(0)
+    # An admin does it for them.
+    tap(x, 'GOING', by=x.admin, who=four)
+    tap(x, 'OUT', by=x.admin, who=four)
+    alert, = x.mail.take(1)
+    assert alert.to == 'manager' and '</strong> was marked Out at' in alert.html
+    # The alert is still waiting when the game starts, so it is no use any more.
+    x.mail.refuse = True
+    tap(x, 'OUT')
+    until(lambda: state(x, x.player, 'LATE_OUT'), 'PENDING 1')
+    starts(-1)
+    x.mail.refuse = False
+    again(x)
+    until(lambda: state(x, x.player, 'LATE_OUT'), 'SKIPPED 1')
+    x.mail.take(0)
+    emails(x, False)
+    # Leave things as the next checks expect them.
+    sql(f'DELETE FROM game_attendance WHERE game_id={x.game}')
+    move(x, 2, '19:00')
+    for who in ('skater', 'manager', 'three', 'four', 'five', 'six', 'seven'):
+        tap(x, 'GOING', by=x.manager, who=x.players[f'ATT1 {who}'])
 
 
 def check_season_over(x):
@@ -510,6 +789,8 @@ def check_late(x):
     for body in (tap(x, 'OUT', status=409), tap(x, 'OUT', by=x.manager, status=409)):
         assert body['reply'] == 'GOING' and body['open'] is False
     tap(x, 'GOING')
+    # The manager can still see who said what tonight, for a game that began just now.
+    assert x.game in [g['gameId'] for g in expect(f'/attendance/teams/{x.team}/games', x.manager)['games']]
     tap(x, 'OUT', by=x.rival, status=403)
     move(x, 1, '19:00')
     sql(f"UPDATE games SET status='postponed' WHERE id={x.game}")
@@ -518,8 +799,8 @@ def check_late(x):
     assert sql(f'DELETE FROM games WHERE id={x.game}; SELECT count(*) FROM game_attendance WHERE game_id={x.game}') == '0'
 
 
-CHECKS = (check_switches, check_who, check_roster, check_moved, check_suspension, check_long_suspensions, check_season_over, check_race,
-          check_taps, check_late)
+CHECKS = (check_switches, check_who, check_roster, check_moved, check_suspension, check_long_suspensions, check_email_switch,
+          check_reminders, check_link, check_alerts, check_season_over, check_race, check_taps, check_late)
 
 
 class Planned(Exception):
@@ -530,7 +811,9 @@ def main():
     label = subprocess.run([DOCKER, 'inspect', '--format', '{{index .Config.Labels "obhl.test"}}', CONTAINER],
                            capture_output=True, text=True).stdout.strip()
     assert label == 'multi-league', 'Local fixture container label missing'
+    mail = Mailbox()
     with disposable() as x:
+        x.mail = mail
         for check in CHECKS:
             check(x)
             print('PASS:', check.__doc__.splitlines()[0])

@@ -2,9 +2,12 @@ package com.obhl.gateway.service;
 
 import com.obhl.gateway.service.SuspensionService.Suspension;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
@@ -13,9 +16,12 @@ final class AttendanceRules {
     /** Below this a team may forfeit (League Rules, Game Rules 3). */
     static final int NEEDED_SKATERS = 7;
 
+    /** A GM hears about a player going Out from this long before the game until it starts. */
+    static final Duration LAST_HOURS = Duration.ofHours(3);
+
     static final ZoneId LEAGUE_TZ = ZoneId.of("America/Chicago");
 
-    private static final DateTimeFormatter LONG_DATE =
+    static final DateTimeFormatter LONG_DATE =
             DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US);
 
     private AttendanceRules() {}
@@ -45,6 +51,42 @@ final class AttendanceRules {
             boolean suspended) {
         if (suspended && saved == AttendanceService.Reply.GOING) return null;
         return night(startsAt).equals(answeredForNight) ? saved : null;
+    }
+
+    /** Reminders go out on the day before the game, from a set time in the morning until midnight. */
+    static boolean reminding(Instant startsAt, LocalTime from, Instant now) {
+        ZonedDateTime local = now.atZone(LEAGUE_TZ);
+        return local.toLocalDate().equals(night(startsAt).minusDays(1))
+                && !local.toLocalTime().isBefore(from);
+    }
+
+    /** Someone suspended is not asked, because they cannot play. */
+    static boolean needsReminder(AttendanceService.Skater skater) {
+        return skater.reply() == null && skater.suspension() == null;
+    }
+
+    static boolean lastHours(Instant startsAt, Instant now) {
+        return !now.isBefore(startsAt.minus(LAST_HOURS)) && now.isBefore(startsAt);
+    }
+
+    /**
+     * What a GM should hear about this answer, or null. An Out counts if it was given in the last
+     * hours. A Going only matters to a GM whose last email said this player was Out.
+     */
+    static AttendanceEmailService.Kind alert(
+            AttendanceService.Skater skater,
+            AttendanceEmailService.Kind lastSent,
+            Instant startsAt,
+            Instant now) {
+        if (skater.reply() == null || skater.suspension() != null || !lastHours(startsAt, now))
+            return null;
+        if (skater.reply() == AttendanceService.Reply.OUT)
+            return skater.answeredAt().isBefore(startsAt.minus(LAST_HOURS))
+                    ? null
+                    : AttendanceEmailService.Kind.LATE_OUT;
+        return lastSent == AttendanceEmailService.Kind.LATE_OUT
+                ? AttendanceEmailService.Kind.BACK_IN
+                : null;
     }
 
     /**

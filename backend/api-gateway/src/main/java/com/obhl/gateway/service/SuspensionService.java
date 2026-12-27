@@ -33,7 +33,10 @@ public class SuspensionService {
      */
     public record Suspension(String reason, LocalDate night, Integer games, Integer game) {}
 
-    /** For the league's list. games is what applies now: the league's decision, or else the rules. */
+    /**
+     * For the league's list. games is what applies now: the league's decision, or else ruleGames,
+     * what the rules say.
+     */
     public record Listed(
             long gameId,
             long playerId,
@@ -43,6 +46,7 @@ public class SuspensionService {
             LocalDate night,
             String reason,
             Integer games,
+            Integer ruleGames,
             boolean decidedByLeague,
             int served,
             boolean over) {}
@@ -52,7 +56,7 @@ public class SuspensionService {
             """
 SELECT p.game_id,p.player_id,o.person_id,o.first_name,o.last_name,o.team_id,e.game_date,e.season_id,s.status AS season_status,
        s.league_definition_id AS league_id,s.type,COALESCE(p.suspension_reason,'LEAGUE_DECISION') AS reason,
-       COALESCE(p.ruled_games,p.suspended_games) AS games,p.ruled_games IS NOT NULL AS decided
+       COALESCE(p.ruled_games,p.suspended_games) AS games,p.suspended_games AS rule_games,p.ruled_games IS NOT NULL AS decided
 FROM penalty_tracking p JOIN games e ON e.id=p.game_id JOIN seasons s ON s.id=e.season_id JOIN players o ON o.id=p.player_id
 WHERE p.suspension_reason IS NOT NULL OR p.ruled_games IS NOT NULL
 """;
@@ -188,6 +192,7 @@ WHERE r.id=?
                         night(rs, "game_date"),
                         reason,
                         games,
+                        rs.getObject("rule_games", Integer.class),
                         rs.getBoolean("decided"),
                         served,
                         over);
