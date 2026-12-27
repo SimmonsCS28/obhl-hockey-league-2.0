@@ -139,7 +139,6 @@ function LiveScoreEntry(props) {
     // Penalty validation and alerts
     const [showPenaltyAlert, setShowPenaltyAlert] = useState(false);
     const [penaltyAlertData, setPenaltyAlertData] = useState(null);
-    const [ejectedPlayers, setEjectedPlayers] = useState([]);
 
     // OT tracking for tied games
     const [endedInOT, setEndedInOT] = useState(false);
@@ -589,21 +588,18 @@ function LiveScoreEntry(props) {
             return;
         }
 
-        // Check if player is ejected
-        if (ejectedPlayers.includes(player.id)) {
-            alert('This player has been ejected and cannot receive more penalties.');
-            return;
-        }
-
         const clock = parseTime(penaltyClock, currentPeriod);
         if (!clock) {
             setPenaltyTimeError(`Enter a valid clock time (MM:SS, up to ${periodCapLabel(currentPeriod)}).`);
             return;
         }
 
-        // Validate penalty for ejection/suspension
+        const finalDescription = penaltyDescription === 'Other' ? penaltyOtherDescription : penaltyDescription;
+
+        // Validate penalty for ejection/suspension. An ejected player can still be given another:
+        // a game misconduct or match penalty on the way out costs them more games.
         try {
-            const validation = await api.validatePenalty(player.id, game.id, player.teamId);
+            const validation = await api.validatePenalty(player.id, game.id, player.teamId, finalDescription, newPenaltyMinutes);
 
             // If ejection or suspension, show alert modal
             if (validation.shouldEject) {
@@ -613,17 +609,12 @@ function LiveScoreEntry(props) {
                 });
                 setShowPenaltyAlert(true);
 
-                // Mark player as ejected
-                setEjectedPlayers([...ejectedPlayers, player.id]);
-
                 // Wait for user to acknowledge before continuing
                 // The penalty will still be added after acknowledgment
             }
         } catch (error) {
             console.error('Error validating penalty:', error);
         }
-
-        const finalDescription = penaltyDescription === 'Other' ? penaltyOtherDescription : penaltyDescription;
 
         const newEvent = {
             id: Date.now(),

@@ -344,11 +344,11 @@ const api = {
     // PENALTY VALIDATION API
     //Connect to Game Service penalty validation endpoint
     // ============================================
-    async validatePenalty(playerId, gameId, teamId) {
+    async validatePenalty(playerId, gameId, teamId, description, penaltyMinutes) {
         try {
             return await request(`/games/${gameId}/penalties/validate`, {
                 method: 'POST',
-                body: JSON.stringify({ playerId, teamId })
+                body: JSON.stringify({ playerId, teamId, description, penaltyMinutes })
             });
         } catch {
             console.warn('Penalty validation endpoint failed, falling back to default');

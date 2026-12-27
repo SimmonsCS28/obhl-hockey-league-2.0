@@ -388,9 +388,7 @@ public class GameController {
     public ResponseEntity<PenaltyValidationResponse> validatePenalty(
             @PathVariable Long gameId,
             @RequestBody GameDto.PenaltyValidationRequest request) {
-        PenaltyValidationResponse response = penaltyValidator.validatePenalty(
-                request.getPlayerId(), gameId, request.getTeamId());
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(penaltyValidator.validatePenalty(gameId, request));
     }
 
     // Shift Assignment Endpoints
