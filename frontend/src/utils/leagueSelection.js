@@ -82,13 +82,13 @@ export function preferredSeason(seasons, memberships = []) {
 }
 /**
  * The admin tools somebody may open. A commissioner's rights follow the season picked in the top
- * bar, except the draft: its own first step asks which league, and that league may have no season yet.
+ * bar, except the draft and the skate before it: they ask which league, and it may have no season yet.
  */
 export function canOpenAdminTool(user, tool) {
     if (user?.roles?.includes('ADMIN')) return true;
-    if (tool === 'draft' && user?.commissions?.length > 0) return true;
+    if (['draft', 'draft-skate'].includes(tool) && user?.commissions?.length > 0) return true;
     return Boolean(user?.roles?.includes('LEAGUE_ADMIN'))
-        && ['teams', 'assignments', 'draft', 'rules', 'livescore', 'gamemgmt', '/admin/schedule', '/coordinator'].includes(tool);
+        && ['teams', 'assignments', 'draft', 'draft-skate', 'rules', 'livescore', 'gamemgmt', '/admin/schedule', '/coordinator'].includes(tool);
 }
 
 export function scopedUser(user, memberships, seasonId) {

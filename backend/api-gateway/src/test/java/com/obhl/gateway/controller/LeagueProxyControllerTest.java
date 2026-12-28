@@ -63,7 +63,7 @@ class LeagueProxyControllerTest {
     void leagues() {
         when(memberships.managesLeague("cass", 2L)).thenReturn(true);
         when(memberships.managesLeague("dee", 3L)).thenReturn(true);
-        // Draft 9 and season 40 are both league C's.
+        // Draft 9, draft skate 9 and season 40 are all league C's.
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(9L))).thenReturn(List.of(2L));
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(40L))).thenReturn(List.of(2L));
         when(restTemplate.exchange(anyString(), any(HttpMethod.class), any(), eq(String.class), any(Object[].class)))
@@ -85,7 +85,15 @@ class LeagueProxyControllerTest {
                 post("/api/league/draft/9/finalize"),
                 post("/api/league/draft/9/share"),
                 get("/api/league/draft/9/share"),
-                delete("/api/league/draft/9/share"));
+                delete("/api/league/draft/9/share"),
+                get("/api/league/draft-skate").param("leagueId", "2"),
+                multipart("/api/league/draft-skate/registration").file("file", new byte[] {1}).param("leagueId", "2"),
+                body(put("/api/league/draft-skate/9/rookies"), "{\"5\":{\"absent\":true}}"),
+                delete("/api/league/draft-skate/9/rookies/5"),
+                post("/api/league/draft-skate/9/link"),
+                post("/api/league/draft-skate/9/gms/5/reopen"),
+                delete("/api/league/draft-skate/9/gms/5"),
+                delete("/api/league/draft-skate/9"));
     }
 
     private static MockHttpServletRequestBuilder body(MockHttpServletRequestBuilder request, String json) {

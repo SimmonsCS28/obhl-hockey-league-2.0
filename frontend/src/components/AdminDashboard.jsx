@@ -11,6 +11,7 @@ import AdminStandings from './admin/AdminStandings';
 import GameManagementAdmin from './admin/GameManagementAdmin';
 import AdminLayout from './AdminLayout';
 import DraftDashboard from './admin/draft/DraftDashboard';
+import DraftSkatePage from './admin/draft/DraftSkatePage';
 import PlayerManagement from './PlayerManagement';
 import ScorekeeperContent from './ScorekeeperContent';
 import SeasonManagement from './SeasonManagement';
@@ -44,6 +45,7 @@ function AdminDashboard() {
             {activeTab === 'teams' && <TeamManagement />}
             {activeTab === 'players' && <PlayerManagement />}
             {activeTab === 'seasons' && <SeasonManagement />}
+            {activeTab === 'draft-skate' && <DraftSkatePage />}
             {activeTab === 'draft' && <DraftDashboard />}
             {activeTab === 'users' && <UserManagement />}
             {activeTab === 'staffpay' && <StaffPayAdmin />}

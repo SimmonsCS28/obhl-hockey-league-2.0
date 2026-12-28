@@ -1,4 +1,8 @@
-import { fullName } from './draftSetup';
+import { useState } from 'react';
+
+import { TEAM_COLORS, jerseyHeader } from './draftLayout';
+import { jerseyName } from './draftSkate';
+import { RATINGS, fullName } from './draftSetup';
 
 const PATHS = {
     check: 'M5 12.5l4.5 4.5L19 7.5',
@@ -29,6 +33,19 @@ export function Jersey({ color, size = 32 }) {
             <path d="M11 4c1.6 2.4 8.4 2.4 10 0l7 4.2-2.6 7.2-3.4-1V28H10V14.4l-3.4 1L4 8.2z" fill={color}
                 stroke="rgba(255,255,255,.55)" strokeWidth="1.3" strokeLinejoin="round" />
         </svg>
+    );
+}
+
+/** What somebody wears at the draft skate: the number on the colour. */
+export function JerseyTile({ rookie }) {
+    const { jerseyColor, jerseyNumber } = rookie;
+    const hex = TEAM_COLORS[jerseyColor];
+    const { foreground, ring } = jerseyHeader(hex);
+    return (
+        <span className={`obi-setup-tile ${hex ? '' : 'is-empty'}`} role="img" aria-label={jerseyName(rookie) || 'No jersey yet'}
+            style={hex && { background: hex, color: foreground, boxShadow: ring }}>
+            {jerseyNumber || '–'}
+        </span>
     );
 }
 
@@ -93,5 +110,73 @@ export function Search({ value, onChange, placeholder, label }) {
             <Icon name="search" size={20} weight={2.2} />
             <input className="obi-setup-field" type="search" autoComplete="off" placeholder={placeholder} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
         </label>
+    );
+}
+
+/** One to ten, side by side. Arrow keys move along it, and picking the same number again clears it. */
+export function RatingStrip({ person, onChange, disabled = false }) {
+    return (
+        <div className={`obi-setup-strip ${person.rating ? 'is-rated' : ''} ${disabled ? 'is-off' : ''}`} role="radiogroup" aria-label={`Rating for ${fullName(person)}, 1 to 10`}>
+            {RATINGS.map(n => (
+                <label key={n} className={person.rating === n ? 'is-on' : ''}>
+                    <input
+                        type="radio"
+                        name={`rating-${person.key}`}
+                        value={n}
+                        checked={person.rating === n}
+                        disabled={disabled}
+                        onChange={() => onChange(n)}
+                        onClick={() => { if (person.rating === n) onChange(null); }}
+                    />
+                    {n}
+                </label>
+            ))}
+        </div>
+    );
+}
+
+/** A box to drop the registration file on. `onChoose` opens the file picker. */
+export function DropBox({ onChoose, onFile }) {
+    const [over, setOver] = useState(false);
+    return (
+        <div
+            className={`obi-setup-drop ${over ? 'is-over' : ''}`}
+            onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => { e.preventDefault(); setOver(false); onFile(e.dataTransfer.files[0]); }}
+        >
+            <Icon name="file" size={40} weight={1.6} />
+            <button type="button" className="obi-setup-btn is-main is-big" onClick={onChoose}>Choose the file</button>
+            <span>or drop it here</span>
+        </div>
+    );
+}
+
+export function LeaguePicker({ leagues, league, busy, onPick }) {
+    return (
+        <>
+            <div className="obi-setup-leagues" role="group" aria-label="League">
+                {leagues.map(l => (
+                    <button key={l.id} type="button" className="obi-setup-btn" aria-pressed={league?.id === l.id} disabled={busy}
+                        onClick={() => { if (league?.id !== l.id) onPick(l); }}>
+                        {l.name}
+                    </button>
+                ))}
+            </div>
+            <p>Only leagues where you’re the commissioner are listed.</p>
+        </>
+    );
+}
+
+/** For somebody who commissions no league. `title` says what they came to do. */
+export function CommissionersOnly({ title }) {
+    return (
+        <>
+            <h2>{title}</h2>
+            <p>You aren’t set as the commissioner of any league. Being a site admin isn’t enough.</p>
+            <p>
+                An admin can change that in <strong>Users &amp; Roles</strong>: edit the person and tick <strong>League admin (commissioner)</strong>.
+            </p>
+        </>
     );
 }

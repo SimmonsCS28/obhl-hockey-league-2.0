@@ -262,6 +262,7 @@
 .obi-setup-notice.is-warn :is(.obi-setup-notice-flag, .obi-setup-notice-title > .obi-setup-icon, .obi-setup-notice-text > .obi-setup-icon) { color: var(--obi-warning); }
 .obi-setup-notice.is-good :is(.obi-setup-notice-flag, .obi-setup-notice-title > .obi-setup-icon, .obi-setup-notice-text > .obi-setup-icon) { color: var(--obi-success); }
 .obi-setup-notice .obi-setup-row { padding: 12px 0; }
+.obi-setup-notice p + p { margin-top: 8px; }
 .obi-setup-notice p + .obi-setup-row { margin-top: 12px; border-top: 1px solid var(--obi-divider); }
 
 .obi-setup-inform { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 16px 18px; }
@@ -426,6 +427,23 @@
 .obi-setup-strip.is-rated { border-color: rgba(127, 181, 154, 0.55); }
 .obi-setup-strip.is-rated label { color: var(--obi-setup-meta); }
 .obi-setup-strip label.is-on { background: var(--obi-success); color: var(--obi-bg); }
+.obi-setup-strip.is-off :is(label, input) { cursor: default; }
+.obi-setup-strip.is-off label:not(.is-on) { color: rgba(166, 177, 187, 0.5); }
+.obi-setup-strip.is-off label:not(.is-on):hover { background: none; }
+
+.obi-setup-tile {
+    flex: none;
+    width: 48px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    font: 900 22px/1 var(--obi-font-display);
+    font-variant-numeric: tabular-nums;
+}
+.obi-setup-tile.is-empty { border: 1.5px dashed rgba(157, 185, 205, 0.4); color: var(--obi-setup-meta); }
+/* Leaves the rating strip room beside it on a small laptop. */
+.obi-setup-tile + .obi-setup-who { flex-basis: 150px; }
 
 .obi-setup-email { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 14px; }
 .obi-setup-row .obi-setup-email { flex: 1 1 100%; margin: 0; }

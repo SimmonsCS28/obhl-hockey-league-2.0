@@ -7,12 +7,16 @@
  * through leagueDraftApi.js.
  */
 export const DraftService = {
-    async importRegistration(file, leagueId) {
+    importRegistration(file, leagueId) {
+        return this.upload(`/api/league/import/registration?leagueId=${leagueId}`, file);
+    },
+
+    async upload(url, file) {
         const formData = new FormData();
         formData.append('file', file);
 
         try {
-            const response = await fetch(`/api/league/import/registration?leagueId=${leagueId}`, {
+            const response = await fetch(url, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${localStorage.getItem('token')}`
@@ -22,7 +26,7 @@ export const DraftService = {
 
             if (!response.ok) {
                 const body = await response.json().catch(() => ({}));
-                throw new Error(body.error || 'The file could not be uploaded.');
+                throw Object.assign(new Error(body.error || 'The file could not be uploaded.'), { status: response.status });
             }
 
             return await response.json();

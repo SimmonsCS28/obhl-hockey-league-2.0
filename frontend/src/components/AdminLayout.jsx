@@ -22,6 +22,7 @@ const NAV = [
     { id: 'seasons', label: 'Seasons' },
     { id: 'teams', label: 'Teams' },
     { id: 'players', label: 'Players' },
+    { id: 'draft-skate', label: 'Draft Skate' },
     { id: 'draft', label: 'Draft Tool' },
     { group: 'People' },
     { id: 'users', label: 'Users & Roles' },
@@ -43,7 +44,7 @@ const NAV = [
 ];
 
 // These work the same whichever season is picked at the top, so a finished one does not lock them.
-const ANY_SEASON = ['draft', 'users'];
+const ANY_SEASON = ['draft', 'draft-skate', 'users'];
 
 function AdminLayout({ children, activeTab }) {
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -96,6 +97,7 @@ function AdminLayout({ children, activeTab }) {
         : activeItem?.id === 'assignments' ? 'Assign goalies, referees and scorekeepers'
         : activeItem?.id === 'attendance' ? 'Who sees Going and Out, and who is suspended'
         : activeItem?.id === 'staffpay' ? 'Referee and scorekeeper pay for the season'
+        : activeItem?.id === 'draft-skate' ? 'New players and what the GMs think of them'
         : activeItem?.id === 'holidays' ? 'Holiday dress-up for the public site'
         : activeItem?.id === 'tournament' ? 'Configure the annual tournament'
         : activeItem?.id === 'tournament-draft' ? 'Build the Classic rosters'

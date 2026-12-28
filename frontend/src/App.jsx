@@ -6,6 +6,7 @@ import GMLayout from './components/GMLayout';
 import LiveScoreEntry from './components/LiveScoreEntry';
 import ProtectedRoute from './components/ProtectedRoute';
 import DraftWatch from './components/admin/draft/DraftWatch';
+import SkateSheet from './components/admin/draft/SkateSheet';
 import PublicLayout from './components/PublicLayout';
 import TournamentLayout from './components/tournament/TournamentLayout';
 import TournamentHome from './components/tournament/TournamentHome';
@@ -69,6 +70,12 @@ const router = createBrowserRouter([
     // nav is not useful to somebody watching picks land.
     path: "/draft/watch",
     element: <DraftWatch />
+  },
+  {
+    // Where a GM rates the new players at the draft skate. No sign-in, for the same reason: they
+    // open the commissioner's link and get a page of their own.
+    path: "/draft/skate",
+    element: <SkateSheet />
   },
   {
     path: "/",
