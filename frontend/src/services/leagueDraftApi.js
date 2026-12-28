@@ -42,6 +42,11 @@ export const leagueDraftApi = {
         return request(`${DRAFT_BASE}/last-gms?leagueId=${leagueId}`);
     },
 
+    /** The league's teams in the seasons before this one, latest first: `[{ name, teams: [[{ name, email }]] }]`. */
+    async pastTeams(leagueId, seasonId) {
+        return request(`${DRAFT_BASE}/past-teams?leagueId=${leagueId}&seasonId=${seasonId}`);
+    },
+
     /** People the site already knows, by name. */
     async findPeople(leagueId, name) {
         return request(`${DRAFT_BASE}/people?leagueId=${leagueId}&q=${encodeURIComponent(name)}`);

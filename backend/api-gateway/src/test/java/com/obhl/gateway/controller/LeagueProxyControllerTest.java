@@ -74,6 +74,7 @@ class LeagueProxyControllerTest {
         return Stream.of(
                 get("/api/league/draft/status").param("leagueId", "2"),
                 get("/api/league/draft/last-gms").param("leagueId", "2"),
+                get("/api/league/draft/past-teams").param("leagueId", "2").param("seasonId", "40"),
                 get("/api/league/draft/people").param("leagueId", "2").param("q", "sam"),
                 multipart("/api/league/import/registration").file("file", new byte[] {1}).param("leagueId", "2"),
                 body(post("/api/league/draft/seasons"), "{\"leagueDefinitionId\":2}"),

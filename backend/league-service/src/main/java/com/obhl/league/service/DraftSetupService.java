@@ -2,7 +2,10 @@ package com.obhl.league.service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -44,6 +47,11 @@ public class DraftSetupService {
 
     public record Person(String firstName, String lastName, String email, String position, Integer skillRating,
             boolean isRef) {}
+
+    public record PastPlayer(String name, String email) {}
+
+    /** {@code teams} is empty when the site has no teams on record for that season. */
+    public record PastSeason(String name, List<List<PastPlayer>> teams) {}
 
     public record NewSeason(Long leagueDefinitionId, String name, LocalDate startDate, LocalDate endDate,
             Long sessionId, String sessionName) {}
@@ -210,6 +218,39 @@ public class DraftSetupService {
                          ORDER BY x.start_date DESC, x.id DESC LIMIT 1))
                 """ + PERSON_ORDER, leagueId);
     }
+
+    /** How far back to look. Nobody needs to be told about a streak longer than this. */
+    private static final int PAST_SEASONS = 6;
+
+    /**
+     * Who played with whom in the seasons this league had before the one being drafted, latest
+     * first. By start date, never by id: older seasons were added to the site after newer ones.
+     */
+    @Transactional(readOnly = true)
+    public List<PastSeason> pastTeams(long leagueId, long seasonId) {
+        List<PastSeason> past = new ArrayList<>();
+        jdbc.query("""
+                SELECT s.id, s.name FROM seasons s
+                 WHERE s.type='LEAGUE' AND s.league_definition_id=? AND s.status<>'cancelled'
+                   AND s.start_date < (SELECT x.start_date FROM seasons x WHERE x.id=? AND x.league_definition_id=?)
+                 ORDER BY s.start_date DESC, s.id DESC LIMIT ?
+                """, (rs, n) -> new SeasonName(rs.getLong(1), rs.getString(2)), leagueId, seasonId, leagueId, PAST_SEASONS)
+                .forEach(season -> {
+                    Map<Long, List<PastPlayer>> teams = new LinkedHashMap<>();
+                    jdbc.query("""
+                            SELECT t.id, trim(p.first_name)||' '||trim(p.last_name), lower(trim(p.email))
+                              FROM players p JOIN teams t ON t.id=p.team_id AND t.season_id=p.season_id
+                             WHERE p.season_id=? ORDER BY t.id, p.id
+                            """, rs -> {
+                                teams.computeIfAbsent(rs.getLong(1), id -> new ArrayList<>())
+                                        .add(new PastPlayer(rs.getString(2), rs.getString(3)));
+                            }, season.id());
+                    past.add(new PastSeason(season.name(), List.copyOf(teams.values())));
+                });
+        return past;
+    }
+
+    private record SeasonName(long id, String name) {}
 
     /** People already on the site, by name, for a GM who is missing from the sign-up file. */
     @Transactional(readOnly = true)
