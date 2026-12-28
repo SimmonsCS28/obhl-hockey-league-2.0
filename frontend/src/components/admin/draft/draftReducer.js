@@ -1,5 +1,5 @@
-import { buildBuddyPickMap } from './buddyGraph';
-import { applyOrder } from './draftOrder';
+import { buildBuddyPickMap } from './buddyGraph.js';
+import { applyOrder } from './draftOrder.js';
 
 /**
  * Draft board state.
@@ -39,13 +39,13 @@ export const ACTIONS = {
     MOVE_PLAYERS: 'MOVE_PLAYERS',
     RETURN_TO_POOL: 'RETURN_TO_POOL',
     ASSIGN_GMS: 'ASSIGN_GMS',
+    AUTO_DRAFT: 'AUTO_DRAFT',
     RESET_BOARD: 'RESET_BOARD',
     UPDATE_PLAYER: 'UPDATE_PLAYER'
 };
 
 /**
- * Exactly the five operations the old code called saveHistory() before. Kept as an
- * explicit list rather than a flag on each action so the undoable surface is reviewable
+ * The operations that change who is where, or what is on a card. Kept as an explicit list rather than a flag on each action so the undoable surface is reviewable
  * in one place.
  */
 export const UNDOABLE_ACTIONS = new Set([
@@ -53,6 +53,7 @@ export const UNDOABLE_ACTIONS = new Set([
     ACTIONS.MOVE_PLAYERS,
     ACTIONS.RETURN_TO_POOL,
     ACTIONS.ASSIGN_GMS,
+    ACTIONS.AUTO_DRAFT,
     ACTIONS.RESET_BOARD,
     ACTIONS.UPDATE_PLAYER
 ]);
@@ -201,6 +202,22 @@ export function documentReducer(doc, action) {
                 ...doc,
                 playerPool: doc.playerPool.filter(p => !seated.has(p.email)),
                 teams
+            });
+        }
+
+        case ACTIONS.AUTO_DRAFT: {
+            // The picking happens in planAutoDraft, so this stays pure: it seats the plan
+            // it is given. One action for the whole board, so one Undo takes it all back.
+            // Matched by object rather than email, so a player who is staying in the pool
+            // can never be removed for sharing a blank address with one who was placed.
+            const placed = new Set(Object.values(action.plan).flat());
+            return withBuddies({
+                ...doc,
+                playerPool: doc.playerPool.filter(p => !placed.has(p)),
+                teams: doc.teams.map(t => ({
+                    ...t,
+                    players: [...t.players, ...(action.plan[t.id] || [])]
+                }))
             });
         }
 

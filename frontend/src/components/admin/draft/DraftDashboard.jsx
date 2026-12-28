@@ -13,6 +13,7 @@ import {
 import { useAutoSave, SAVE_STATES } from './useAutoSave';
 import { useBoardSearch } from './useBoardSearch';
 import { boardBalance } from './draftBalance';
+import { isDraftable, planAutoDraft } from './autoDraft';
 import {
     CARD_SIZE, DENSITY, LAYOUT, GRID_ROSTERS, COLUMN_GAP,
     TEAM_COLORS, TEAM_COLOR_NAMES,
@@ -30,6 +31,7 @@ import DraftToolbar from './DraftToolbar';
 import TeamColumn from './TeamColumn';
 import PlayerCard from './PlayerCard';
 import DraftModal from './DraftModal';
+import DraftReview, { AutoDraftBar } from './DraftReview';
 import './DraftBoard.css';
 
 const undoableDraftReducer = withUndo(documentReducer);
@@ -101,6 +103,10 @@ export default function DraftDashboard() {
     const [buddyModal, setBuddyModal] = useState(null);    // {anchor, targetTeamId, source, buddies, selected, queue}
     const [confirm, setConfirm] = useState(null);          // {kind, title, body, confirmLabel, onConfirm}
     const [duplicateRows, setDuplicateRows] = useState([]);
+    const [reviewOpen, setReviewOpen] = useState(false);
+    const [autoDraftedFrom, setAutoDraftedFrom] = useState(null);   // the board as it was before
+    const [revealEmail, setRevealEmail] = useState(null);
+    const [quietFind, setQuietFind] = useState(false);              // found from the review, not typed
     const [addPlayer, setAddPlayer] = useState(null);   // the late-registration form
     const [addError, setAddError] = useState('');
     // A name clash is a question, not a verdict - two real people can share a name - so it
@@ -170,10 +176,24 @@ export default function DraftDashboard() {
         const { restored } = rawSearch.clear();
         say('info', restored ? 'Find cleared — board returned to where you were.' : 'Find cleared.');
     }, [rawSearch, say]);
+    // A find that came from the review already names one player, so the results list stays
+    // shut: it would only cover the toolbar the operator is about to go back to.
+    const typeSearch = useCallback((value) => {
+        setQuietFind(false);
+        rawSearch.search(value);
+    }, [rawSearch]);
     const search = useMemo(
-        () => ({ ...rawSearch, colourOf, onClear: onClearSearch }),
-        [rawSearch, colourOf, onClearSearch]
+        () => ({ ...rawSearch, search: typeSearch, quiet: quietFind, colourOf, onClear: onClearSearch }),
+        [rawSearch, typeSearch, quietFind, colourOf, onClearSearch]
     );
+
+    // Showing a player from the review is a find for their name plus a jump. The jump waits
+    // for the render after the find, because that is when the match exists to jump to.
+    useEffect(() => {
+        if (!revealEmail) return;
+        rawSearch.jumpToPlayer(revealEmail);
+        setRevealEmail(null);
+    }, [revealEmail, rawSearch]);
 
     // ---- geometry ----
     const geometry = useMemo(
@@ -232,7 +252,8 @@ export default function DraftDashboard() {
     useEffect(() => {
         if (!pendingBatchReorder) return;
         setPendingBatchReorder(false);
-        if (orderAxis !== ORDER_AXIS.FIXED) applyReorder(true);
+        // Auto-draft has its own strip, so its re-order does not announce itself on top.
+        if (orderAxis !== ORDER_AXIS.FIXED) applyReorder(pendingBatchReorder !== 'quiet');
     }, [pendingBatchReorder, orderAxis, applyReorder]);
 
     // Clear the "just moved" rings once the animation has run its course.
@@ -485,6 +506,42 @@ export default function DraftDashboard() {
         // announces it rather than letting the columns move silently.
         setPendingBatchReorder(true);
         say('info', `Assigned ${without.length} GMs.`);
+    };
+
+    // ---- auto-draft ----
+    //
+    // `from` is the board to fill. It is passed in rather than read from this render so that
+    // "Try another mix" can start again from the board as it was before the first one.
+    //
+    // That is only offered while the auto-draft is still the last thing that happened. Once
+    // somebody has been moved by hand, going back would throw that away too.
+    const justAutoDrafted = !!autoDraftedFrom
+        && boardState.past[boardState.past.length - 1] === autoDraftedFrom;
+
+    const runAutoDraft = (from) => {
+        const plan = planAutoDraft({
+            playerPool: from.playerPool,
+            teams: from.teams,
+            buddyPickMap: from.buddyPickMap,
+            seed: Math.floor(Math.random() * 2 ** 31)
+        });
+        dispatch({ type: ACTIONS.AUTO_DRAFT, plan });
+        setAutoDraftedFrom(from);
+        setSelectedEmail(null);
+        setMessage(null);
+        setPendingBatchReorder('quiet');
+    };
+
+    const retryAutoDraft = () => {
+        dispatch({ type: 'UNDO' });
+        runAutoDraft(autoDraftedFrom);
+    };
+
+    const findFromReview = (player) => {
+        setReviewOpen(false);
+        rawSearch.search(`${player.firstName} ${player.lastName}`);
+        setQuietFind(true);
+        setRevealEmail(player.email);
     };
 
     const assignGMBuddies = () => {
@@ -908,7 +965,7 @@ export default function DraftDashboard() {
 
     // ---- off-screen match tabs (Rows only; Grid uses the header chip) ----
     const offscreen = useMemo(() => {
-        if (layout !== LAYOUT.ROWS || !search.hasQuery) return { left: 0, right: 0 };
+        if (layout !== LAYOUT.ROWS || !search.hasQuery || quietFind) return { left: 0, right: 0 };
         const board = search.boardRef.current;
         if (!board) return { left: 0, right: 0 };
         const step = colW + COLUMN_GAP;
@@ -919,7 +976,7 @@ export default function DraftDashboard() {
             else if (x > board.scrollLeft + board.clientWidth) right += 1;
         });
         return { left, right };
-    }, [layout, search.hasQuery, search.teamHits, search.boardRef, colW]);
+    }, [layout, search.hasQuery, quietFind, search.teamHits, search.boardRef, colW]);
 
     const jumpToEdge = (direction) => {
         const board = search.boardRef.current;
@@ -976,7 +1033,10 @@ export default function DraftDashboard() {
                 onUndo={() => { dispatch({ type: 'UNDO' }); say('info', 'Action undone.'); }}
                 undoDepth={undoDepth}
                 onExport={exportCsv}
-                onAutoDraft={() => say('info', 'Auto-draft isn’t built yet — this is a placeholder for filling the board automatically.')}
+                onAutoDraft={() => runAutoDraft(doc)}
+                canAutoDraft={playerPool.some(isDraftable)}
+                onReview={() => setReviewOpen(true)}
+                canReview={teams.some(t => t.players.length > 0)}
                 onFinalize={startFinalize}
                 saveStatus={autoSave.status}
                 lastSavedAt={autoSave.lastSavedAt}
@@ -1104,6 +1164,17 @@ export default function DraftDashboard() {
                         </span>
                     )}
                 </div>
+            )}
+
+            {isLive && justAutoDrafted && !selectedPlayer && (
+                <AutoDraftBar
+                    playerPool={playerPool}
+                    teams={teams}
+                    buddyPickMap={buddyPickMap}
+                    onRetry={retryAutoDraft}
+                    onReview={() => setReviewOpen(true)}
+                    onDismiss={() => setAutoDraftedFrom(null)}
+                />
             )}
 
             {selectedPlayer && (
@@ -1457,6 +1528,16 @@ export default function DraftDashboard() {
                         </div>
                     ))}
                 </DraftModal>
+            )}
+
+            {reviewOpen && (
+                <DraftReview
+                    playerPool={playerPool}
+                    teams={teams}
+                    buddyPickMap={buddyPickMap}
+                    onClose={() => setReviewOpen(false)}
+                    onFind={findFromReview}
+                />
             )}
 
             {addPlayer && (

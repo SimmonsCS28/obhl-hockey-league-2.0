@@ -48,7 +48,7 @@ export default function DraftToolbar({
     phase, seasons, seasonId, seasonsLoading, onSeasonChange, onCreateSeason,
     teamCount, onTeamCount, onUpload, onTemplate, onStart, startDisabled, startHint, ready,
     onAssignGMs, onAssignBuddies, showAssignGMs, showAssignBuddies,
-    onUndo, undoDepth, onExport, onAutoDraft, onFinalize,
+    onUndo, undoDepth, onExport, onAutoDraft, canAutoDraft, onReview, canReview, onFinalize,
     saveStatus, lastSavedAt, onSaveNow, onRetry,
     density, onDensity, cardSize, onCardSize, layout, onLayout,
     perRow, onPerRow, gridRosters, onGridRosters,
@@ -68,7 +68,7 @@ export default function DraftToolbar({
         return () => document.removeEventListener('mousedown', onDown);
     }, [menuOpen, onToggleMenu]);
 
-    const showResults = search.hasQuery && (search.poolHits.length + search.teamHits.length) > 0;
+    const showResults = search.hasQuery && !search.quiet && (search.poolHits.length + search.teamHits.length) > 0;
 
     return (
         <div className="obi-draft-bar">
@@ -211,16 +211,26 @@ export default function DraftToolbar({
                         ↩ Undo {undoDepth > 0 ? `(${undoDepth})` : ''}
                     </button>
                     <button type="button" className="obi-draft-btn is-quiet" onClick={onExport}>Export CSV</button>
-                    {/* Reserved slot. Sits after Export CSV because it would be a batch
-                        action on the whole board, not a per-pick one. */}
+                    {/* After Export CSV because these act on the whole board, not on a pick. */}
                     <button
                         type="button"
-                        className="obi-draft-btn is-reserved"
+                        className="obi-draft-btn"
                         onClick={onAutoDraft}
-                        title="Not built yet — a placeholder for filling the board automatically"
+                        disabled={!canAutoDraft}
+                        title={canAutoDraft
+                            ? 'Place everyone in the pool so the teams come out even. Players already on a team stay put.'
+                            : 'Nobody left in the pool to place'}
                     >
                         Auto-draft
-                        <span className="obi-draft-soon">Soon</span>
+                    </button>
+                    <button
+                        type="button"
+                        className="obi-draft-btn is-quiet"
+                        onClick={onReview}
+                        disabled={!canReview}
+                        title="How even the teams are, and which same-team requests are still open"
+                    >
+                        Team review
                     </button>
                 </div>
             )}

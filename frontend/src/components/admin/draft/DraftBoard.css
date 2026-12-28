@@ -109,32 +109,6 @@
 }
 .obi-draft-btn.is-accent:hover:not(:disabled) { background: rgba(246, 169, 28, 0.18); }
 
-/* A reserved slot, not a feature. Dashed and quiet so it reads as a placeholder rather
-   than something that works - it is a note-to-self about what comes next, sitting in the
-   tool where the work will happen. */
-.obi-draft-btn.is-reserved {
-    background: none;
-    border: 1px dashed rgba(157, 185, 205, 0.35);
-    color: var(--obi-text-dim);
-    font-weight: 700;
-}
-.obi-draft-btn.is-reserved:hover:not(:disabled) {
-    color: var(--obi-text-muted);
-    border-color: rgba(157, 185, 205, 0.55);
-}
-.obi-draft-soon {
-    font-family: var(--obi-font-display);
-    font-weight: 800;
-    font-size: 8.5px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    padding: 1px 4px;
-    border-radius: 3px;
-    background: rgba(157, 185, 205, 0.12);
-    border: 1px solid rgba(157, 185, 205, 0.28);
-    color: var(--obi-icy);
-}
-
 .obi-draft-input,
 .obi-draft-select {
     background: var(--obi-bg-card);
@@ -1348,6 +1322,57 @@
     text-transform: uppercase;
     text-decoration: underline;
 }
+
+/* ---- auto-draft strip and team review ---- */
+.obi-draft-selbar.is-auto { background: rgba(127, 181, 154, 0.1); border-color: rgba(127, 181, 154, 0.35); }
+.obi-draft-selbar.is-auto .obi-draft-selbar-tag { color: var(--obi-success); }
+.obi-draft-autobar-text { flex: 1; min-width: 0; font-size: 13px; line-height: 1.45; color: #c8d0d8; }
+
+.obi-draft-review-section { margin-bottom: 18px; }
+.obi-draft-review-section:last-child { margin-bottom: 0; }
+.obi-draft-review-head {
+    margin: 0 0 6px;
+    font-family: var(--obi-font-display);
+    font-weight: 800;
+    font-size: 15px;
+    color: var(--obi-text);
+}
+.obi-draft-review-note { margin: 0 0 9px; }
+.obi-draft-form-warn + .obi-draft-review-section { margin-top: 18px; }
+.obi-draft-review-section + .obi-draft-form-warn { margin-top: 0; }
+.obi-draft-review-measures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 16px;
+}
+.obi-draft-review-measure { display: flex; flex-direction: column; }
+.obi-draft-review-value {
+    font-family: var(--obi-font-display);
+    font-weight: 800;
+    font-size: 20px;
+    line-height: 1.2;
+    color: #fff;
+}
+.obi-draft-review-label { font-size: 12.5px; color: var(--obi-text-muted); }
+/* Three fixed columns, so the two teams line up down the list and can be compared. */
+.obi-draft-review-request {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr);
+}
+.obi-draft-review-request .obi-draft-row-meta { display: block; }
+.obi-draft-review-verb { font-size: 12px; color: var(--obi-text-muted); text-align: center; }
+.obi-draft-review-name {
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0;
+    text-align: left;
+    font-family: var(--obi-font-display);
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--obi-text);
+}
+.obi-draft-review-name:hover { color: var(--obi-accent); text-decoration: underline; }
 
 /* Tablet-tolerant. The 14-column board is a laptop tool; this only keeps the chrome
    usable if someone opens it on an iPad, it does not pretend to be a phone layout. */

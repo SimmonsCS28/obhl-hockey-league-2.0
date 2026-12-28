@@ -1,5 +1,5 @@
-import { POSITION_DEFENSE, POSITION_FORWARD } from './draftSelectors';
-import { averageSkill } from './draftSelectors';
+import { POSITION_DEFENSE, POSITION_FORWARD } from './draftSelectors.js';
+import { averageSkill } from './draftSelectors.js';
 
 /**
  * Which order the team columns sit in.

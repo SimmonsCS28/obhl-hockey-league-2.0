@@ -51,7 +51,10 @@ export default function DraftModal({
             ? Array.from(body.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
                 .find(el => !el.disabled && el.offsetParent !== null)
             : null;
-        const target = bodyFirst || focusables()[0];
+        // A dialog that is only for reading marks its closing button instead, so Enter closes
+        // it rather than following whatever link happens to come first.
+        const marked = panel ? panel.querySelector('[data-autofocus]') : null;
+        const target = marked || bodyFirst || focusables()[0];
         if (target) target.focus();
 
         const onKeyDown = (e) => {
