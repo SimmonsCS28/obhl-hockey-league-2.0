@@ -112,12 +112,14 @@ async function scene(t) {
         if (d) {
             g.globalAlpha = Math.min(clamp((t - d.t) / 0.15), clamp((d.end - t) / 0.2));
             g.font = '600 28px "Saira"'; g.textAlign = 'left'; g.textBaseline = 'middle';
-            const w = g.measureText(d.name).width + 92, bx = Math.min(x + 26, W - w - 20), by = y + 34;
+            const text = d.card ? 24 : 70, w = g.measureText(d.name).width + text + 22, bx = Math.min(x + 26, W - w - 20), by = y + 34;
             g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 22; g.fillStyle = '#f4f7fb';
             g.beginPath(); g.roundRect(bx, by, w, 66, 12); g.fill(); g.shadowBlur = 0;
-            g.fillStyle = '#1f8a52'; g.beginPath(); g.roundRect(bx + 16, by + 14, 38, 38, 6); g.fill();
-            g.fillStyle = '#fff'; g.font = '800 17px "Saira Condensed"'; g.textAlign = 'center'; g.fillText('CSV', bx + 35, by + 34);
-            g.fillStyle = '#151a23'; g.font = '600 28px "Saira"'; g.textAlign = 'left'; g.fillText(d.name, bx + 70, by + 35);
+            if (!d.card) {
+                g.fillStyle = '#1f8a52'; g.beginPath(); g.roundRect(bx + 16, by + 14, 38, 38, 6); g.fill();
+                g.fillStyle = '#fff'; g.font = '800 17px "Saira Condensed"'; g.textAlign = 'center'; g.fillText('CSV', bx + 35, by + 34);
+            }
+            g.fillStyle = '#151a23'; g.font = '600 28px "Saira"'; g.textAlign = 'left'; g.fillText(d.name, bx + text, by + 35);
             g.globalAlpha = 1;
         }
         arrow(x, y, pressed);

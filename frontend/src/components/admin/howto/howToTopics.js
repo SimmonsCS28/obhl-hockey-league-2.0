@@ -7,6 +7,27 @@
  */
 export const HOW_TO_TOPICS = [
     {
+        id: 'draft-skate',
+        audience: 'commissioner',
+        title: 'Run a draft skate',
+        summary: 'Let your GMs rate the new players at a skate, then use those ratings in the draft.',
+        tool: 'draft-skate',
+        path: '/admin?tab=draft-skate',
+        open: 'Open Draft Skate',
+        before: [
+            'Download the registration report from DaySmart. CSV and Excel files both work.',
+            'Only the league’s own commissioner can run its draft skate.',
+        ],
+        steps: [
+            { name: 'Add the players', text: ['Drop in the registration file. Only the players who said they’re new to the league go on the list.', 'If more people sign up later, add a newer file. Jerseys and ratings are kept.'] },
+            { name: 'Give out jerseys', text: ['Give each player a jersey color and number, so your GMs can tell who is who. You’ll see a warning if two players have the same jersey.', 'If someone doesn’t show up, tick “Absent”. The GMs won’t be asked to rate them.'] },
+            { name: 'Send the link', text: ['Press “Copy the link” and send it to your GMs. They all get the same one, and nobody needs an account.'] },
+            { name: 'GMs rate', text: ['Each GM types their name, then taps a number from 1 to 10 for each player. 10 is the best.', 'Ratings save by themselves, and other GMs can’t see them. When they’re done, they press “Finalize my ratings”.'] },
+            { name: 'Check progress', text: ['Your page shows how many players each GM has rated, and who has finalized.', 'If a GM needs to change something, press “Reopen” next to their name. If they lost their page, press “Copy their link” and send it to them.'] },
+            { name: 'Use the ratings', text: ['When you set up your draft, add your file at the Registration step and press “Import the ratings”. Each rating is the average from your GMs, and you can change any of them.', 'Press “Finalize ratings” to put them in your draft. Do this before you create the board. After that, you rate players on the board itself.'] },
+        ],
+    },
+    {
         id: 'draft-setup',
         audience: 'commissioner',
         title: 'Set up your draft',

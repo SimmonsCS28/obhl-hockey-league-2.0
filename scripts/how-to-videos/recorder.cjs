@@ -31,6 +31,7 @@ async function film({ out, title, steps, session, narrate = false, scale = 2, ru
     }, session);
     const page = await context.newPage();
     page.setDefaultTimeout(9000);
+    page.setDefaultNavigationTimeout(40000);   // the first page after starting the site is slow
     const problems = [];
     page.on('pageerror', e => problems.push(e.message));
 
@@ -146,7 +147,26 @@ async function film({ out, title, steps, session, narrate = false, scale = 2, ru
         t += 0.4;
     };
 
-    const tools = { page, wait, snap, settle, say, show, click, type, scrollTo, scrollInside, zoom, dropFile, pointTo, FULL };
+    /** Something on the page picked up and dropped somewhere else on it, with its name beside the pointer. */
+    const drag = async (from, to, name, { after, spot = [0.5, 0.5] } = {}) => {
+        await pointTo(from, { hover: false });
+        const ring = film.rings.at(-1), b = await boxOf(to), start = at;
+        const end = { x: b.x + b.width * spot[0], y: b.y + b.height * spot[1] };
+        t += 0.4;
+        if (caption) t = Math.max(t, caption.t + caption.need * 0.45);
+        ring.end = t;
+        film.pointer.push({ t, end: t + 1.2, from: start, to: end });
+        film.drags.push({ t: t - 0.1, end: t + 1.35, name, card: true });
+        film.rings.push({ t: t + 0.6, end: t + 1.3, x: b.x, y: b.y, w: b.width, h: b.height });
+        at = end;
+        t += 1.35;
+        await from.dragTo(to, { targetPosition: { x: b.width * spot[0], y: b.height * spot[1] } });
+        if (after) await after();
+        await settle();
+        t += 0.5;
+    };
+
+    const tools = { page, finish: finishCaption, wait, snap, settle, say, show, click, type, scrollTo, scrollInside, zoom, dropFile, drag, pointTo, FULL };
     let stopped = null;
     try { await run(tools); } catch (e) { stopped = e; await page.screenshot({ path: path.join(out, 'stopped.png') }); }
     finishCaption();
