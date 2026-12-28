@@ -41,6 +41,9 @@ const NAV = [
     { id: 'tournament-schedule', label: 'Tournament Schedule' },
 ];
 
+// These work the same whichever season is picked at the top, so a finished one does not lock them.
+const ANY_SEASON = ['draft', 'users'];
+
 function AdminLayout({ children, activeTab }) {
     const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -199,7 +202,7 @@ function AdminLayout({ children, activeTab }) {
                 </div>
 
                 <div className="obi-admin-content">
-                    {isHistoricalView && (
+                    {isHistoricalView && !ANY_SEASON.includes(activeTab) && (
                         <div className="obi-admin-historical">📚 Viewing historical season — this view is read-only</div>
                     )}
                     {children}

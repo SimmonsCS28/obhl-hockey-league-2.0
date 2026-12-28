@@ -235,6 +235,16 @@
     overflow-wrap: anywhere;
 }
 
+/* League roles (MembershipEditor) */
+.um-league { display: flex; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(157, 185, 205, 0.14); }
+.um-league-name { flex: none; width: 74px; font-family: var(--obi-font-display); font-weight: 800; font-size: 13px; color: var(--obi-text); }
+.um-league-roles { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 9px 12px; }
+.um-league-error { margin-bottom: 8px; font-family: var(--obi-font-body); font-size: 13px; color: #FF8A7A; }
+.um-season { margin: 6px 0 17px; padding: 12px 0; border-top: 1px solid rgba(157, 185, 205, 0.14); }
+.um-season summary { cursor: pointer; font-family: var(--obi-font-body); font-size: 13px; color: var(--obi-icy); }
+.um-season > * + * { margin-top: 12px; }
+@media (max-width: 520px) { .um-league { flex-direction: column; gap: 8px; } }
+
 /* Checkbox rows (force-change, also-player, veteran, active) */
 .um-check-row {
     display: flex;
