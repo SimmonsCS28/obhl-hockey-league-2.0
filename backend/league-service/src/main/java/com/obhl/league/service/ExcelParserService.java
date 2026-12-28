@@ -105,13 +105,40 @@ public class ExcelParserService {
      */
     public List<Map<String, Object>> parseRegistrationFile(MultipartFile file, Referees referees) throws IOException {
         List<List<String>> rows = readRows(file.getBytes());
-        List<Map<String, Object>> players = new ArrayList<>();
         if (rows.isEmpty()) {
-            return players;
+            return new ArrayList<>();
         }
 
         // The first row is always consumed as the header, matching prior behavior.
         Map<String, Integer> columns = resolveColumns(rows.getFirst());
+        List<Map<String, Object>> players = playersIn(rows, columns);
+
+        // With no headings to go by the columns were a guess. If that turned up nobody with an email,
+        // this is some other file, and reading names out of it would only look like it had worked.
+        if (columns == LEGACY_COLUMNS && players.stream().noneMatch(p -> ((String) p.get("email")).contains("@"))) {
+            return new ArrayList<>();
+        }
+
+        enrichFromDatabase(players);
+        markReferees(players, referees);
+        return players;
+    }
+
+    /**
+     * Only the people who answered Yes to "New to the league?", as they are in the file. A blank is
+     * not a Yes, and neither is a question DaySmart never put to them.
+     */
+    public List<Map<String, Object>> parseNewToLeague(MultipartFile file) throws IOException {
+        List<List<String>> rows = readRows(file.getBytes());
+        Map<String, Integer> columns = rows.isEmpty() ? Map.of() : resolveColumns(rows.getFirst());
+        if (!columns.containsKey("newToLeague")) {
+            throw new IOException("This file has no \u201cNew to the league?\u201d column.");
+        }
+        return playersIn(rows, columns).stream().filter(p -> Boolean.TRUE.equals(p.get("newToLeague"))).toList();
+    }
+
+    private List<Map<String, Object>> playersIn(List<List<String>> rows, Map<String, Integer> columns) {
+        List<Map<String, Object>> players = new ArrayList<>();
 
         // Tracks emails already seen in this file so duplicates can be flagged.
         // email is the identity key on the board and the React key in the UI, so a
@@ -142,6 +169,7 @@ public class ExcelParserService {
             player.put("isVeteran", isVeteran);
             player.put("status", isVeteran ? "Veteran" : "Rookie");
             player.put("selfRating", orEmpty(stringAt(currentRow, columns, "selfRating")));
+            player.put("newToLeague", coerceBoolean(stringAt(currentRow, columns, "newToLeague")));
             // DaySmart writes this when the question was never put to them. They are taken as
             // returning, the same as a blank, but somebody should look.
             player.put("newUnanswered",
@@ -167,15 +195,6 @@ public class ExcelParserService {
 
             players.add(player);
         }
-
-        // With no headings to go by the columns were a guess. If that turned up nobody with an email,
-        // this is some other file, and reading names out of it would only look like it had worked.
-        if (columns == LEGACY_COLUMNS && players.stream().noneMatch(p -> ((String) p.get("email")).contains("@"))) {
-            return new ArrayList<>();
-        }
-
-        enrichFromDatabase(players);
-        markReferees(players, referees);
         return players;
     }
 

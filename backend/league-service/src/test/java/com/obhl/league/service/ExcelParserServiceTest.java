@@ -1,6 +1,7 @@
 package com.obhl.league.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -444,5 +445,31 @@ class ExcelParserServiceTest {
         assertThat(players).extracting(p -> p.get("potentialMatchFound")).containsExactly(false, false, true, true, true);
         assertThat(players).extracting(p -> p.get("potentialMatchIsRef")).containsExactly(null, null, true, false, true);
         assertThat(players.get(4).get("potentialMatchEmail")).isEqualTo("ref.kit@example.test");
+    }
+
+    @Test
+    void theDraftSkateOnlyGetsWhoSaidYesToBeingNew() throws Exception {
+        List<Map<String, Object>> rookies = service.parseNewToLeague(csv("""
+                First Name,Last Name,Email,New to the league?,Preferred Position
+                Ana,Ruiz,ANA@example.com,Yes,Defense
+                Bo,Lee,bo@example.com,No,Forward
+                Cy,Oh,cy@example.com,SIT_DEFAULT,Forward
+                Di,Fox,di@example.com,,Forward
+                Ed,Kim,ed@example.com, yes ,Forward
+                """));
+
+        assertThat(rookies).extracting(p -> p.get("firstName")).containsExactly("Ana", "Ed");
+        assertThat(rookies.getFirst()).containsEntry("lastName", "Ruiz").containsEntry("email", "ana@example.com")
+                .containsEntry("position", "Defense");
+    }
+
+    @Test
+    void aFileThatNeverAsksWhoIsNewIsRefusedForTheDraftSkate() {
+        assertThatThrownBy(() -> service.parseNewToLeague(csv("First Name,Last Name,Email\nAna,Ruiz,ana@example.com\n")))
+                .isInstanceOf(java.io.IOException.class).hasMessageContaining("New to the league?");
+    }
+
+    private static MockMultipartFile csv(String text) {
+        return new MockMultipartFile("file", "registration.csv", "text/csv", text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

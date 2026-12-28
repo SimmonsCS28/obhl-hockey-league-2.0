@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import DraftService from '../../../services/DraftService';
+import draftSkateApi from '../../../services/draftSkateApi';
 import leagueDraftApi from '../../../services/leagueDraftApi';
 import { TEAM_COLORS, TEAM_COLOR_NAMES } from './draftLayout';
 import {
@@ -10,7 +11,10 @@ import {
 import { SAVE_STATES, saveStatusLabel, useAutoSave } from './useAutoSave';
 import DraftModal from './DraftModal';
 import { BuddiesStep, GmsStep, ReviewStep } from './DraftSetupPeople';
-import { Icon, Jersey, Notice, PersonName } from './DraftSetupParts';
+import { CommissionersOnly, DropBox, Icon, Jersey, LeaguePicker, Notice, PersonName } from './DraftSetupParts';
+import { SkateRatings } from './DraftSetupSkate';
+import { noteSkate, recheckSkate } from './draftSkate';
+import { useSkate } from './useSkate';
 import './DraftSetup.css';
 
 const NOTHING_TO_SAVE = {};
@@ -57,7 +61,7 @@ export default function DraftSetupWizard({ onBoard }) {
     const [round, setRound] = useState(0);                // a discard starts step 1 over, so it looks again
     const reloading = useRef(false);
 
-    const update = useCallback((patch) => setSetup(s => ({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) })), []);
+    const update = useCallback((patch) => setSetup(s => s && ({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) })), []);
 
     const autoSave = useAutoSave({
         doc: setup || NOTHING_TO_SAVE,
@@ -80,6 +84,8 @@ export default function DraftSetupWizard({ onBoard }) {
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
     }, [autoSave.isDirty]);
+
+    const skate = useSkate(setup?.league.id, step === 'registration', update);
 
     const people = setup?.people || NOBODY_YET;
     const buddyAnswers = setup?.buddyAnswers || NO_ANSWERS;
@@ -133,10 +139,13 @@ export default function DraftSetupWizard({ onBoard }) {
         try {
             const saved = JSON.parse((await leagueDraftApi.getById(id)).draftData);
             if (saved.isLive || !saved.setup) { onBoard(id, saved, leagueId); return; }
-            setSetup(saved.setup);
+            // The GMs may have rated players since. Then it opens at that question, and not after it.
+            const skated = await draftSkateApi.current(leagueId).catch(() => null);
+            const opened = skated ? noteSkate(saved.setup, skated.skate) : saved.setup;
+            setSetup(opened);
             setDraftId(id);
             autoSave.markClean(saved.setup);
-            goTo((firstBlocked(saved.setup) || STEPS.at(-1)).id);
+            goTo((firstBlocked(opened) || STEPS.at(-1)).id);
         } catch (err) {
             setProblem({ err });
         }
@@ -256,7 +265,7 @@ export default function DraftSetupWizard({ onBoard }) {
                                 />
                             )}
                             {step === 'teams' && <TeamsStep setup={setup} update={update} />}
-                            {step === 'registration' && <RegistrationStep setup={setup} update={update} />}
+                            {step === 'registration' && <RegistrationStep setup={setup} update={update} skate={skate} />}
                             {step === 'review' && <ReviewStep setup={setup} update={update} />}
                             {step === 'gms' && <GmsStep setup={setup} update={update} />}
                             {step === 'buddies' && <BuddiesStep setup={setup} update={update} requests={requests} />}
@@ -365,15 +374,7 @@ function SeasonStep({ setup, locked, busy, onPick, onOpen, onDiscard, onHint, dr
     if (error && !leagues) return <Notice kind="stop" flag="That didn’t load" title="Your leagues could not be loaded">{error}</Notice>;
     if (!leagues) return <p>Loading your leagues…</p>;
     if (leagues.length === 0) {
-        return (
-            <>
-                <h2>Only a league’s commissioner can run its draft</h2>
-                <p>You aren’t set as the commissioner of any league. Being a site admin isn’t enough.</p>
-                <p>
-                    An admin can change that in <strong>Users &amp; Roles</strong>: edit the person and tick <strong>League admin (commissioner)</strong>.
-                </p>
-            </>
-        );
+        return <CommissionersOnly title="Only a league’s commissioner can run its draft" />;
     }
 
     const pick = (s) => onPick({
@@ -385,28 +386,13 @@ function SeasonStep({ setup, locked, busy, onPick, onOpen, onDiscard, onHint, dr
             {leagues.length > 1 && (
                 <div className="obi-setup-group">
                     <h2>Which league are you drafting?</h2>
-                    <div className="obi-setup-leagues" role="group" aria-label="League">
-                        {leagues.map(l => (
-                            <button
-                                key={l.id}
-                                type="button"
-                                className="obi-setup-btn"
-                                aria-pressed={league?.id === l.id}
-                                disabled={busy}
-                                onClick={() => {
-                                    if (league?.id === l.id) return;
-                                    onPick(null);
-                                    setAdding(false);
-                                    setStatus(null);
-                                    setError('');
-                                    setLeague(l);
-                                }}
-                            >
-                                {l.name}
-                            </button>
-                        ))}
-                    </div>
-                    <p>Only leagues where you’re the commissioner are listed.</p>
+                    <LeaguePicker leagues={leagues} league={league} busy={busy} onPick={(l) => {
+                        onPick(null);
+                        setAdding(false);
+                        setStatus(null);
+                        setError('');
+                        setLeague(l);
+                    }} />
                 </div>
             )}
 
@@ -615,10 +601,9 @@ const TEMPLATE = [
     'Jane,Doe,jane.doe@example.com,Defense,Yes,5,John Smith,n,y'
 ].join('\r\n');
 
-function RegistrationStep({ setup, update }) {
+function RegistrationStep({ setup, update, skate }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
-    const [over, setOver] = useState(false);
     const [change, setChange] = useState(null);   // what a newer file added, right after it was read
     const inputRef = useRef(null);
     const { people } = setup;
@@ -634,7 +619,7 @@ function RegistrationStep({ setup, update }) {
             const rows = await DraftService.importRegistration(file, setup.league.id);
             if (rows.length === 0) throw new Error('No players were found in it.');
             setChange(read.length ? fileChange(people, withFile(setup, rows, file.name).people) : null);
-            update(s => withFile(s, rows, file.name));
+            update(s => recheckSkate(withFile(s, rows, file.name), skate.found));
         } catch (err) {
             setError(err.message);
         }
@@ -667,16 +652,7 @@ function RegistrationStep({ setup, update }) {
             {!loading && read.length === 0 && (
                 <>
                     {!error && (
-                        <div
-                            className={`obi-setup-drop ${over ? 'is-over' : ''}`}
-                            onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-                            onDragLeave={() => setOver(false)}
-                            onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files[0]); }}
-                        >
-                            <Icon name="file" size={40} weight={1.6} />
-                            <button type="button" className="obi-setup-btn is-main is-big" onClick={choose}>Choose the file</button>
-                            <span>or drop it here</span>
-                        </div>
+                        <DropBox onChoose={choose} onFile={add} />
                     )}
                     <div>
                         <a className="obi-setup-link" download="OBHL_Registration_Template.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE)}`}>
@@ -707,6 +683,7 @@ function RegistrationStep({ setup, update }) {
                             Goalies are assigned game by game, so they don’t belong in the draft pool.
                         </Notice>
                     )}
+                    {!allGoalies && <SkateRatings setup={setup} update={update} skate={skate} />}
                     <div className="obi-setup-card">
                         <div className="obi-setup-file">
                             <Icon name="file" size={26} weight={1.9} />

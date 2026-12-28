@@ -32,6 +32,7 @@ public class DraftService {
     private final TeamClient teamClient;
     private final DraftSaveRepository draftSaveRepository;
     private final DraftSetupService draftSetupService;
+    private final DraftSkateService draftSkateService;
 
     // rollbackFor: this throws a checked exception, which Spring commits by default. Without it a
     // finalize that failed half way still left the previous season marked completed.
@@ -245,6 +246,7 @@ public class DraftService {
             // 8. Mark draft as completed
             draft.setStatus("complete");
             draftSaveRepository.save(draft);
+            draftSkateService.closeAfterDraft(draftedSeasonId);
 
             System.out.println("Draft finalization completed successfully! Season ID: " + season.getId());
 

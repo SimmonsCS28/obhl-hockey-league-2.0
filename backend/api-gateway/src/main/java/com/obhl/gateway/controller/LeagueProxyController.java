@@ -94,9 +94,66 @@ public class LeagueProxyController {
     @PreAuthorize("@draftAccess.league(authentication.name, #leagueId)")
     public ResponseEntity<String> importRegistration(
             @RequestParam Long leagueId, @RequestParam("file") MultipartFile file) {
+        return forward(HttpMethod.POST, "/import/registration?leagueId={id}", upload(file), leagueId);
+    }
+
+    private static LinkedMultiValueMap<String, Object> upload(MultipartFile file) {
         LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
         form.add("file", file.getResource());
-        return forward(HttpMethod.POST, "/import/registration?leagueId={id}", form, leagueId);
+        return form;
+    }
+
+    // ===== The draft skate =====
+    //
+    // The commissioner's side. GMs have no account to check, so theirs is public and in
+    // DraftSkateLinkController.
+
+    @GetMapping("/draft-skate")
+    @PreAuthorize("@draftAccess.league(authentication.name, #leagueId)")
+    public ResponseEntity<String> skate(@RequestParam Long leagueId) {
+        return forward(HttpMethod.GET, "/draft-skate?leagueId={id}", null, leagueId);
+    }
+
+    @PostMapping("/draft-skate/registration")
+    @PreAuthorize("@draftAccess.league(authentication.name, #leagueId)")
+    public ResponseEntity<String> addToSkate(@RequestParam Long leagueId, @RequestParam("file") MultipartFile file) {
+        return forward(HttpMethod.POST, "/draft-skate/registration?leagueId={id}", upload(file), leagueId);
+    }
+
+    @PutMapping("/draft-skate/{id}/rookies")
+    @PreAuthorize("@draftAccess.skate(authentication.name, #id)")
+    public ResponseEntity<String> editRookies(@PathVariable Long id, @RequestBody String edits) {
+        return forward(HttpMethod.PUT, "/draft-skate/" + id + "/rookies", edits);
+    }
+
+    @DeleteMapping("/draft-skate/{id}/rookies/{rookieId}")
+    @PreAuthorize("@draftAccess.skate(authentication.name, #id)")
+    public ResponseEntity<String> removeRookie(@PathVariable Long id, @PathVariable Long rookieId) {
+        return forward(HttpMethod.DELETE, "/draft-skate/" + id + "/rookies/" + rookieId, null);
+    }
+
+    @PostMapping("/draft-skate/{id}/link")
+    @PreAuthorize("@draftAccess.skate(authentication.name, #id)")
+    public ResponseEntity<String> replaceSkateLink(@PathVariable Long id) {
+        return forward(HttpMethod.POST, "/draft-skate/" + id + "/link", null);
+    }
+
+    @PostMapping("/draft-skate/{id}/gms/{gmId}/reopen")
+    @PreAuthorize("@draftAccess.skate(authentication.name, #id)")
+    public ResponseEntity<String> reopenSkateGm(@PathVariable Long id, @PathVariable Long gmId) {
+        return forward(HttpMethod.POST, "/draft-skate/" + id + "/gms/" + gmId + "/reopen", null);
+    }
+
+    @DeleteMapping("/draft-skate/{id}/gms/{gmId}")
+    @PreAuthorize("@draftAccess.skate(authentication.name, #id)")
+    public ResponseEntity<String> removeSkateGm(@PathVariable Long id, @PathVariable Long gmId) {
+        return forward(HttpMethod.DELETE, "/draft-skate/" + id + "/gms/" + gmId, null);
+    }
+
+    @DeleteMapping("/draft-skate/{id}")
+    @PreAuthorize("@draftAccess.skate(authentication.name, #id)")
+    public ResponseEntity<String> discardSkate(@PathVariable Long id) {
+        return forward(HttpMethod.DELETE, "/draft-skate/" + id, null);
     }
 
     // ===== The draft itself =====
@@ -165,14 +222,19 @@ public class LeagueProxyController {
         if (authorization != null) {
             headers.set(HttpHeaders.AUTHORIZATION, authorization);
         }
+        return send(restTemplate, leagueServiceUrl + path, method, new HttpEntity<>(body, headers), uriVariables);
+    }
+
+    /** Also for the draft skate's public side, so both pass on a refusal the same way. */
+    static ResponseEntity<String> send(
+            RestTemplate restTemplate, String url, HttpMethod method, HttpEntity<?> entity, Object... uriVariables) {
         try {
-            ResponseEntity<String> response = restTemplate.exchange(
-                    leagueServiceUrl + path, method, new HttpEntity<>(body, headers), String.class, uriVariables);
+            ResponseEntity<String> response = restTemplate.exchange(url, method, entity, String.class, uriVariables);
             return json(response.getStatusCode().value(), response.getBody());
         } catch (HttpStatusCodeException e) {
             return json(e.getStatusCode().value(), e.getResponseBodyAsString(java.nio.charset.StandardCharsets.UTF_8));
         } catch (RestClientException e) {
-            log.error("league-service did not answer {} {}", method, path, e);
+            log.error("league-service did not answer {} {}", method, url, e);
             return json(502, "{\"error\":\"The draft service did not answer. Try again in a minute.\"}");
         }
     }

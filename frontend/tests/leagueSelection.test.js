@@ -127,12 +127,14 @@ test('the working competition skips a default league with no seasons', () => {
 test('a commissioner can always reach the draft, and the rest only in their own league', () => {
     const elsewhere = { roles: ['USER'], commissions: ['B'] };
     assert.equal(canOpenAdminTool(elsewhere, 'draft'), true);
+    assert.equal(canOpenAdminTool(elsewhere, 'draft-skate'), true);
     assert.equal(canOpenAdminTool(elsewhere, 'teams'), false);
     const inLeague = { roles: ['USER', 'LEAGUE_ADMIN'], commissions: ['B'] };
     assert.equal(canOpenAdminTool(inLeague, 'teams'), true);
     assert.equal(canOpenAdminTool(inLeague, '/admin/schedule'), true);
     assert.equal(canOpenAdminTool(inLeague, 'users'), false);
     assert.equal(canOpenAdminTool({ roles: ['USER'], commissions: [] }, 'draft'), false);
+    assert.equal(canOpenAdminTool({ roles: ['USER'], commissions: [] }, 'draft-skate'), false);
     assert.equal(canOpenAdminTool({ roles: ['ADMIN'] }, 'users'), true);
     assert.equal(canOpenAdminTool(null, 'draft'), false);
 });

@@ -56,6 +56,11 @@ public class DraftAccessService {
                 draftId);
     }
 
+    /** The draft skate where GMs rate the new players. It has its league itself, not through a season. */
+    public boolean skate(String username, long skateId) {
+        return only(username, "SELECT league_definition_id FROM draft_skates WHERE id=?", skateId);
+    }
+
     /** A draft about to be created, judged by the season in its body. */
     public boolean draftBody(String username, String json) {
         Long seasonId = number(json, "seasonId");

@@ -16,6 +16,7 @@ export const STEPS = [
     { id: 'finish', label: 'Create the board' }
 ];
 
+export const RATINGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 export const MIN_TEAMS = 2;
 export const MAX_TEAMS = 14;
 /** A GM with no team picked yet. They get one at random when the board is made. */
@@ -77,7 +78,7 @@ export const listOf = (parts) => (parts.length < 2 ? parts.join('') : `${parts.s
 /** What tells two people apart at a glance. */
 export const aboutPerson = (p) => [p.position, p.rating && `rated ${p.rating}`, p.isRef && 'referee'].filter(Boolean).join(' · ');
 
-const plain = (text) => String(text || '')
+export const plain = (text) => String(text || '')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z\s'-]/g, ' ').replace(/['-]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -112,9 +113,13 @@ export function importPeople(rows, before = []) {
         };
         const old = fresh.key === row.email ? known.get(row.email) : null;
         seen.add(row.email);
+        // A rating from the draft skate stays on top of whatever the file brings.
+        const ratings = old?.beforeSkate
+            ? { rating: old.rating, unrated: !old.rating, beforeSkate: { rating: fresh.rating, unrated: fresh.unrated } }
+            : { rating: fresh.rating || old?.rating };
         return old
             ? {
-                ...fresh, key: old.key, position: old.position, rating: fresh.rating || old.rating,
+                ...fresh, key: old.key, position: old.position, ...ratings,
                 isRookie: old.isRookie, askNew: old.askNew, samePerson: old.samePerson,
                 isRef: old.isRef === old.refByRole ? fresh.isRef : old.isRef
             }
@@ -227,14 +232,27 @@ export function findProblems(people) {
     };
 }
 
-/** "They are the same person" takes the old rating and referee role. Changing the answer gives them back. */
-export const answerMatch = (person, same) => ({
-    ...person,
-    samePerson: same,
-    rating: same && person.match.rating > 0 ? person.match.rating : null,
-    unrated: !(same && person.match.rating > 0),
-    isRef: person.match.isRef ? same : person.isRef
-});
+/**
+ * "They are the same person" takes the old rating and referee role. Changing the answer gives them
+ * back. A rating from the draft skate is newer than the old one, so that one stays.
+ */
+export const answerMatch = (person, same) => {
+    const rating = same && person.match.rating > 0 ? person.match.rating : null;
+    const onFile = { rating, unrated: !rating };
+    return {
+        ...person,
+        samePerson: same,
+        ...(person.beforeSkate ? { beforeSkate: onFile } : onFile),
+        isRef: person.match.isRef ? same : person.isRef
+    };
+};
+
+/** Gives somebody their rating from the draft skate. Null takes it away and brings back what they had before. */
+export function withSkateRating(person, rating) {
+    const { beforeSkate, ...rest } = person;
+    if (!rating) return beforeSkate ? { ...rest, ...beforeSkate } : person;
+    return { ...rest, rating, unrated: false, beforeSkate: beforeSkate || { rating: person.rating, unrated: person.unrated } };
+}
 
 /** The sign-up of somebody the site knows, even if they used a different email this time. */
 export function findSignUp(row, people) {
@@ -452,6 +470,8 @@ export function standing(setup, stepId, requests) {
         const read = signedUp(people);
         if (!read.length) return no('Add the registration file', 'No file yet');
         if (read.every(p => p.goalie)) return no('That’s the goalie list', 'Goalie list');
+        if (setup.skate?.answer === null) return no('Import the draft skate ratings, or skip them', 'Skate ratings?');
+        if (setup.skate?.answer === 'review') return no('Finalize the draft skate ratings', 'Skate ratings not final');
         return yes(`${count(read.length, 'player')} read`, count(read.length, 'player'));
     }
     if (stepId === 'review') {

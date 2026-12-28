@@ -4,10 +4,10 @@ import leagueDraftApi from '../../../services/leagueDraftApi';
 import SectionTip from '../../common/SectionTip';
 import { TEAM_COLORS } from './draftLayout';
 import {
-    ANY_TEAM, NOBODY, STEPS, aboutPerson, answerMatch, byName, count, drawTeams, findProblems, findSignUp, fullName, gmRows, listOf, makeGm,
+    ANY_TEAM, NOBODY, RATINGS, STEPS, aboutPerson, answerMatch, byName, count, drawTeams, findProblems, findSignUp, fullName, gmRows, listOf, makeGm,
     openBuddies, personFromSite, removeGm, seatGm, startGms, summarizeBuddies, withPeople
 } from './draftSetup';
-import { Answer, CountedHeading, Icon, Jersey, Notice, PersonName, Search } from './DraftSetupParts';
+import { Answer, CountedHeading, Icon, Jersey, Notice, PersonName, RatingStrip, Search } from './DraftSetupParts';
 
 // The help behind the ⓘs. At most five lines, 14 words each.
 const DRAW_TIP = {
@@ -30,7 +30,6 @@ const BUDDY_TIP = {
     ]
 };
 
-const RATINGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const FIRST_FEW = 12;
 const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five'];
 const inWords = (n) => NUMBER_WORDS[n] || n;
@@ -40,27 +39,6 @@ const stepNumber = (id) => STEPS.findIndex(s => s.id === id) + 1;
 const rated = (rating) => ({ rating, ...(rating ? {} : { unrated: true }) });
 
 // ---------------------------------------------------------------- 4. check players
-
-/** One to ten, side by side. Arrow keys move along it, and picking the same number again clears it. */
-function RatingStrip({ person, onChange }) {
-    return (
-        <div className={`obi-setup-strip ${person.rating ? 'is-rated' : ''}`} role="radiogroup" aria-label={`Rating for ${fullName(person)}, 1 to 10`}>
-            {RATINGS.map(n => (
-                <label key={n} className={person.rating === n ? 'is-on' : ''}>
-                    <input
-                        type="radio"
-                        name={`rating-${person.key}`}
-                        value={n}
-                        checked={person.rating === n}
-                        onChange={() => onChange(n)}
-                        onClick={() => { if (person.rating === n) onChange(null); }}
-                    />
-                    {n}
-                </label>
-            ))}
-        </div>
-    );
-}
 
 /** Typed in full before it counts, so half an address never looks like a finished one. */
 function EmailForm({ person, onSave }) {
@@ -95,7 +73,7 @@ function SharedEmail({ group, onSave, onRemove }) {
 }
 
 function SamePerson({ person, onAnswer }) {
-    const { match, samePerson } = person;
+    const { match, samePerson, beforeSkate } = person;
     const before = [match.rating > 0 ? `Rated ${match.rating}` : 'Never rated', match.isRef && 'referee'].filter(Boolean).join(', ');
     return (
         <div className={`obi-setup-card obi-setup-same ${samePerson === null ? 'is-open' : ''}`}>
@@ -108,7 +86,8 @@ function SamePerson({ person, onAnswer }) {
                 <Answer label={`Is ${fullName(person)} the same person?`} value={samePerson} onChange={onAnswer} options={[[true, 'Same person'], [false, 'Someone else']]} />
                 {samePerson !== null && (
                     <span>
-                        {!samePerson ? 'Treated as a new person, so there’s no rating yet.'
+                        {beforeSkate ? `${samePerson ? 'Linked to who they were before' : 'Treated as a new person'}. ${person.rating ? 'The draft skate rating stays.' : 'There’s no rating yet.'}`
+                            : !samePerson ? 'Treated as a new person, so there’s no rating yet.'
                             : match.rating > 0 ? `Rated ${match.rating}${match.isRef ? ' and marked as a referee' : ''}, as before.`
                                 : 'Linked to who they were before. They were never rated.'}
                     </span>
