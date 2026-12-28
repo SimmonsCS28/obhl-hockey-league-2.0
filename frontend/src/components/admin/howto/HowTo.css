@@ -1,0 +1,105 @@
+/* Admin → How To. Classes prefixed obi-howto- (no CSS scoping in this codebase). */
+
+.obi-howto h2,
+.obi-howto-topic h2 {
+    margin: 0;
+    font: 900 26px/1.2 var(--obi-font-display);
+    color: #fff;
+}
+.obi-howto-intro,
+.obi-howto-head p {
+    margin: 6px 0 0;
+    max-width: 640px;
+    font: 400 16px/1.5 var(--obi-font-body);
+    color: var(--obi-text-secondary);
+}
+
+.obi-howto-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    gap: 20px;
+    max-width: 1080px;
+    margin: 22px 0 0;
+    padding: 0;
+    list-style: none;
+}
+.obi-howto-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid var(--obi-card-border);
+    border-radius: 12px;
+    background: var(--obi-bg-card);
+    color: var(--obi-text);
+    text-decoration: none;
+    transition: border-color 0.15s;
+}
+.obi-howto-card:hover { border-color: var(--obi-accent); color: var(--obi-text); }
+.obi-howto-cover { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--obi-bg-elevated); }
+.obi-howto-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.obi-howto-cover span {
+    position: absolute;
+    right: 10px;
+    bottom: 12px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.8);
+    font: 600 14px/1.4 var(--obi-font-body);
+    color: #fff;
+}
+.obi-howto-card strong { padding: 14px 16px 0; font: 800 20px/1.25 var(--obi-font-display); color: #fff; }
+.obi-howto-about { padding: 4px 16px 16px; font: 400 15px/1.5 var(--obi-font-body); color: var(--obi-text-secondary); }
+
+.obi-howto-back,
+.obi-howto-link { color: var(--obi-icy); font: 500 15px/1.4 var(--obi-font-body); text-decoration: underline; }
+.obi-howto-back { display: inline-flex; align-items: center; min-height: 44px; }
+.obi-howto-back:hover,
+.obi-howto-link:hover { color: #fff; }
+
+.obi-howto-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 24px; margin: 2px 0 20px; }
+.obi-howto-open {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 20px;
+    border-radius: 8px;
+    background: var(--obi-accent);
+    font: 800 16px/1 var(--obi-font-display);
+    color: #0b0c0f;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.obi-howto-open:hover { background: #ffbb3d; color: #0b0c0f; }
+
+.obi-howto-split { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); gap: 28px; align-items: start; }
+/* Both offsets clear the admin top bar, which stays put above 900px and scrolls away below it. */
+.obi-howto-watch { position: sticky; top: 144px; }
+.obi-howto-watch video { display: block; scroll-margin: 144px 0 20px; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--obi-card-border); border-radius: 12px; background: #000; }
+.obi-howto-watch p { margin: 10px 0 0; font: 400 14px/1.5 var(--obi-font-body); color: var(--obi-text-secondary); }
+
+.obi-howto-read h3 { margin: 0; font: 800 18px/1.3 var(--obi-font-display); color: #fff; }
+.obi-howto-read p,
+.obi-howto-read ul { margin: 6px 0 0; font: 400 16px/1.5 var(--obi-font-body); color: var(--obi-text-secondary); }
+.obi-howto-read ul { display: grid; gap: 6px; padding-left: 20px; }
+.obi-howto-steps { margin: 20px 0 0; padding: 0; list-style: none; }
+.obi-howto-steps li { padding: 14px 0; border-top: 1px solid var(--obi-divider); }
+.obi-howto-step-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.obi-howto-jump {
+    flex: none;
+    min-width: 76px;
+    height: 40px;
+    border: 1px solid var(--obi-card-border);
+    background: var(--obi-bg-elevated);
+    font: 600 14px/1 var(--obi-font-body);
+    color: var(--obi-icy);
+}
+.obi-howto-jump:hover { border-color: var(--obi-accent); color: #fff; }
+
+@media (max-width: 1100px) {
+    .obi-howto-split { grid-template-columns: minmax(0, 1fr); }
+    .obi-howto-watch { position: static; max-width: 860px; }
+}
+@media (max-width: 900px) {
+    .obi-howto-watch video { scroll-margin-top: 12px; }
+}

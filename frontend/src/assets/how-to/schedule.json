@@ -1,0 +1,25 @@
+{
+  "seconds": 88,
+  "steps": [
+    {
+      "name": "Pick your season",
+      "at": 14.3
+    },
+    {
+      "name": "Add the ice times",
+      "at": 23.3
+    },
+    {
+      "name": "Generate",
+      "at": 40.9
+    },
+    {
+      "name": "Check it",
+      "at": 48.6
+    },
+    {
+      "name": "Save it",
+      "at": 62.6
+    }
+  ]
+}

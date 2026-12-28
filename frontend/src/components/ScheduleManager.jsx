@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { useEffect, useRef, useState } from 'react';
 import GameEditModal from './GameEditModal';
+import HowToLink from './admin/howto/HowToLink';
 import { sortByStandings } from '../utils/standings';
 import {
     parseGameDate, fmtGameDate, fmtGameTime, gameDayIndex, toCentralInputParts, fromCentralInputParts,
@@ -810,6 +811,7 @@ const ScheduleManager = () => {
                 <div>
                     <h1>Schedule</h1>
                     <p className="sched-subtitle">Import the rink report &amp; generate the season</p>
+                    <HowToLink topic="schedule" />
                 </div>
                 {seasons.find(s => s.id === selectedSeason) && (
                     <span className="sched-season-badge">

@@ -1,0 +1,33 @@
+{
+  "seconds": 137,
+  "steps": [
+    {
+      "name": "League and season",
+      "at": 13.9
+    },
+    {
+      "name": "Teams",
+      "at": 35
+    },
+    {
+      "name": "Registration",
+      "at": 47.1
+    },
+    {
+      "name": "Check players",
+      "at": 62.8
+    },
+    {
+      "name": "GMs",
+      "at": 77.1
+    },
+    {
+      "name": "Buddies",
+      "at": 96.6
+    },
+    {
+      "name": "Create the board",
+      "at": 116.7
+    }
+  ]
+}

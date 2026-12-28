@@ -21,6 +21,7 @@ import AnnouncementsManagement from './admin/AnnouncementsManagement';
 import HighlightsManagement from './admin/HighlightsManagement';
 import LeagueRulesAdmin from './LeagueRulesAdmin';
 import HolidayThemesAdmin from './admin/HolidayThemesAdmin';
+import HowToPage from './admin/howto/HowToPage';
 import TournamentAdmin from './admin/tournament/TournamentAdmin';
 import TournamentDraft from './admin/tournament/TournamentDraft';
 import TournamentScheduleAdmin from './admin/tournament/TournamentScheduleAdmin';
@@ -53,6 +54,7 @@ function AdminDashboard() {
             {activeTab === 'highlights' && <HighlightsManagement />}
             {activeTab === 'rules' && <LeagueRulesAdmin />}
             {activeTab === 'holidays' && <HolidayThemesAdmin />}
+            {activeTab === 'how-to' && <HowToPage />}
             {activeTab === 'tournament' && <TournamentAdmin />}
             {activeTab === 'tournament-draft' && <TournamentDraft />}
             {activeTab === 'tournament-schedule' && <TournamentScheduleAdmin />}

@@ -9,6 +9,7 @@ import {
     newSetup, openBuddies, signedUp, standing, toBoard, toSetupPayload, withFile, withPeople, withTeamCount
 } from './draftSetup';
 import { SAVE_STATES, saveStatusLabel, useAutoSave } from './useAutoSave';
+import HowToLink from '../howto/HowToLink';
 import DraftModal from './DraftModal';
 import { BuddiesStep, GmsStep, ReviewStep } from './DraftSetupPeople';
 import { CommissionersOnly, DropBox, Icon, Jersey, LeaguePicker, Notice, PersonName } from './DraftSetupParts';
@@ -213,6 +214,7 @@ export default function DraftSetupWizard({ onBoard }) {
                 <div className="obi-setup-band">
                     <strong>{setup ? draftTitle(setup) : 'New draft'}</strong>
                     <span>Draft setup</span>
+                    <HowToLink topic="draft-setup" />
                     <span className="obi-setup-saved" role="status">{draftId ? saveStatusLabel(autoSave.status, autoSave.lastSavedAt) : ''}</span>
                 </div>
 
