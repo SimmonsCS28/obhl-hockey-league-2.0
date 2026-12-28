@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSeason } from '../contexts/SeasonContext';
 import UserPill from './common/UserPill';
 import SeasonSelector from './common/SeasonSelector';
+import { canOpenAdminTool } from '../utils/leagueSelection';
 import './AdminLayout.css';
 
 // Sidebar nav. Items use ?tab= except Schedule which is its own route.
@@ -41,6 +42,9 @@ const NAV = [
     { id: 'tournament-schedule', label: 'Tournament Schedule' },
 ];
 
+// These work the same whichever season is picked at the top, so a finished one does not lock them.
+const ANY_SEASON = ['draft', 'users'];
+
 function AdminLayout({ children, activeTab }) {
     const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -63,7 +67,7 @@ function AdminLayout({ children, activeTab }) {
             // Private browsing or blocked storage: the toggle still works for this session.
         }
     }, [navCollapsed]);
-    const { user, isAdmin } = useAuth();
+    const { user } = useAuth();
     // allSeasons, not seasons: the admin legitimately needs the tournament season to reach
     // Live Score Entry, Assignments and the Coordinator Console for tournament games. The public
     // site keeps the league-only list, which is where the leakage actually matters.
@@ -145,8 +149,7 @@ function AdminLayout({ children, activeTab }) {
                 </div>
 
                 <nav className="obi-side-nav">
-                    {NAV.filter(item => isAdmin || ['teams','assignments','rules','livescore','gamemgmt'].includes(item.id)
-                        || ['/admin/schedule','/coordinator'].includes(item.route)).map((item, i) => (
+                    {NAV.filter(item => canOpenAdminTool(user, item.id || item.route)).map((item, i) => (
                         item.group ? (
                             <div key={`g-${i}`} className="obi-side-group">{item.group}</div>
                         ) : (
@@ -199,7 +202,7 @@ function AdminLayout({ children, activeTab }) {
                 </div>
 
                 <div className="obi-admin-content">
-                    {isHistoricalView && (
+                    {isHistoricalView && !ANY_SEASON.includes(activeTab) && (
                         <div className="obi-admin-historical">📚 Viewing historical season — this view is read-only</div>
                     )}
                     {children}

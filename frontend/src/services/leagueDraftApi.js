@@ -23,20 +23,38 @@ import { request } from './api';
 const DRAFT_BASE = '/api/league/draft';
 
 export const leagueDraftApi = {
-    /**
-     * Most recent saved draft, or null when there is none.
-     * The endpoint answers 204 for "no saved draft", which request() surfaces as {}.
-     */
-    async getLatest() {
-        const result = await request(`${DRAFT_BASE}/latest`);
-        return result && result.id ? result : null;
+    /** The leagues the signed-in person is commissioner of. Everything below needs one of them. */
+    async leagues() {
+        return request(`${DRAFT_BASE}/leagues`);
+    },
+
+    /** The league's unfinished draft, if any, and which of its seasons can still be drafted. */
+    async status(leagueId) {
+        return request(`${DRAFT_BASE}/status?leagueId=${leagueId}`);
+    },
+
+    async createSeason(season) {
+        return request(`${DRAFT_BASE}/seasons`, { method: 'POST', body: JSON.stringify(season) });
+    },
+
+    /** The GMs from the league's last season that had any. */
+    async lastGms(leagueId) {
+        return request(`${DRAFT_BASE}/last-gms?leagueId=${leagueId}`);
+    },
+
+    /** People the site already knows, by name. */
+    async findPeople(leagueId, name) {
+        return request(`${DRAFT_BASE}/people?leagueId=${leagueId}&q=${encodeURIComponent(name)}`);
     },
 
     async getById(draftId) {
         return request(`${DRAFT_BASE}/${draftId}`);
     },
 
-    /** Creates a new saved draft row and returns it, including the id to update from here on. */
+    /**
+     * Starts a draft and returns it, including the id to update from here on. Refused when the
+     * league already has one going, or when the season has been drafted.
+     */
     async create(draftState) {
         return request(`${DRAFT_BASE}/save`, {
             method: 'POST',
@@ -44,7 +62,12 @@ export const leagueDraftApi = {
         });
     },
 
-    /** Overwrites an existing saved draft. This is the call auto-save will make. */
+    /** Throws away a draft that was never finalized. */
+    async discard(draftId) {
+        return request(`${DRAFT_BASE}/save/${draftId}`, { method: 'DELETE' });
+    },
+
+    /** Overwrites a draft in progress. This is the call auto-save makes. */
     async update(draftId, draftState) {
         return request(`${DRAFT_BASE}/save/${draftId}`, {
             method: 'PUT',

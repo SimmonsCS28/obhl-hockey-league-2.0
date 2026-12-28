@@ -26,8 +26,10 @@ export const SAVE_STATES = {
  * Start Draft is expected to mint the row up front (see createNow); after that every write is
  * a PUT. The create path here is a backstop for a board that somehow goes live without one,
  * and is guarded by the same interlock.
+ *
+ * toPayload turns the document into what gets saved. It must be the same function every render.
  */
-export function useAutoSave({ doc, enabled, draftId, onDraftId, onError }) {
+export function useAutoSave({ doc, enabled, draftId, onDraftId, onError, toPayload = toDraftPayload }) {
     const [status, setStatus] = useState(SAVE_STATES.IDLE);
     const [lastSavedAt, setLastSavedAt] = useState(null);
 
@@ -69,7 +71,7 @@ export function useAutoSave({ doc, enabled, draftId, onDraftId, onError }) {
             return;
         }
 
-        const payload = toDraftPayload(docRef.current);
+        const payload = toPayload(docRef.current);
         const json = JSON.stringify(payload);
         if (json === lastSavedJsonRef.current) {
             setStatus(prev => (prev === SAVE_STATES.ERROR ? prev : SAVE_STATES.SAVED));
@@ -100,22 +102,22 @@ export function useAutoSave({ doc, enabled, draftId, onDraftId, onError }) {
             if (onErrorRef.current) onErrorRef.current(err);
         } finally {
             savingRef.current = false;
-            const settledJson = JSON.stringify(toDraftPayload(docRef.current));
-            if (pendingRef.current || settledJson !== lastSavedJsonRef.current) {
-                pendingRef.current = false;
-                // The board moved while we were saving. Re-check against the document as
-                // it stands now rather than trusting the pending flag alone, so a change
-                // landing mid-flight cannot end up with neither a flag nor a timer.
-                persist();
-            }
+            const settledJson = JSON.stringify(toPayload(docRef.current));
+            pendingRef.current = false;
+            // The board moved while we were saving. Compare the document as it stands now
+            // rather than trusting the pending flag, so a change landing mid-flight cannot end
+            // up with neither a flag nor a timer. Compare it with what was just SENT, not with
+            // what was last saved: after a failure those differ even when nothing moved, and
+            // the same save was then sent again and again, over a hundred times a second.
+            if (settledJson !== json) persist();
         }
-    }, []);
+    }, [toPayload]);
 
     // Schedule a save whenever the document changes.
     useEffect(() => {
         if (!enabled) return undefined;
 
-        const json = JSON.stringify(toDraftPayload(doc));
+        const json = JSON.stringify(toPayload(doc));
         if (json === lastSavedJsonRef.current) return undefined;
 
         setStatus(prev => (prev === SAVE_STATES.SAVING ? prev : SAVE_STATES.DIRTY));
@@ -132,7 +134,7 @@ export function useAutoSave({ doc, enabled, draftId, onDraftId, onError }) {
 
         timerRef.current = setTimeout(() => { persist(); }, delay);
         return clearTimer;
-    }, [doc, enabled, persist]);
+    }, [doc, enabled, persist, toPayload]);
 
     useEffect(() => clearTimer, []);
 
@@ -153,7 +155,7 @@ export function useAutoSave({ doc, enabled, draftId, onDraftId, onError }) {
         savingRef.current = true;
         setStatus(SAVE_STATES.SAVING);
         try {
-            const payload = toDraftPayload(documentOverride || docRef.current);
+            const payload = toPayload(documentOverride || docRef.current);
             const result = await leagueDraftApi.create(payload);
             if (result && result.id) {
                 draftIdRef.current = result.id;
@@ -172,16 +174,16 @@ export function useAutoSave({ doc, enabled, draftId, onDraftId, onError }) {
         } finally {
             savingRef.current = false;
         }
-    }, []);
+    }, [toPayload]);
 
     /** Marks the current board as the saved baseline without a request - used after a
      *  resume, so resuming does not immediately look dirty and trigger a redundant write. */
     const markClean = useCallback((documentOverride) => {
-        lastSavedJsonRef.current = JSON.stringify(toDraftPayload(documentOverride || docRef.current));
+        lastSavedJsonRef.current = JSON.stringify(toPayload(documentOverride || docRef.current));
         firstDirtyAtRef.current = null;
         setLastSavedAt(Date.now());
         setStatus(SAVE_STATES.SAVED);
-    }, []);
+    }, [toPayload]);
 
     /** Forgets the baseline entirely - used when starting a brand new draft. */
     const reset = useCallback(() => {

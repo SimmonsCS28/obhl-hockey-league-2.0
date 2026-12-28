@@ -80,6 +80,17 @@ export function preferredSeason(seasons, memberships = []) {
     const choices = groups.flat();
     return choices.find(s => memberIds.has(s.id)) || choices[0] || null;
 }
+/**
+ * The admin tools somebody may open. A commissioner's rights follow the season picked in the top
+ * bar, except the draft: its own first step asks which league, and that league may have no season yet.
+ */
+export function canOpenAdminTool(user, tool) {
+    if (user?.roles?.includes('ADMIN')) return true;
+    if (tool === 'draft' && user?.commissions?.length > 0) return true;
+    return Boolean(user?.roles?.includes('LEAGUE_ADMIN'))
+        && ['teams', 'assignments', 'draft', 'rules', 'livescore', 'gamemgmt', '/admin/schedule', '/coordinator'].includes(tool);
+}
+
 export function scopedUser(user, memberships, seasonId) {
     if (!user) return null;
     const membership = memberships.find(m => m.seasonId === seasonId && m.status === 'active');

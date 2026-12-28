@@ -139,6 +139,7 @@ public class DraftShareService {
 
         // Bookkeeping the viewer has no use for, and which names people.
         doc.remove("buddyPickMap");
+        doc.remove("setup");
 
         return MAPPER.writeValueAsString(doc);
     }

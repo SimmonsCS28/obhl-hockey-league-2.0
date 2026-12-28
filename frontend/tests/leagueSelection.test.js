@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assignedLeagueCodes, defaultLeagueOrder, defaultSeason, leaguePriority, membershipLeagueCode, preferredSeason,
-    publicScope, scopedUser, seasonForLeague } from '../src/utils/leagueSelection.js';
+    canOpenAdminTool, publicScope, scopedUser, seasonForLeague } from '../src/utils/leagueSelection.js';
 const seasons = [
     { id: 1, sessionId: 1, leagueCode: 'C', startDate: '2026-11-01', isActive: true },
     { id: 2, sessionId: 1, leagueCode: 'D', startDate: '2026-11-01', isActive: true },
@@ -122,4 +122,17 @@ test('the working competition skips a default league with no seasons', () => {
     assert.equal(defaultSeason([fall[0], fall[2]], [member(12, 'D')], 'D2').id, 12, 'an empty saved league falls through to the membership league');
     assert.equal(defaultSeason([fall[0]], [], 'D2').id, 10, 'with no default league to use, any competition beats none');
     assert.equal(defaultSeason([], [], 'C'), null);
+});
+
+test('a commissioner can always reach the draft, and the rest only in their own league', () => {
+    const elsewhere = { roles: ['USER'], commissions: ['B'] };
+    assert.equal(canOpenAdminTool(elsewhere, 'draft'), true);
+    assert.equal(canOpenAdminTool(elsewhere, 'teams'), false);
+    const inLeague = { roles: ['USER', 'LEAGUE_ADMIN'], commissions: ['B'] };
+    assert.equal(canOpenAdminTool(inLeague, 'teams'), true);
+    assert.equal(canOpenAdminTool(inLeague, '/admin/schedule'), true);
+    assert.equal(canOpenAdminTool(inLeague, 'users'), false);
+    assert.equal(canOpenAdminTool({ roles: ['USER'], commissions: [] }, 'draft'), false);
+    assert.equal(canOpenAdminTool({ roles: ['ADMIN'] }, 'users'), true);
+    assert.equal(canOpenAdminTool(null, 'draft'), false);
 });

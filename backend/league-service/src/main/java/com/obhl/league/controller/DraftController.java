@@ -4,6 +4,7 @@ import java.util.Optional;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,7 +17,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.obhl.league.dto.DraftStateDTO;
 import com.obhl.league.model.DraftSave;
+import com.obhl.league.service.DraftRefusedException;
 import com.obhl.league.service.DraftService;
+import com.obhl.league.service.DraftSetupService;
 import com.obhl.league.service.DraftShareService;
 
 import lombok.RequiredArgsConstructor;
@@ -29,6 +32,36 @@ public class DraftController {
 
     private final DraftService draftService;
     private final DraftShareService draftShareService;
+    private final DraftSetupService draftSetupService;
+
+    /** Refusals are written for the commissioner to read, so they go back as they are. */
+    @ExceptionHandler(DraftRefusedException.class)
+    public ResponseEntity<?> refused(DraftRefusedException e) {
+        return ResponseEntity.status(e.getStatus()).body(java.util.Map.of("error", e.getMessage()));
+    }
+
+    // ===== Setup =====
+
+    /** The unfinished draft, if any, and which of the league's seasons can still be drafted. */
+    @GetMapping("/status")
+    public DraftSetupService.LeagueStatus status(@RequestParam Long leagueId) {
+        return draftSetupService.status(leagueId);
+    }
+
+    @PostMapping("/seasons")
+    public ResponseEntity<?> createSeason(@RequestBody DraftSetupService.NewSeason season) {
+        return ResponseEntity.status(201).body(draftSetupService.createSeason(season));
+    }
+
+    @GetMapping("/last-gms")
+    public java.util.List<DraftSetupService.Person> lastGms(@RequestParam Long leagueId) {
+        return draftSetupService.lastGms(leagueId);
+    }
+
+    @GetMapping("/people")
+    public java.util.List<DraftSetupService.Person> people(@RequestParam Long leagueId, @RequestParam("q") String query) {
+        return draftSetupService.findPeople(leagueId, query);
+    }
 
     @PostMapping("/{id}/finalize")
     public ResponseEntity<?> finalizeDraft(@PathVariable Long id) {
@@ -37,67 +70,31 @@ public class DraftController {
             return ResponseEntity.ok(java.util.Map.of(
                     "message", "Draft finalized successfully",
                     "seasonId", seasonId));
-        } catch (IllegalStateException e) {
-            return ResponseEntity.badRequest().body(java.util.Map.of("error", e.getMessage()));
+        } catch (DraftRefusedException e) {
+            throw e;
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.internalServerError()
-                    .body(java.util.Map.of("error", "Failed to finalize draft: " + e.getMessage()));
+                    .body(java.util.Map.of("error", String.valueOf(e.getMessage())));
         }
     }
 
     // ===== Draft Save/Load Endpoints =====
 
     @PostMapping("/save")
-    public ResponseEntity<?> saveDraft(@RequestBody DraftStateDTO draftState) {
-        try {
-            // Convert draft state to JSON string
-            String draftDataJson = convertToJson(draftState);
-            DraftSave saved = draftService.saveDraft(draftState.getSeasonName(), draftDataJson);
-            return ResponseEntity.ok(saved);
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.internalServerError().body("{\"error\": \"" + e.getMessage() + "\"}");
-        }
+    public DraftSave saveDraft(@RequestBody DraftStateDTO draftState) {
+        return draftService.saveDraft(draftState.getSeasonId(), convertToJson(draftState));
     }
 
     @PutMapping("/save/{id}")
-    public ResponseEntity<?> updateDraft(@PathVariable Long id, @RequestBody DraftStateDTO draftState) {
-        try {
-            // Convert draft state to JSON string
-            String draftDataJson = convertToJson(draftState);
-            DraftSave updated = draftService.updateDraft(id, draftDataJson);
-            return ResponseEntity.ok(updated);
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.internalServerError().body("{\"error\": \"" + e.getMessage() + "\"}");
-        }
+    public DraftSave updateDraft(@PathVariable Long id, @RequestBody DraftStateDTO draftState) {
+        return draftService.updateDraft(id, draftState.getSeasonId(), draftState.isLive(), convertToJson(draftState));
     }
 
-    @GetMapping("/latest")
-    public ResponseEntity<?> getLatestDraft() {
-        try {
-            Optional<DraftSave> latest = draftService.getLatestDraft();
-            if (latest.isPresent()) {
-                return ResponseEntity.ok(latest.get());
-            } else {
-                return ResponseEntity.noContent().build();
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.internalServerError().body("{\"error\": \"" + e.getMessage() + "\"}");
-        }
-    }
-
-    @PutMapping("/{id}/complete")
-    public ResponseEntity<?> completeDraft(@PathVariable Long id) {
-        try {
-            DraftSave completed = draftService.completeDraft(id);
-            return ResponseEntity.ok(completed);
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.internalServerError().body("{\"error\": \"" + e.getMessage() + "\"}");
-        }
+    @DeleteMapping("/save/{id}")
+    public ResponseEntity<Void> discardDraft(@PathVariable Long id) {
+        draftService.discardDraft(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")

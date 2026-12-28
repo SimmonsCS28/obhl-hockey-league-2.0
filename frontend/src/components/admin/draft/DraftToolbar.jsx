@@ -41,20 +41,18 @@ function Segmented({ label, steps, value, onChange, conditional }) {
  * scrolls horizontally: a control that has slid off the right edge is a control the
  * operator cannot find, and this screen gets used once a year under pressure.
  *
- * The destructive actions (Reset, New draft) live only in the ⋯ drawer under a red
- * heading, so they cannot be hit while reaching for Export.
+ * The destructive action (Reset) lives only in the ⋯ drawer under a red heading, so it
+ * cannot be hit while reaching for Export.
  */
 export default function DraftToolbar({
-    phase, seasons, seasonId, seasonsLoading, onSeasonChange, onCreateSeason,
-    teamCount, onTeamCount, onUpload, onTemplate, onStart, startDisabled, startHint, ready,
+    isLive, seasonName,
     onAssignGMs, onAssignBuddies, showAssignGMs, showAssignBuddies,
     onUndo, undoDepth, onExport, onAutoDraft, onFinalize,
     saveStatus, lastSavedAt, onSaveNow, onRetry,
     density, onDensity, cardSize, onCardSize, layout, onLayout,
     perRow, onPerRow, gridRosters, onGridRosters,
-    search, menuOpen, onToggleMenu, onNewDraft, onReset, onShare
+    search, menuOpen, onToggleMenu, onLateSignUps, onLeave, onReset, onShare
 }) {
-    const isLive = phase === 'live';
     const menuRef = useRef(null);
     const findRef = useRef(null);
 
@@ -76,26 +74,10 @@ export default function DraftToolbar({
             <div className="obi-draft-bar-group">
                 <span className="obi-draft-wordmark">DRAFT</span>
                 <span className={`obi-draft-phase ${isLive ? 'is-live' : 'is-setup'}`}>
-                    {isLive ? 'Drafting' : 'Setup'}
+                    {isLive ? 'Drafting' : 'Finished'}
                 </span>
                 <span className="obi-draft-rule" />
-                <select
-                    className="obi-draft-select"
-                    style={{ minWidth: 170 }}
-                    value={seasonId || ''}
-                    onChange={onSeasonChange}
-                    disabled={isLive || seasonsLoading}
-                    title="Season this draft will create"
-                    aria-label="Season"
-                >
-                    <option value="">{seasonsLoading ? 'Loading seasons…' : '— Select a season —'}</option>
-                    {seasons.map(s => (
-                        <option key={s.id} value={s.id}>{s.name}{s.status === 'active' ? ' (active)' : ''}</option>
-                    ))}
-                </select>
-                {!isLive && (
-                    <button type="button" className="obi-draft-btn is-quiet" onClick={onCreateSeason}>+ New season</button>
-                )}
+                <span className="obi-draft-season">{seasonName}</span>
             </div>
 
             {/* ---- find: one box, both jobs ---- */}
@@ -162,45 +144,38 @@ export default function DraftToolbar({
             </div>
 
             {/* ---- save state ---- */}
-            <div className="obi-draft-bar-group">
-                <span className="obi-draft-save" data-state={saveStatus}>
-                    <span className="obi-draft-save-dot" aria-hidden="true" />
-                    {/* polite, not assertive: autosave chatter must never interrupt someone
-                        mid-sentence while they are drafting. */}
-                    <span className="obi-draft-save-text" role="status" aria-live="polite">
-                        {saveStatusLabel(saveStatus, lastSavedAt)}
+            {isLive && (
+                <div className="obi-draft-bar-group">
+                    <span className="obi-draft-save" data-state={saveStatus}>
+                        <span className="obi-draft-save-dot" aria-hidden="true" />
+                        {/* polite, not assertive: autosave chatter must never interrupt someone
+                            mid-sentence while they are drafting. */}
+                        <span className="obi-draft-save-text" role="status" aria-live="polite">
+                            {saveStatusLabel(saveStatus, lastSavedAt)}
+                        </span>
+                        {saveStatus === SAVE_STATES.ERROR && (
+                            <button type="button" className="obi-draft-save-retry" onClick={onRetry}>Retry</button>
+                        )}
                     </span>
-                    {saveStatus === SAVE_STATES.ERROR && (
-                        <button type="button" className="obi-draft-save-retry" onClick={onRetry}>Retry</button>
-                    )}
-                </span>
-                <button
-                    type="button"
-                    className="obi-draft-btn"
-                    onClick={onSaveNow}
-                    title="Autosave already has this. Use it when you want an explicit commit point."
-                >
-                    Save now
-                </button>
-            </div>
+                    <button
+                        type="button"
+                        className="obi-draft-btn"
+                        onClick={onSaveNow}
+                        title="Autosave already has this. Use it when you want an explicit commit point."
+                    >
+                        Save now
+                    </button>
+                </div>
+            )}
 
             <div className="obi-draft-bar-break" />
 
             {/* ---- phase actions ---- */}
             {!isLive ? (
                 <div className="obi-draft-bar-group">
-                    <span className="obi-draft-eyebrow">Setup</span>
-                    <span className="obi-draft-step">
-                        <span className="obi-draft-eyebrow">Teams</span>
-                        <button type="button" className="obi-draft-step-btn" onClick={() => onTeamCount(teamCount - 1)} disabled={teamCount <= 1} aria-label="Fewer teams">−</button>
-                        <span className="obi-draft-step-value">{teamCount}</span>
-                        <button type="button" className="obi-draft-step-btn" onClick={() => onTeamCount(teamCount + 1)} disabled={teamCount >= 14} aria-label="More teams">+</button>
-                    </span>
-                    <button type="button" className="obi-draft-btn" onClick={onUpload}>↑ Upload registrations</button>
-                    <button type="button" className="obi-draft-btn is-quiet" onClick={onTemplate}>↓ Template</button>
-                    <span className="obi-draft-rule" />
-                    <button type="button" className="obi-draft-btn is-primary" onClick={onStart} disabled={startDisabled}>▶ Start draft</button>
-                    <span className={`obi-draft-hint ${ready ? 'is-ready' : ''}`}>{startHint}</span>
+                    <span className="obi-draft-eyebrow">This draft is finished and can no longer change</span>
+                    <button type="button" className="obi-draft-btn is-quiet" onClick={onExport}>Export CSV</button>
+                    <button type="button" className="obi-draft-btn" onClick={onLeave}>Back to draft setup</button>
                 </div>
             ) : (
                 <div className="obi-draft-bar-group">
@@ -256,7 +231,7 @@ export default function DraftToolbar({
                         className="obi-draft-btn"
                         style={{ width: 34, padding: 0, fontSize: 15 }}
                         onClick={() => onToggleMenu(!menuOpen)}
-                        title="Danger zone: reset, new draft"
+                        title="More: late sign-ups, share, reset"
                         aria-haspopup="true"
                         aria-expanded={menuOpen}
                     >
@@ -264,15 +239,14 @@ export default function DraftToolbar({
                     </button>
                     {menuOpen && (
                         <div className="obi-draft-pop is-menu">
-                            <div className="obi-draft-pop-head">Draft file</div>
-                            <button type="button" className="obi-draft-menu-item" onClick={onTemplate}>Download template</button>
-                            <button type="button" className="obi-draft-menu-item" onClick={onUpload}>Re-upload registrations…</button>
+                            <div className="obi-draft-pop-head">This draft</div>
+                            {isLive && <button type="button" className="obi-draft-menu-item" onClick={onLateSignUps}>Add late sign-ups…</button>}
+                            <button type="button" className="obi-draft-menu-item" onClick={onLeave}>Leave, back to setup</button>
                             {/* Lives in the overflow rather than the bar: it is used once at the
                                 start of a draft, and the bar has no spare width. */}
                             <div className="obi-draft-pop-head">Watchers</div>
                             <button type="button" className="obi-draft-menu-item" onClick={onShare}>Share view link…</button>
                             <div className="obi-draft-pop-head is-danger">Can’t be undone</div>
-                            <button type="button" className="obi-draft-menu-item is-danger" onClick={onNewDraft}>New draft…</button>
                             <button type="button" className="obi-draft-menu-item is-danger" onClick={onReset}>Reset draft…</button>
                         </div>
                     )}

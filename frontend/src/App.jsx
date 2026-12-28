@@ -229,7 +229,7 @@ const router = createBrowserRouter([
   {
     path: "/admin",
     element: (
-      <ProtectedRoute requiredRoles={['ADMIN','LEAGUE_ADMIN']}>
+      <ProtectedRoute requiredRoles={['ADMIN','LEAGUE_ADMIN']} orCommissioner>
         <AdminDashboard />
       </ProtectedRoute>
     )

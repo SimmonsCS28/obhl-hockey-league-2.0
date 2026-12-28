@@ -1,6 +1,10 @@
 # League Commissioner Access: Spec
 
-**Status:** decided 2026-12-06, not built.
+**Status:** decided 2026-12-06. Built so far (2026-12-27, with the draft setup wizard):
+- **Draft Tool: commissioner only.** This replaces the "C+S" row in section 3. A site admin who is not that league's commissioner cannot run its draft. The rule is `DraftAccessService`, on every `/api/league/draft` and import route.
+- **Draft saves are keyed by season id** (migration 083).
+- **Gap 1, for the draft only:** a commissioner gets the Admin link and the Draft Tool whichever season is selected, and can add their league's first season there. Their other tools still follow the selected season.
+- **Gap 2:** the menu and the page share one rule, `canOpenAdminTool`.
 **Builds on:** the multi-league model from PR #83: `league_definitions`, `league_roles`, `competition_roles` and `obhl_roles_for()`.
 
 ## Goal
@@ -29,7 +33,7 @@ league_roles(person_id, league_definition_id, role_code)
 
 ### Appointing a commissioner today (works since #83)
 
-The super admin opens Users & Roles, edits the user, and goes to **Continuing league appointments**. There they pick the league, tick **league admin** and save. The league list there comes from the league catalog, not from seasons, so B, D and D2 can be picked before they have a season. Users are global: one login spans every league. B, D and D2 have no appointments until someone makes them.
+The super admin opens Users & Roles, edits the user, ticks **League admin (commissioner)** next to the league under **League roles**, and saves. The league list there comes from the league catalog, not from seasons, so B, D and D2 can be picked before they have a season. Users are global: one login spans every league. B, D and D2 have no appointments until someone makes them.
 
 Until gap 1 (§4) is fixed, the appointment does nothing while the league has no season. The super admin creates the league's first season. From then on, the commissioner gets the already-scoped tools for that league. In management mode the picker also lists other leagues, and choosing one of those drops their commissioner rights (gap 3).
 

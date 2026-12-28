@@ -23,8 +23,12 @@ public class DraftSave {
     @Column(name = "season_name", nullable = false)
     private String seasonName;
 
+    // The season's league decides who may run this draft. Null only on old saves whose season is gone.
+    @Column(name = "season_id")
+    private Long seasonId;
+
     @Column(name = "status", nullable = false, length = 20)
-    private String status; // 'saved' or 'complete'
+    private String status; // 'saved', 'complete' or 'discarded'
 
     @Column(name = "draft_data", nullable = false, columnDefinition = "jsonb")
     @ColumnTransformer(write = "?::jsonb")
@@ -51,8 +55,9 @@ public class DraftSave {
         this.updatedAt = LocalDateTime.now();
     }
 
-    public DraftSave(String seasonName, String status, String draftData) {
+    public DraftSave(Long seasonId, String seasonName, String status, String draftData) {
         this();
+        this.seasonId = seasonId;
         this.seasonName = seasonName;
         this.status = status;
         this.draftData = draftData;
@@ -71,6 +76,14 @@ public class DraftSave {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getSeasonId() {
+        return seasonId;
+    }
+
+    public void setSeasonId(Long seasonId) {
+        this.seasonId = seasonId;
     }
 
     public String getSeasonName() {
