@@ -20,10 +20,10 @@ Google Play costs $25 once. Apple costs $99 a year, and registered nonprofits ca
 
 ## 2. Finish the app and website
 
-- [ ] The phone app pull request (98) is merged
+- [x] The phone app pull request (98) is merged
 - [ ] The league approves the [privacy policy](../frontend/src/components/public/PrivacyPage.jsx), including the 30-day deletion promise
-- [ ] `CONTACT_EMAIL` is filled in on that page
-- [ ] The page is live at https://oldbuzzardhockey.com/privacy
+- [x] The page has a contact email
+- [x] The page is live at https://oldbuzzardhockey.com/privacy
 - [ ] A fictional reviewer account exists on the live site, with a team and a schedule to look at. Store reviewers sign in with it. Enter its password only in the store consoles
 - [ ] TalkBack and VoiceOver checked on real phones
 
