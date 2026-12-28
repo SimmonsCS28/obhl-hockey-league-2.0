@@ -181,6 +181,7 @@ export default function DraftDashboard() {
     useEffect(() => {
         if (!revealEmail) return;
         rawSearch.jumpToPlayer(revealEmail);
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- one jump per request, once the find has its match
         setRevealEmail(null);
     }, [revealEmail, rawSearch]);
 
