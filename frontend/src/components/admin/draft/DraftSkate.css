@@ -14,7 +14,8 @@
 .obi-skate-list .is-final { color: var(--obi-success); }
 .obi-skate-jersey { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .obi-skate-jersey select { width: 116px; }
-.obi-skate-jersey input.obi-setup-field { width: 70px; text-align: center; }
+/* Solid even when empty: dashed with a centred word read as a greyed-out button, not a box to type in. */
+.obi-skate-jersey input.obi-setup-field { width: 92px; text-align: center; cursor: text; border-style: solid; }
 .obi-skate-rookie.is-absent :is(.obi-setup-tile, .obi-setup-who, select, input.obi-setup-field) { opacity: 0.45; }
 .obi-skate-file { border-bottom: 1px solid var(--obi-card-border); }
 

@@ -219,12 +219,17 @@ function GmPages({ skate, ask, run }) {
 function Rookies({ skate, pending, change, ask, run }) {
     const rookies = withPending(skate.rookies, pending);
     const shared = sharedJerseys(rookies);
-    const bare = here(rookies).filter(r => !r.jerseyColor || !r.jerseyNumber).length;
+    const unfinished = here(rookies).filter(r => !r.jerseyColor || !r.jerseyNumber);
+    const bare = unfinished.length;
     const alike = Object.keys(shared).length;
     const absent = rookies.length - here(rookies).length;
+    // Says which half of the jersey is missing, so picking colors visibly counts for something.
+    const missing = unfinished.every(r => r.jerseyColor) ? 'without a number'
+        : unfinished.every(r => r.jerseyNumber) ? 'without a color'
+            : 'without a full jersey';
     return (
         <section className="obi-setup-group" aria-label="New players">
-            <CountedHeading title={`${count(rookies.length, 'new player')}${absent ? `, ${absent} absent` : ''}`} left={bare || alike} word={bare ? 'without a jersey' : 'in the same jersey'} />
+            <CountedHeading title={`${count(rookies.length, 'new player')}${absent ? `, ${absent} absent` : ''}`} left={bare || alike} word={bare ? missing : 'in the same jersey'} />
             <p>Give everybody a jersey before the skate. It shows on the GMs’ pages within a few seconds. Tick <strong>Absent</strong> for whoever isn’t there.</p>
             <ul className="obi-setup-card obi-skate-list">
                 {rookies.map(r => (
@@ -241,7 +246,7 @@ function Rookies({ skate, pending, change, ask, run }) {
                                 <option value="">Color</option>
                                 {TEAM_COLOR_NAMES.map(c => <option key={c} value={c}>{c}</option>)}
                             </select>
-                            <input className={`obi-setup-field ${r.jerseyNumber ? '' : 'is-empty'}`} inputMode="numeric" autoComplete="off" placeholder="No." maxLength={3}
+                            <input className={`obi-setup-field ${r.jerseyNumber ? '' : 'is-empty'}`} inputMode="numeric" autoComplete="off" placeholder="Number" maxLength={3}
                                 aria-label={`Jersey number for ${fullName(r)}`} value={r.jerseyNumber}
                                 onChange={(e) => change(r.id, { jerseyNumber: e.target.value.replace(/\D/g, '') })} />
                             <label className="obi-setup-tick">
