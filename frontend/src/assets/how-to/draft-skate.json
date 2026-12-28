@@ -1,0 +1,29 @@
+{
+  "seconds": 113,
+  "steps": [
+    {
+      "name": "Add the players",
+      "at": 12.5
+    },
+    {
+      "name": "Give out jerseys",
+      "at": 20.4
+    },
+    {
+      "name": "Send the link",
+      "at": 40.7
+    },
+    {
+      "name": "GMs rate",
+      "at": 49.8
+    },
+    {
+      "name": "Check progress",
+      "at": 74.2
+    },
+    {
+      "name": "Use the ratings",
+      "at": 83.4
+    }
+  ]
+}

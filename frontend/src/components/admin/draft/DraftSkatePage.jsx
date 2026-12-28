@@ -6,6 +6,7 @@ import { copyText } from '../../../utils/copyText';
 import { TEAM_COLOR_NAMES } from './draftLayout';
 import { count, fullName, listOf } from './draftSetup';
 import { here, savedSay, sharedJerseys, whyNot, withPending } from './draftSkate';
+import HowToLink from '../howto/HowToLink';
 import DraftModal from './DraftModal';
 import { CommissionersOnly, CountedHeading, DropBox, Icon, JerseyTile, LeaguePicker, Notice, PersonName } from './DraftSetupParts';
 import { useLiveSheet } from './useLiveSheet';
@@ -96,6 +97,7 @@ function LeagueSkate({ league, ask, onOther }) {
             <div className="obi-setup-band">
                 <strong>{league.name} draft skate</strong>
                 {onOther && <button type="button" className="obi-setup-link" onClick={onOther}>Another league</button>}
+                <HowToLink topic="draft-skate" />
                 <span className="obi-setup-saved" role="status">{skate ? savedSay(pending, error) : ''}</span>
             </div>
             <div className="obi-setup-page">
