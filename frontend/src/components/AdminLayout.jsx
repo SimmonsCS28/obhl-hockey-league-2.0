@@ -37,6 +37,8 @@ const NAV = [
     // now lives in Operations → Assignments for direct overrides, and in the Coordinator Console for
     // the sign-up → confirm → publish workflow. The one thing not carried over is the old goalie
     // page's assigned/unassigned filter.
+    { group: 'Help' },
+    { id: 'how-to', label: 'How To' },
     { group: 'C League Classic' },
     { id: 'tournament', label: 'Tournament Setup' },
     { id: 'tournament-draft', label: 'Tournament Draft' },
@@ -44,7 +46,7 @@ const NAV = [
 ];
 
 // These work the same whichever season is picked at the top, so a finished one does not lock them.
-const ANY_SEASON = ['draft', 'draft-skate', 'users'];
+const ANY_SEASON = ['draft', 'draft-skate', 'users', 'how-to'];
 
 function AdminLayout({ children, activeTab }) {
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -98,6 +100,7 @@ function AdminLayout({ children, activeTab }) {
         : activeItem?.id === 'attendance' ? 'Who sees Going and Out, and who is suspended'
         : activeItem?.id === 'staffpay' ? 'Referee and scorekeeper pay for the season'
         : activeItem?.id === 'draft-skate' ? 'New players and what the GMs think of them'
+        : activeItem?.id === 'how-to' ? 'Short videos and written steps'
         : activeItem?.id === 'holidays' ? 'Holiday dress-up for the public site'
         : activeItem?.id === 'tournament' ? 'Configure the annual tournament'
         : activeItem?.id === 'tournament-draft' ? 'Build the Classic rosters'
