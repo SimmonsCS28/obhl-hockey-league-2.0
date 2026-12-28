@@ -50,6 +50,10 @@ class ExcelParserServiceTest {
         lenient().when(statsClient.getAllPlayers()).thenReturn(Collections.emptyList());
     }
 
+    private List<Map<String, Object>> parse(MockMultipartFile file) throws java.io.IOException {
+        return service.parseRegistrationFile(file, LeagueReferees.Referees.NONE);
+    }
+
     private Map<String, Object> dbPlayer(long id, Long seasonId, String first, String last,
             String email, Integer skill) {
         Map<String, Object> p = new HashMap<>();
@@ -87,7 +91,7 @@ class ExcelParserServiceTest {
 
     @Test
     void parsesTheDownloadTemplateHeaders() throws Exception {
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email", "preferred position", "Skill Rating",
                         "Veteran Status", "Buddy Pick", "Ref", "GM" },
                 { "John", "Smith", "john.smith@example.com", "Forward", "7", "veteran", "", "n", "n" },
@@ -120,7 +124,7 @@ class ExcelParserServiceTest {
      */
     @Test
     void parsesTheRealRegistrationExportHeaders() throws Exception {
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "Team ID", "Roster Name", "Customer ID", "First Name", "Last Name", "Email",
                         "Phone", "New to the league?", "OBHL Buddy Pick",
                         "Adult Hockey Skills Rating", "Preferred Position", "Date" },
@@ -136,7 +140,9 @@ class ExcelParserServiceTest {
         assertThat(cole.get("firstName")).isEqualTo("Cole");
         // Email is lowercased at parse time; it is the identity key on the board.
         assertThat(cole.get("email")).isEqualTo("cole@example.com");
-        assertThat(cole.get("skillRating")).isEqualTo(3);
+        // Their own opinion of themselves is carried along, never used as the rating.
+        assertThat(cole.get("skillRating")).isEqualTo(0);
+        assertThat(cole.get("selfRating")).isEqualTo("Level 3");
         assertThat(cole.get("position")).isEqualTo("Forward");
         assertThat(cole.get("buddyPick")).isEqualTo("Dave Jones");
         // "New to the league? = No" means they are a veteran.
@@ -147,14 +153,76 @@ class ExcelParserServiceTest {
         assertThat(cole.get("isGm")).isEqualTo(false);
 
         Map<String, Object> dave = players.get(1);
-        assertThat(dave.get("skillRating")).isEqualTo(5);
+        assertThat(dave.get("skillRating")).isEqualTo(0);
         assertThat(dave.get("position")).isEqualTo("Defense");
         assertThat(dave.get("isVeteran")).isEqualTo(false);
     }
 
+    /** Laid out exactly like DaySmart's download: every field quoted, blanks sent as one space. */
+    private MockMultipartFile daySmartCsv(String... rows) {
+        String header = "\"Team ID\",\"Roster Name\",\"Customer ID\",\"First Name\",\"Last Name\",\"Email\","
+                + "\"Phone\",\"New to the league?\",\"OBHL Buddy Pick\",\"Adult Hockey Skills Rating\","
+                + "\"Please Check to Agree Here\",\"Preferred Position\",\"Date\"";
+        return new MockMultipartFile("file", "CustomRegistrationReport.csv", "text/csv",
+                (header + "\r\n" + String.join("\r\n", rows) + "\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void readsTheDaySmartCsvAsDownloaded() throws Exception {
+        when(statsClient.getAllPlayers()).thenReturn(List.of(
+                dbPlayer(1, 15L, "Ana", "Ruiz", "ana@example.com", 8)));
+        List<Map<String, Object>> players = parse(daySmartCsv(
+                "\"7\",\"Draft List 1\",\"1\",\"Ana\",\"Ruiz\",\"Ana@Example.com\",\"6085550100\",\" \","
+                        + "\"Bo \"\"Buzz\"\" Lee, Cy Oh\",\"Level 3\",\"1\",\"Defense\",\"12/01/2026 06:07pm\"",
+                "\"7\",\"Draft List 1\",\"2\",\"Bo\",\"Lee\",\"bo@example.com\",\"6085550101\",\"Yes\","
+                        + "\"José\nand friends\",\"Level 4\",\"1\",\"Forward\",\"12/01/2026 06:07pm\"",
+                "\"7\",\"Goalie list\",\"3\",\"Cy\",\"Oh\",\"cy@example.com\",\"6085550102\",\"SIT_DEFAULT\","
+                        + "\" \",\" \",\"1\",\" \",\"12/01/2026 06:07pm\""));
+
+        assertThat(players).hasSize(3);
+        assertThat(players.get(0)).containsEntry("isVeteran", true).containsEntry("skillRating", 8)
+                .containsEntry("ratingFoundInDb", true).containsEntry("selfRating", "Level 3")
+                .containsEntry("buddyPick", "Bo \"Buzz\" Lee, Cy Oh").containsEntry("position", "Defense")
+                .containsEntry("newUnanswered", false);
+        assertThat(players.get(1)).containsEntry("isVeteran", false).containsEntry("skillRating", 0)
+                .containsEntry("buddyPick", "José\nand friends");
+        assertThat(players.get(2)).containsEntry("isVeteran", true).containsEntry("newUnanswered", true)
+                .containsEntry("onGoalieList", true).containsEntry("buddyPick", "");
+    }
+
+    @Test
+    void readsACsvSavedByExcelOnWindows() throws Exception {
+        byte[] bytes = "First Name,Last Name,Email\r\nZoë,Quinn,zoe@example.com\r\n"
+                .getBytes(java.nio.charset.Charset.forName("windows-1252"));
+        List<Map<String, Object>> players = parse(
+                new MockMultipartFile("file", "list.csv", "text/csv", bytes));
+        assertThat(players).singleElement().satisfies(p -> assertThat(p.get("firstName")).isEqualTo("Zoë"));
+    }
+
+    @Test
+    void aStoredZeroIsNotARating() throws Exception {
+        when(statsClient.getAllPlayers()).thenReturn(List.of(
+                dbPlayer(1, 12L, "Ana", "Ruiz", "ana@example.com", 6),
+                dbPlayer(2, 15L, "Ana", "Ruiz", "ana@example.com", 0),
+                dbPlayer(3, 15L, "Bo", "Lee", "bo@example.com", 0)));
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
+                { "First Name", "Last Name", "Email" },
+                { "Ana", "Ruiz", "ana@example.com" }, { "Bo", "Lee", "bo@example.com" } }));
+        assertThat(players.get(0)).containsEntry("skillRating", 6).containsEntry("ratingFoundInDb", true);
+        assertThat(players.get(1)).containsEntry("skillRating", 0).containsEntry("ratingFoundInDb", false);
+    }
+
+    @Test
+    void stopsWhenRatingsCannotBeLookedUp() throws Exception {
+        when(statsClient.getAllPlayers()).thenThrow(new IllegalStateException("down"));
+        MockMultipartFile file = workbookOf(new String[][] { { "First Name", "Last Name" }, { "Ana", "Ruiz" } });
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> parse(file))
+                .isInstanceOf(DraftRefusedException.class).hasMessageContaining("ratings could not be looked up");
+    }
+
     @Test
     void toleratesReorderedColumns() throws Exception {
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "GM", "Email", "Skill Rating", "Last Name", "First Name", "Preferred Position" },
                 { "yes", "a@b.com", "9", "Zed", "Amy", "Defense" },
         }));
@@ -174,7 +242,7 @@ class ExcelParserServiceTest {
      */
     @Test
     void fallsBackToPositionalMappingWhenHeadersAreUnrecognizable() throws Exception {
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "col1", "col2", "col3", "col4", "col5", "col6", "col7", "col8", "col9" },
                 { "Pat", "Kane", "pat@example.com", "Forward", "8", "veteran", "Bud Dy", "y", "n" },
         }));
@@ -191,8 +259,14 @@ class ExcelParserServiceTest {
     }
 
     @Test
+    void findsNobodyInAFileThatIsNotARegistration() throws Exception {
+        assertThat(parse(new MockMultipartFile("file", "scores.csv", "text/csv",
+                "Team,Wins,Losses\r\nIce Owls,4,2\r\nLake Loons,3,3\r\n".getBytes()))).isEmpty();
+    }
+
+    @Test
     void flagsBlankAndDuplicateEmailsWithoutDroppingRows() throws Exception {
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email" },
                 { "No", "Email", "" },
                 { "First", "Copy", "dupe@example.com" },
@@ -209,7 +283,7 @@ class ExcelParserServiceTest {
 
     @Test
     void skipsRowsWithoutAFirstName() throws Exception {
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email" },
                 { "Real", "Person", "real@example.com" },
                 { "", "", "" },
@@ -229,7 +303,7 @@ class ExcelParserServiceTest {
                 dbPlayer(300L, 13L, "Aaron", "Krehbiel", "krehwen@example.com", 3),
                 dbPlayer(165L, 12L, "Aaron", "Krehbiel", "krehwen@example.com", 5)));
 
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email", "Skill Rating" },
                 { "Aaron", "Krehbiel", "krehwen@example.com", "1" },
         }));
@@ -248,7 +322,7 @@ class ExcelParserServiceTest {
                 dbPlayer(1900L, 42L, "Rory", "Vale", "rory@example.com", 3),
                 dbPlayer(410L, 15L, "Rory", "Vale", "rory@example.com", 6)));
 
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email", "Skill Rating" },
                 { "Rory", "Vale", "rory@example.com", "1" },
         }));
@@ -271,7 +345,7 @@ class ExcelParserServiceTest {
                 dbPlayer(410L, 15L, "Rory", "Vale", "rory@example.com", 6),
                 dbPlayer(300L, 13L, "Rory", "Vale", "rory@example.com", 5)));
 
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email", "Skill Rating" },
                 { "Rory", "Vale", "rory@example.com", "1" },
                 { "Rory", "Vale", "new.address@example.com", "1" },
@@ -290,7 +364,7 @@ class ExcelParserServiceTest {
                 dbPlayer(1900L, 42L, "Rory", "Vale", "rory@example.com", null),
                 dbPlayer(800L, 20L, "Rory", "Vale", "rory@example.com", null)));
 
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email", "Skill Rating" },
                 { "Rory", "Vale", "rory@example.com", "4" },
         }));
@@ -306,7 +380,7 @@ class ExcelParserServiceTest {
                 dbPlayer(500L, null, "Pat", "Kane", "pat@example.com", 9),
                 dbPlayer(120L, null, "Pat", "Kane", "pat@example.com", 4)));
 
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email", "Skill Rating" },
                 { "Pat", "Kane", "pat@example.com", "1" },
         }));
@@ -321,7 +395,7 @@ class ExcelParserServiceTest {
                 dbPlayer(900L, null, "Sam", "Bell", "sam@example.com", 2),
                 dbPlayer(100L, 13L, "Sam", "Bell", "sam@example.com", 7)));
 
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email", "Skill Rating" },
                 { "Sam", "Bell", "sam@example.com", "1" },
         }));
@@ -336,7 +410,7 @@ class ExcelParserServiceTest {
                 dbPlayer(299L, 13L, "Chris", "Lewis", "old.address@example.com", 7),
                 dbPlayer(138L, 12L, "Chris", "Lewis", "older.address@example.com", 6)));
 
-        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+        List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email", "Skill Rating" },
                 { "Chris", "Lewis", "brand.new@example.com", "1" },
         }));
@@ -344,5 +418,31 @@ class ExcelParserServiceTest {
         assertThat(players.get(0).get("potentialMatchFound")).isEqualTo(true);
         assertThat(players.get(0).get("potentialMatchSkill")).isEqualTo(7);
         assertThat(players.get(0).get("potentialMatchId")).isEqualTo(299L);
+    }
+
+    // ---- Referees come from the league role, not from the file ----
+
+    @Test
+    void refereesAreFoundByEmailAndNeverByNameAlone() throws Exception {
+        when(statsClient.getAllPlayers()).thenReturn(Arrays.asList(
+                dbPlayer(1, 9L, "Tim", "Hall", "tim.one@example.test", 5),
+                dbPlayer(2, 9L, "Tim", "Hall", "tim.two@example.test", 6),
+                dbPlayer(3, 9L, "Ana", "Ruiz", "old.ana@example.test", 7),
+                dbPlayer(4, 9L, "Bo", "Lee", "old.bo@example.test", 4)));
+
+        List<Map<String, Object>> players = service.parseRegistrationFile(workbookOf(new String[][] {
+                { "First Name", "Last Name", "Email", "Position" },
+                { "Tim", "Hall", "TIM.ONE@example.test", "F" },   // the referee
+                { "Tim", "Hall", "tim.two@example.test", "F" },   // another player with that name
+                { "Ana", "Ruiz", "new.ana@example.test", "F" },   // a referee under a new email
+                { "Bo", "Lee", "new.bo@example.test", "F" },      // not a referee, new email
+                { "Kit", "Moss", "kit@example.test", "D" },       // a referee who has never played
+        }), new LeagueReferees.Referees(Map.of(
+                "tim.one@example.test", "tim hall", "old.ana@example.test", "ana ruiz", "ref.kit@example.test", "kit moss")));
+
+        assertThat(players).extracting(p -> p.get("isRef")).containsExactly(true, false, false, false, false);
+        assertThat(players).extracting(p -> p.get("potentialMatchFound")).containsExactly(false, false, true, true, true);
+        assertThat(players).extracting(p -> p.get("potentialMatchIsRef")).containsExactly(null, null, true, false, true);
+        assertThat(players.get(4).get("potentialMatchEmail")).isEqualTo("ref.kit@example.test");
     }
 }

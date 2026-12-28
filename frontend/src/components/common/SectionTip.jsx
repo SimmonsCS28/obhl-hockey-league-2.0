@@ -6,7 +6,8 @@ import './SectionTip.css';
  * The ⓘ that sits beside a section heading, and the "what you can do here" popover behind it.
  *
  * Copy is the only prop, and it lives next to the section it describes rather than in here — a
- * capability and the line that promises it then change in the same diff. The anatomy is fixed on
+ * capability and the line that promises it then change in the same diff. `title` replaces "What
+ * you can do here" when the ⓘ explains one control and not a section. The anatomy is fixed on
  * purpose: an accent eyebrow, up to five short lines, one optional footnote for the "why can't I
  * edit this" case. A section needing more than that needs a help page, not a bubble.
  *
@@ -48,7 +49,7 @@ const markSeen = (id) => {
     }
 };
 
-function SectionTip({ id, section, lines = [], footnote = '' }) {
+function SectionTip({ id, section, title = '', lines = [], footnote = '' }) {
     const [open, setOpen] = useState(false);
     const [seen, setSeen] = useState(() => readSeen(id));
     // Set only on phones: the horizontal shift and width that break the popover out of its
@@ -147,14 +148,14 @@ function SectionTip({ id, section, lines = [], footnote = '' }) {
         });
     }, [id, lines]);
 
-    const title = `What you can do in ${section}`;
+    const label = title || `What you can do in ${section}`;
 
     return (
         <span className="obi-sectiontip" ref={wrapRef}>
             <span
                 role="button"
                 tabIndex={0}
-                aria-label={title}
+                aria-label={label}
                 aria-expanded={open}
                 aria-haspopup="dialog"
                 className={`obi-sectiontip-btn${open ? ' obi-sectiontip-btn--open' : ''}${seen ? '' : ' obi-sectiontip-btn--unseen'}`}
@@ -168,13 +169,13 @@ function SectionTip({ id, section, lines = [], footnote = '' }) {
                 <span
                     role="dialog"
                     aria-modal="false"
-                    aria-label={title}
+                    aria-label={label}
                     className="obi-sectiontip-pop"
                     style={breakout ? { left: breakout.left, width: breakout.width } : undefined}
                 >
                     <span className="obi-sectiontip-arrow" aria-hidden="true" />
                     <span className="obi-sectiontip-head">
-                        <span className="obi-sectiontip-eyebrow">What you can do here</span>
+                        <span className="obi-sectiontip-eyebrow">{title || 'What you can do here'}</span>
                         <span
                             role="button"
                             tabIndex={0}

@@ -32,6 +32,7 @@ export function SeasonProvider({ children }) {
     const { user, loading: loadingAuth } = useAuth();
     const [allSeasons, setAllSeasons] = useState([]);
     const [memberships, setMemberships] = useState([]);
+    const [commissions, setCommissions] = useState([]);
     const [catalog, setCatalog] = useState([]);
     const [browseOwner, setBrowseOwner] = useState(null);
     const [publicPick, setPublicPick] = useState(null);
@@ -58,9 +59,16 @@ export function SeasonProvider({ children }) {
     useEffect(() => {
         if (loadingAuth) return;
         let cancelled = false;
-        (user ? request('/me/memberships') : Promise.resolve([])).then(data => {
-            if (!cancelled) { setMemberships(data); setMembershipOwner(owner); }
-        }).catch(() => { if (!cancelled) { setMemberships([]); setMembershipOwner(owner); } });
+        Promise.all([
+            user ? request('/me/memberships').catch(() => []) : [],
+            // Asked for by itself: memberships only list a commissioner's league once it has a season.
+            user ? request('/api/league/draft/leagues').catch(() => []) : []
+        ]).then(([data, leagues]) => {
+            if (cancelled) return;
+            setMemberships(data);
+            setCommissions(leagues.map(l => l.code));
+            setMembershipOwner(owner);
+        });
         return () => { cancelled = true; };
     }, [owner, loadingAuth, user]);
     useEffect(() => {
@@ -113,7 +121,9 @@ export function SeasonProvider({ children }) {
         setSelection({ owner, id: numericId });
     }, [owner]);
     const selectedSeason = allSeasons.find(s => s.id === selectedSeasonId) || null;
-    const effectiveUser = scopedUser(user, availableMemberships, selectedSeasonId);
+    const effectiveUser = user && {
+        ...scopedUser(user, availableMemberships, selectedSeasonId), commissions: membershipOwner === owner ? commissions : []
+    };
     return <SeasonContext.Provider value={{ seasons, allSeasons, memberships: availableMemberships,
         selectedSeasonId, setSelectedSeasonId, selectedSeason, catalog, preferredCode, savePreference, assignedCodes, browseAll,
         publicLeague: publicView.leagueCode, publicSeason: publicView.season, selectPublicLeague, selectPublicSeason,

@@ -1,14 +1,13 @@
 package com.obhl.league.service;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,15 +18,17 @@ import java.util.regex.Pattern;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
-import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.obhl.league.client.StatsClient;
 import com.obhl.league.model.Season;
 import com.obhl.league.repository.SeasonRepository;
+import com.obhl.league.service.LeagueReferees.Referees;
+
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -61,8 +62,13 @@ public class ExcelParserService {
         m.put("email", setOf("email", "emailaddress", "mail"));
         m.put("position", setOf("position", "pos", "preferredposition", "preferredpos",
                 "positionpreference"));
-        m.put("skillRating", setOf("skillrating", "skill", "rating", "tier", "skilllevel",
-                "level", "adulthockeyskillsrating", "hockeyskillsrating", "skillsrating"));
+        m.put("skillRating", setOf("skillrating", "skill", "rating", "tier"));
+        // DaySmart's "Level N" is what people say about themselves, on its own scale. Veterans who
+        // picked Level 3 have been rated anywhere from 1 to 9 here, so it never becomes the rating;
+        // it is only shown to whoever is choosing one.
+        m.put("selfRating", setOf("adulthockeyskillsrating", "hockeyskillsrating", "skillsrating",
+                "skilllevel", "level"));
+        m.put("roster", setOf("rostername", "roster"));
         m.put("veteranStatus", setOf("veteranstatus", "veteran", "isveteran", "status"));
         m.put("newToLeague", setOf("newtotheleague", "newtoleague", "newplayer", "newmember",
                 "isnew"));
@@ -91,73 +97,85 @@ public class ExcelParserService {
         return new HashSet<>(Arrays.asList(values));
     }
 
-    public List<Map<String, Object>> parseRegistrationFile(MultipartFile file) throws IOException {
+    /**
+     * Reads a registration file into the people on it. Takes the CSV DaySmart gives out, and an
+     * .xlsx such as the template. Which one it is comes from the contents, not the file name.
+     *
+     * <p>DaySmart does not say who referees, so that comes from {@code referees}.
+     */
+    public List<Map<String, Object>> parseRegistrationFile(MultipartFile file, Referees referees) throws IOException {
+        List<List<String>> rows = readRows(file.getBytes());
         List<Map<String, Object>> players = new ArrayList<>();
+        if (rows.isEmpty()) {
+            return players;
+        }
 
-        try (InputStream is = file.getInputStream();
-                Workbook workbook = new XSSFWorkbook(is)) {
+        // The first row is always consumed as the header, matching prior behavior.
+        Map<String, Integer> columns = resolveColumns(rows.getFirst());
 
-            Sheet sheet = workbook.getSheetAt(0);
-            Iterator<org.apache.poi.ss.usermodel.Row> rows = sheet.iterator();
+        // Tracks emails already seen in this file so duplicates can be flagged.
+        // email is the identity key on the board and the React key in the UI, so a
+        // duplicate or blank silently collapses two people into one card.
+        Set<String> seenEmails = new HashSet<>();
 
-            if (!rows.hasNext()) {
-                return players;
+        for (List<String> currentRow : rows.subList(1, rows.size())) {
+            Map<String, Object> player = new HashMap<>();
+
+            String firstName = stringAt(currentRow, columns, "firstName");
+            String lastName = stringAt(currentRow, columns, "lastName");
+
+            // Only add if we have at least a name
+            if (firstName == null || firstName.isEmpty()) {
+                continue;
             }
 
-            // The first row is always consumed as the header, matching prior behavior.
-            Map<String, Integer> columns = resolveColumns(rows.next());
+            String email = stringAt(currentRow, columns, "email");
+            email = email == null ? "" : email.toLowerCase().trim();
 
-            // Tracks emails already seen in this file so duplicates can be flagged.
-            // email is the identity key on the board and the React key in the UI, so a
-            // duplicate or blank silently collapses two people into one card.
-            Set<String> seenEmails = new HashSet<>();
+            player.put("firstName", firstName);
+            player.put("lastName", lastName == null ? "" : lastName);
+            player.put("email", email);
+            player.put("position", coercePosition(stringAt(currentRow, columns, "position")));
+            player.put("skillRating", coerceSkill(stringAt(currentRow, columns, "skillRating")));
 
-            while (rows.hasNext()) {
-                org.apache.poi.ss.usermodel.Row currentRow = rows.next();
-                Map<String, Object> player = new HashMap<>();
+            boolean isVeteran = resolveVeteran(currentRow, columns);
+            player.put("isVeteran", isVeteran);
+            player.put("status", isVeteran ? "Veteran" : "Rookie");
+            player.put("selfRating", orEmpty(stringAt(currentRow, columns, "selfRating")));
+            // DaySmart writes this when the question was never put to them. They are taken as
+            // returning, the same as a blank, but somebody should look.
+            player.put("newUnanswered",
+                    "SIT_DEFAULT".equalsIgnoreCase(stringAt(currentRow, columns, "newToLeague")));
+            player.put("onGoalieList",
+                    orEmpty(stringAt(currentRow, columns, "roster")).toLowerCase().contains("goalie"));
 
-                String firstName = stringAt(currentRow, columns, "firstName");
-                String lastName = stringAt(currentRow, columns, "lastName");
+            String buddyPick = stringAt(currentRow, columns, "buddyPick");
+            player.put("buddyPick", buddyPick == null ? "" : buddyPick);
+            player.put("isRef", coerceBoolean(stringAt(currentRow, columns, "isRef")));
+            player.put("isGm", coerceBoolean(stringAt(currentRow, columns, "isGm")));
 
-                // Only add if we have at least a name
-                if (firstName == null || firstName.isEmpty()) {
-                    continue;
-                }
-
-                String email = stringAt(currentRow, columns, "email");
-                email = email == null ? "" : email.toLowerCase().trim();
-
-                player.put("firstName", firstName);
-                player.put("lastName", lastName == null ? "" : lastName);
-                player.put("email", email);
-                player.put("position", coercePosition(stringAt(currentRow, columns, "position")));
-                player.put("skillRating", coerceSkill(stringAt(currentRow, columns, "skillRating")));
-
-                boolean isVeteran = resolveVeteran(currentRow, columns);
-                player.put("isVeteran", isVeteran);
-                player.put("status", isVeteran ? "Veteran" : "Rookie");
-
-                String buddyPick = stringAt(currentRow, columns, "buddyPick");
-                player.put("buddyPick", buddyPick == null ? "" : buddyPick);
-                player.put("isRef", coerceBoolean(stringAt(currentRow, columns, "isRef")));
-                player.put("isGm", coerceBoolean(stringAt(currentRow, columns, "isGm")));
-
-                // Diagnostics rather than rejections: the row is still imported so nobody
-                // silently disappears from the pool, but the problem is carried forward.
-                if (email.isEmpty()) {
-                    player.put("importWarning", "No email address — this player cannot be "
-                            + "matched to an existing profile and may collide with other "
-                            + "email-less rows.");
-                } else if (!seenEmails.add(email)) {
-                    player.put("importWarning", "Duplicate email in this file (" + email
-                            + ") — only one of these rows will survive onto the board.");
-                }
-
-                players.add(player);
+            // Diagnostics rather than rejections: the row is still imported so nobody
+            // silently disappears from the pool, but the problem is carried forward.
+            if (email.isEmpty()) {
+                player.put("importWarning", "No email address — this player cannot be "
+                        + "matched to an existing profile and may collide with other "
+                        + "email-less rows.");
+            } else if (!seenEmails.add(email)) {
+                player.put("importWarning", "Duplicate email in this file (" + email
+                        + ") — only one of these rows will survive onto the board.");
             }
+
+            players.add(player);
+        }
+
+        // With no headings to go by the columns were a guess. If that turned up nobody with an email,
+        // this is some other file, and reading names out of it would only look like it had worked.
+        if (columns == LEGACY_COLUMNS && players.stream().noneMatch(p -> ((String) p.get("email")).contains("@"))) {
+            return new ArrayList<>();
         }
 
         enrichFromDatabase(players);
+        markReferees(players, referees);
         return players;
     }
 
@@ -166,14 +184,11 @@ public class ExcelParserService {
      * legacy fixed mapping when the header resolves neither name column, which is the
      * signal that this file has no usable header (or an entirely unknown vocabulary).
      */
-    private Map<String, Integer> resolveColumns(org.apache.poi.ss.usermodel.Row headerRow) {
+    private Map<String, Integer> resolveColumns(List<String> headerRow) {
         Map<String, Integer> resolved = new LinkedHashMap<>();
-        if (headerRow == null) {
-            return LEGACY_COLUMNS;
-        }
 
-        for (int i = headerRow.getFirstCellNum(); i < headerRow.getLastCellNum(); i++) {
-            String normalized = normalizeHeader(getCellValue(headerRow.getCell(i)));
+        for (int i = 0; i < headerRow.size(); i++) {
+            String normalized = normalizeHeader(headerRow.get(i));
             if (normalized.isEmpty()) {
                 continue;
             }
@@ -200,22 +215,43 @@ public class ExcelParserService {
         return raw.toLowerCase().replaceAll("[^a-z0-9]", "");
     }
 
-    private String stringAt(org.apache.poi.ss.usermodel.Row row, Map<String, Integer> columns,
-            String field) {
+    private String stringAt(List<String> row, Map<String, Integer> columns, String field) {
         Integer index = columns.get(field);
-        if (index == null) {
-            return null;
+        return index == null || index >= row.size() ? null : row.get(index).trim();
+    }
+
+    private static String orEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
+    private List<List<String>> readRows(byte[] bytes) throws IOException {
+        if (bytes.length > 3 && bytes[0] == (byte) 0xD0 && bytes[1] == (byte) 0xCF) {
+            throw new IOException("This is an old Excel .xls file. Save it as .xlsx or .csv and try again.");
         }
-        String value = getCellValue(row.getCell(index));
-        return value == null ? null : value.trim();
+        // Every .xlsx is a zip file, and those start with PK.
+        if (bytes.length < 2 || bytes[0] != 'P' || bytes[1] != 'K') {
+            return CsvRows.read(bytes);
+        }
+        List<List<String>> rows = new ArrayList<>();
+        try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            for (org.apache.poi.ss.usermodel.Row row : workbook.getSheetAt(0)) {
+                List<String> values = new ArrayList<>();
+                for (int i = 0; i < row.getLastCellNum(); i++) {
+                    values.add(getCellValue(row.getCell(i)));
+                }
+                rows.add(values);
+            }
+        } catch (IOException | RuntimeException e) {
+            throw new IOException("This file could not be read. Download it from DaySmart again and try that one.", e);
+        }
+        return rows;
     }
 
     /**
      * Veteran status arrives one of two ways: an explicit status column, or an inverted
      * "New to the league?" column. An explicit column wins when both are present.
      */
-    private boolean resolveVeteran(org.apache.poi.ss.usermodel.Row row,
-            Map<String, Integer> columns) {
+    private boolean resolveVeteran(List<String> row, Map<String, Integer> columns) {
         String status = stringAt(row, columns, "veteranStatus");
         if (status != null && !status.isEmpty()) {
             return status.equalsIgnoreCase("veteran");
@@ -294,10 +330,15 @@ public class ExcelParserService {
             startDates.put(season.getId(), season.getStartDate());
         }
         return BinaryOperator.maxBy(Comparator
-                .comparing((Map<String, Object> row) -> row.get("skillRating") != null)
+                .comparing((Map<String, Object> row) -> isRated(row))
                 .thenComparing(row -> startDates.getOrDefault(asLong(row.get("seasonId")), LocalDate.MIN))
                 .thenComparing(row -> asLong(row.get("seasonId")))
                 .thenComparing(row -> asLong(row.get("id"))));
+    }
+
+    /** 0 is what an unrated player was once stored as, so it does not count as a rating. */
+    private static boolean isRated(Map<String, Object> row) {
+        return asLong(row.get("skillRating")) > 0;
     }
 
     /** Missing or non-numeric sorts oldest, so a real row always beats one without a season. */
@@ -310,70 +351,98 @@ public class ExcelParserService {
      * flags name-matches-with-a-different-email for operator confirmation.
      */
     private void enrichFromDatabase(List<Map<String, Object>> players) {
+        List<Map<String, Object>> dbPlayers;
         try {
-            List<Map<String, Object>> dbPlayers = statsClient.getAllPlayers();
-            Map<String, Map<String, Object>> emailToPlayer = new HashMap<>();
-            Map<String, Map<String, Object>> nameToPlayer = new HashMap<>();
-            BinaryOperator<Map<String, Object>> latestRated = latestRated();
+            dbPlayers = statsClient.getAllPlayers();
+        } catch (RuntimeException e) {
+            // Carrying on would show every returning player as unrated, and somebody would
+            // re-rate a hundred people by hand before noticing.
+            throw new DraftRefusedException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Existing ratings could not be looked up just now. Try the file again in a minute.");
+        }
+        Map<String, Map<String, Object>> emailToPlayer = new HashMap<>();
+        Map<String, Map<String, Object>> nameToPlayer = new HashMap<>();
+        BinaryOperator<Map<String, Object>> latestRated = latestRated();
 
-            // A person has one players row PER SEASON, so several rows share an email and
-            // their ratings differ. Keep the most recent one that has a rating.
-            //
-            // This used to be a plain put(), i.e. whichever row the unordered findAll()
-            // happened to return last. Measured against real data that picked the older
-            // season's rating about half the time -- a player whose rating had been revised
-            // down came onto the board at their previous value.
-            for (Map<String, Object> dbPlayer : dbPlayers) {
-                if (dbPlayer.get("email") != null) {
-                    emailToPlayer.merge(dbPlayer.get("email").toString().toLowerCase().trim(),
-                            dbPlayer, latestRated);
-                }
-                if (dbPlayer.get("firstName") != null && dbPlayer.get("lastName") != null) {
-                    String nameKey = dbPlayer.get("firstName").toString().toLowerCase().trim() + " "
-                            + dbPlayer.get("lastName").toString().toLowerCase().trim();
-                    nameToPlayer.merge(nameKey, dbPlayer, latestRated);
-                }
+        // A person has one players row PER SEASON, so several rows share an email and
+        // their ratings differ. Keep the most recent one that has a rating.
+        //
+        // This used to be a plain put(), i.e. whichever row the unordered findAll()
+        // happened to return last. Measured against real data that picked the older
+        // season's rating about half the time -- a player whose rating had been revised
+        // down came onto the board at their previous value.
+        for (Map<String, Object> dbPlayer : dbPlayers) {
+            if (dbPlayer.get("email") != null) {
+                emailToPlayer.merge(dbPlayer.get("email").toString().toLowerCase().trim(),
+                        dbPlayer, latestRated);
+            }
+            if (dbPlayer.get("firstName") != null && dbPlayer.get("lastName") != null) {
+                String nameKey = dbPlayer.get("firstName").toString().toLowerCase().trim() + " "
+                        + dbPlayer.get("lastName").toString().toLowerCase().trim();
+                nameToPlayer.merge(nameKey, dbPlayer, latestRated);
+            }
+        }
+
+        for (Map<String, Object> player : players) {
+            player.put("ratingFoundInDb", false);
+            player.put("potentialMatchFound", false);
+
+            String email = player.get("email") != null
+                    ? player.get("email").toString().toLowerCase().trim()
+                    : "";
+            String nameKey = "";
+            if (player.get("firstName") != null && player.get("lastName") != null) {
+                nameKey = player.get("firstName").toString().toLowerCase().trim() + " "
+                        + player.get("lastName").toString().toLowerCase().trim();
             }
 
-            for (Map<String, Object> player : players) {
-                player.put("ratingFoundInDb", false);
-                player.put("potentialMatchFound", false);
-
-                String email = player.get("email") != null
-                        ? player.get("email").toString().toLowerCase().trim()
-                        : "";
-                String nameKey = "";
-                if (player.get("firstName") != null && player.get("lastName") != null) {
-                    nameKey = player.get("firstName").toString().toLowerCase().trim() + " "
-                            + player.get("lastName").toString().toLowerCase().trim();
+            if (!email.isEmpty() && emailToPlayer.containsKey(email)) {
+                Map<String, Object> matchedDbPlayer = emailToPlayer.get(email);
+                if (isRated(matchedDbPlayer)) {
+                    player.put("skillRating", ((Number) matchedDbPlayer.get("skillRating")).intValue());
+                    player.put("ratingFoundInDb", true);
                 }
+                if (matchedDbPlayer.get("id") != null) {
+                    player.put("dbId", ((Number) matchedDbPlayer.get("id")).longValue());
+                }
+            } else if (!nameKey.isEmpty() && nameToPlayer.containsKey(nameKey)) {
+                Map<String, Object> matchedDbPlayer = nameToPlayer.get(nameKey);
+                player.put("potentialMatchFound", true);
+                if (matchedDbPlayer.get("id") != null) {
+                    player.put("potentialMatchId", ((Number) matchedDbPlayer.get("id")).longValue());
+                }
+                if (matchedDbPlayer.get("email") != null) {
+                    player.put("potentialMatchEmail", matchedDbPlayer.get("email").toString());
+                }
+                if (isRated(matchedDbPlayer)) {
+                    player.put("potentialMatchSkill", ((Number) matchedDbPlayer.get("skillRating")).intValue());
+                }
+            }
+        }
+    }
 
-                if (!email.isEmpty() && emailToPlayer.containsKey(email)) {
-                    Map<String, Object> matchedDbPlayer = emailToPlayer.get(email);
-                    if (matchedDbPlayer.get("skillRating") != null) {
-                        player.put("skillRating", ((Number) matchedDbPlayer.get("skillRating")).intValue());
-                        player.put("ratingFoundInDb", true);
-                    }
-                    if (matchedDbPlayer.get("id") != null) {
-                        player.put("dbId", ((Number) matchedDbPlayer.get("id")).longValue());
-                    }
-                } else if (!nameKey.isEmpty() && nameToPlayer.containsKey(nameKey)) {
-                    Map<String, Object> matchedDbPlayer = nameToPlayer.get(nameKey);
+    /**
+     * Marks everyone whose email belongs to a referee. A sign-up that only shares a referee's
+     * name is left to "is this the same person?", which brings the role over on a yes.
+     */
+    private static void markReferees(List<Map<String, Object>> players, Referees referees) {
+        for (Map<String, Object> player : players) {
+            if (referees.has((String) player.get("email"))) {
+                player.put("isRef", true);
+                continue;
+            }
+            if (Boolean.TRUE.equals(player.get("potentialMatchFound"))) {
+                player.put("potentialMatchIsRef", referees.has((String) player.get("potentialMatchEmail")));
+            } else if (!player.containsKey("dbId")) {
+                // A referee who has never played has no player record to match on.
+                String email = referees.emailOf((player.get("firstName") + " " + player.get("lastName"))
+                        .toLowerCase().trim());
+                if (email != null) {
                     player.put("potentialMatchFound", true);
-                    if (matchedDbPlayer.get("id") != null) {
-                        player.put("potentialMatchId", ((Number) matchedDbPlayer.get("id")).longValue());
-                    }
-                    if (matchedDbPlayer.get("email") != null) {
-                        player.put("potentialMatchEmail", matchedDbPlayer.get("email").toString());
-                    }
-                    if (matchedDbPlayer.get("skillRating") != null) {
-                        player.put("potentialMatchSkill", ((Number) matchedDbPlayer.get("skillRating")).intValue());
-                    }
+                    player.put("potentialMatchEmail", email);
+                    player.put("potentialMatchIsRef", true);
                 }
             }
-        } catch (Exception e) {
-            System.err.println("Failed to fetch database players for skill rating override: " + e.getMessage());
-            // Continue with the parsed players without overriding
         }
     }
 

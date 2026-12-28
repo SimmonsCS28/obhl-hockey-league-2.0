@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
-import * as XLSX from 'xlsx';
 
-import DraftService from '../../../services/DraftService';
 import leagueDraftApi from '../../../services/leagueDraftApi';
-import api from '../../../services/api';
 
 import {
     ACTIONS, documentReducer, withUndo, initialUndoableState, fromDraftPayload,
@@ -19,7 +16,7 @@ import {
     TEAM_COLORS, TEAM_COLOR_NAMES,
     boardGeometry, cardMetrics, columnWidth, columnWidthCss
 } from './draftLayout';
-import { getFilteredPlayers, needsRating } from './draftSelectors';
+import { getFilteredPlayers } from './draftSelectors';
 import { transitiveBuddyEmails, isReciprocal } from './buddyGraph';
 import { loadViewPrefs, saveViewPrefs } from './draftViewPrefs';
 import {
@@ -27,6 +24,8 @@ import {
     directionSentence, outOfPlaceCount, rankDeltas, reorderMessage
 } from './draftOrder';
 
+import DraftSetupWizard from './DraftSetupWizard';
+import LateSignUps from './LateSignUps';
 import DraftToolbar from './DraftToolbar';
 import TeamColumn from './TeamColumn';
 import PlayerCard from './PlayerCard';
@@ -48,7 +47,7 @@ export default function DraftDashboard() {
     const [boardState, dispatch] = useReducer(undoableDraftReducer, undefined, () => initialUndoableState(4));
     const doc = boardState.present;
     const {
-        seasonName, seasonId, teamCount, isLive,
+        seasonName, seasonId, isLive,
         playerPool, teams, teamColors, teamSortOptions, buddyPickMap
     } = doc;
     const undoDepth = boardState.past.length;
@@ -58,7 +57,7 @@ export default function DraftDashboard() {
     // Never undone - undoing a roster move must not move the view out from under the
     // operator - but DO remembered between visits, so resuming a draft comes back looking
     // the way it was left instead of resetting to defaults every time.
-    const savedView = useRef(loadViewPrefs()).current;
+    const [savedView] = useState(loadViewPrefs);
     const [density, setDensity] = useState(savedView.density);
     const [cardSize, setCardSize] = useState(savedView.cardSize);
     const [layout, setLayout] = useState(savedView.layout);
@@ -83,23 +82,14 @@ export default function DraftDashboard() {
     const [menuOpen, setMenuOpen] = useState(false);
     const [message, setMessage] = useState(null);
 
-    // ---- seasons ----
-    const [seasons, setSeasons] = useState([]);
-    const [seasonsLoading, setSeasonsLoading] = useState(true);
-    const [seasonModal, setSeasonModal] = useState(false);
-    const [seasonForm, setSeasonForm] = useState({ name: '', startDate: '', endDate: '', status: 'upcoming', isActive: false });
-    const [seasonSaving, setSeasonSaving] = useState(false);
-
     // ---- persistence ----
+    //
+    // No draft id means no board yet, and the setup wizard is shown instead.
     const [draftId, setDraftId] = useState(null);
-    const [savedDraft, setSavedDraft] = useState(null);
-    const [resumePrompt, setResumePrompt] = useState(false);
+    const [leagueId, setLeagueId] = useState(null);
 
     // ---- flows ----
-    const [importStep, setImportStep] = useState(null);   // null | 1 | 2
-    const [matchRows, setMatchRows] = useState([]);
-    const [ratingRows, setRatingRows] = useState([]);
-    const [step1Summary, setStep1Summary] = useState(null);
+    const [lateSignUps, setLateSignUps] = useState(false);
     const [buddyModal, setBuddyModal] = useState(null);    // {anchor, targetTeamId, source, buddies, selected, queue}
     const [confirm, setConfirm] = useState(null);          // {kind, title, body, confirmLabel, onConfirm}
     const [duplicateRows, setDuplicateRows] = useState([]);
@@ -117,8 +107,6 @@ export default function DraftDashboard() {
     // the server keeps a hash, so once this modal closes the raw value is gone for good.
     const [shareModal, setShareModal] = useState(null);   // { shared, token, busy, error }
 
-    const fileInputRef = useRef(null);
-
     const say = useCallback((kind, text) => setMessage({ kind, text }), []);
 
     // ---- autosave ----
@@ -135,7 +123,7 @@ export default function DraftDashboard() {
     // on every autosave transition, and that churn throws "Should have a queue" out of
     // React's hook dispatcher. The function form registers once and is asked each time.
     const dirtyRef = useRef(false);
-    dirtyRef.current = autoSave.isDirty;
+    useEffect(() => { dirtyRef.current = autoSave.isDirty; });
     const shouldBlock = useCallback(
         ({ currentLocation, nextLocation }) =>
             dirtyRef.current && currentLocation.pathname !== nextLocation.pathname,
@@ -168,6 +156,7 @@ export default function DraftDashboard() {
 
     // ---- search ----
     const rawSearch = useBoardSearch({ playerPool, teams, density, cardSize, layout });
+    const { registerBoard } = rawSearch;
     const colourOf = useCallback(
         (teamId) => TEAM_COLORS[teamColors[teamId] || DEFAULT_TEAM_COLOR],
         [teamColors]
@@ -251,6 +240,7 @@ export default function DraftDashboard() {
 
     useEffect(() => {
         if (!pendingBatchReorder) return;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- runs once, on the board as the batch left it
         setPendingBatchReorder(false);
         // Auto-draft has its own strip, so its re-order does not announce itself on top.
         if (orderAxis !== ORDER_AXIS.FIXED) applyReorder(pendingBatchReorder !== 'quiet');
@@ -317,45 +307,6 @@ export default function DraftDashboard() {
         return null;
     }, [selectedEmail, playerPool, teams]);
 
-    // ---- seasons ----
-    const loadSeasons = useCallback(async (autoSelectId = null) => {
-        setSeasonsLoading(true);
-        try {
-            // getSeasons() filters by TYPE, not status, and defaults to league seasons -
-            // which is what we want here. Status is filtered client-side: a draft can only
-            // target a season that has not already been played.
-            const all = await api.getSeasons();
-            const combined = (all || []).filter(s => s.status === 'active' || s.status === 'upcoming');
-            setSeasons(combined);
-            if (autoSelectId) {
-                const created = combined.find(s => s.id === autoSelectId);
-                if (created) dispatch({ type: ACTIONS.SET_SEASON, seasonId: created.id, seasonName: created.name });
-            }
-        } catch (err) {
-            console.error('Error fetching seasons:', err);
-            say('error', 'Could not load seasons.');
-        } finally {
-            setSeasonsLoading(false);
-        }
-    }, [say]);
-
-    const checkSavedDraft = useCallback(async () => {
-        try {
-            const latest = await leagueDraftApi.getLatest();
-            if (latest && latest.status === 'saved') {
-                setSavedDraft(latest);
-                setResumePrompt(true);
-            }
-        } catch (err) {
-            console.error('Error checking for saved draft:', err);
-        }
-    }, []);
-
-    useEffect(() => {
-        loadSeasons();
-        checkSavedDraft();
-    }, [loadSeasons, checkSavedDraft]);
-
     // ---- keyboard: Escape unwinds one layer at a time ----
     useEffect(() => {
         const onKey = (e) => {
@@ -368,123 +319,11 @@ export default function DraftDashboard() {
         return () => window.removeEventListener('keydown', onKey);
     }, [menuOpen, search.hasQuery, selectedEmail, onClearSearch]);
 
-    // ---- import ----
-    const onFile = async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        try {
-            const players = await DraftService.importRegistration(file);
-            dispatch({ type: ACTIONS.SET_POOL, players });
-            setMessage(null);
-
-            const matches = players.filter(p => p.potentialMatchFound);
-            if (matches.length > 0) {
-                setMatchRows(matches.map(m => ({ ...m, adoptRating: true })));
-                setImportStep(1);
-            } else {
-                const unrated = players.filter(needsRating);
-                if (unrated.length > 0) {
-                    setRatingRows(unrated.map(v => ({ ...v, skillRating: v.skillRating || 1 })));
-                    setStep1Summary(null);
-                    setImportStep(2);
-                } else {
-                    say('success', `Imported ${players.length} players.`);
-                }
-            }
-        } catch (err) {
-            say('error', `Upload failed: ${err.message}`);
-        } finally {
-            e.target.value = null;
-        }
-    };
-
-    const applyStep1 = () => {
-        const pool = playerPool.map(p => {
-            const row = matchRows.find(m => m.email === p.email);
-            if (!row) return p;
-            return row.adoptRating
-                ? { ...p, skillRating: row.potentialMatchSkill, dbId: row.potentialMatchId, adoptedMatchSkill: true, duplicateResolved: true }
-                : { ...p, dbId: null, adoptedMatchSkill: false };
-        });
-        dispatch({ type: ACTIONS.SET_POOL, players: pool });
-
-        const adopted = matchRows.filter(m => m.adoptRating).length;
-        setStep1Summary(`${adopted} of ${matchRows.length} kept their existing rating.`);
-
-        const unrated = pool.filter(needsRating);
-        if (unrated.length > 0) {
-            setRatingRows(unrated.map(v => ({ ...v, skillRating: v.skillRating || 1 })));
-            setImportStep(2);
-        } else {
-            setImportStep(null);
-            say('success', `Imported ${pool.length} players.`);
-        }
-    };
-
-    const applyStep2 = () => {
-        const pool = playerPool.map(p => {
-            const row = ratingRows.find(v => v.email === p.email);
-            return row ? { ...p, skillRating: row.skillRating } : p;
-        });
-        dispatch({ type: ACTIONS.SET_POOL, players: pool });
-        setImportStep(null);
-        setRatingRows([]);
-        say('success', `Imported ${pool.length} players.`);
-    };
-
-    /**
-     * Cancel never discards silently and never keeps half-resolved data invisibly.
-     * At step 1 nothing has been decided yet, so the operator chooses. At step 2 the step-1
-     * decisions are already real, so they are kept and the rest lands on the board flagged;
-     * finalize refuses while anything is still flagged.
-     */
-    const cancelImport = () => {
-        if (importStep === 1) {
-            setConfirm({
-                kind: 'import-cancel',
-                title: 'Cancel the import?',
-                body: `You have ${playerPool.length} players loaded and ${matchRows.length} still to review.`,
-                confirmLabel: 'Discard the import',
-                cancelLabel: `Keep the ${playerPool.length} players`,
-                destructive: true,
-                onConfirm: () => {
-                    dispatch({ type: ACTIONS.SET_POOL, players: [] });
-                    setImportStep(null); setMatchRows([]); setConfirm(null);
-                    say('info', 'Import discarded.');
-                },
-                onCancel: () => {
-                    setImportStep(null); setMatchRows([]); setConfirm(null);
-                    say('info', `Kept ${playerPool.length} players. Unresolved matches are flagged on their cards.`);
-                }
-            });
-            return;
-        }
-        setImportStep(null);
-        setRatingRows([]);
-        say('info', 'Kept everything decided so far. Players still needing a rating are flagged on their cards.');
-    };
-
-    const unresolvedCount = useMemo(() => {
-        const all = [...playerPool, ...teams.flatMap(t => t.players || [])];
-        return all.filter(p => (p.potentialMatchFound && !p.duplicateResolved) || (needsRating(p) && !p.skillRating)).length;
-    }, [playerPool, teams]);
-
     // ---- draft actions ----
-    const readyToStart = seasonName.trim() !== '' && !!seasonId && playerPool.length > 0;
-    const startHint = !seasonId
-        ? 'Pick a season first — autosave needs somewhere to write.'
-        : playerPool.length === 0
-            ? 'Upload the registration file to fill the pool.'
-            : `Ready — ${playerPool.length} players, ${teamCount} teams.`;
-
-    const startDraft = async () => {
-        if (!readyToStart) return;
-        dispatch({ type: ACTIONS.START_DRAFT });
-        setMessage(null);
-        const liveDoc = documentReducer(doc, { type: ACTIONS.START_DRAFT });
-        await autoSave.createNow(liveDoc);
-        say('success', 'Draft started. Autosave is on.');
-    };
+    const unratedCount = useMemo(
+        () => [...playerPool, ...teams.flatMap(t => t.players || [])].filter(p => !p.skillRating).length,
+        [playerPool, teams]
+    );
 
     const assignGMs = () => {
         const everyone = [...playerPool, ...teams.flatMap(t => t.players || [])];
@@ -792,7 +631,7 @@ export default function DraftDashboard() {
         ? `${window.location.origin}/draft/watch?t=${encodeURIComponent(shareModal.token)}`
         : '';
 
-    // ---- export / template ----
+    // ---- export ----
     const exportCsv = () => {
         const header = ['Team Name', 'Team Abbr', 'Is GM', 'First Name', 'Last Name', 'Position', 'Skill Rating', 'Status', 'Email', 'Buddy'];
         const abbr = (n) => (n || '').slice(0, 3).toUpperCase();
@@ -816,28 +655,6 @@ export default function DraftDashboard() {
         a.remove();
         URL.revokeObjectURL(url);
         say('success', 'Draft exported.');
-    };
-
-    const downloadTemplate = () => {
-        const sample = [
-            { 'First Name': 'John', 'Last Name': 'Smith', Email: 'john.smith@example.com', 'preferred position': 'Forward', 'Skill Rating': '7', 'Veteran Status': 'veteran', 'Buddy Pick': '', Ref: 'n', GM: 'n' },
-            { 'First Name': 'Jane', 'Last Name': 'Doe', Email: 'jane.doe@example.com', 'preferred position': 'Defense', 'Skill Rating': '5', 'Veteran Status': 'rookie', 'Buddy Pick': 'John Smith', Ref: 'n', GM: 'y' }
-        ];
-        const ws = XLSX.utils.json_to_sheet(sample);
-        ws['!cols'] = [15, 15, 25, 20, 12, 15, 18, 5, 5].map(wch => ({ wch }));
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Player Template');
-        const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-        const url = URL.createObjectURL(new Blob([out], { type: 'application/octet-stream' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'OBHL_Registration_Template.xlsx';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        say('success', 'Template downloaded.');
-        setMenuOpen(false);
     };
 
     // ---- finalize ----
@@ -871,9 +688,9 @@ export default function DraftDashboard() {
             onConfirm: async () => {
                 setConfirm(null);
                 try {
-                    const result = await leagueDraftApi.finalize(draftId);
+                    await leagueDraftApi.finalize(draftId);
                     dispatch({ type: ACTIONS.FINALIZED });
-                    say('success', `Draft finalized. Season ID: ${result.seasonId}`);
+                    say('success', `Draft finalized. ${seasonName} now has its teams and players.`);
                 } catch (err) {
                     say('error', `Could not finalize: ${err.message}`);
                 }
@@ -895,37 +712,32 @@ export default function DraftDashboard() {
         askFinalize();
     };
 
-    // ---- season creation ----
-    const createSeason = async () => {
-        if (!seasonForm.name.trim()) { say('error', 'The season needs a name.'); return; }
-        setSeasonSaving(true);
-        try {
-            const created = await api.createSeason(seasonForm);
-            setSeasonModal(false);
-            setSeasonForm({ name: '', startDate: '', endDate: '', status: 'upcoming', isActive: false });
-            await loadSeasons(created.id);
-            say('success', `Created ${created.name}.`);
-        } catch (err) {
-            say('error', `Could not create the season: ${err.message}`);
-        } finally {
-            setSeasonSaving(false);
-        }
+    // ---- into and out of the board ----
+    const openBoard = (id, payload, league) => {
+        const board = fromDraftPayload(payload);
+        dispatch({ type: ACTIONS.HYDRATE, doc: board });
+        setDraftId(id);
+        setLeagueId(league);
+        autoSave.markClean(board);
+        say('success', 'The board is ready. Every change saves by itself.');
     };
 
-    // ---- resume / reset / new ----
-    const resumeDraft = () => {
-        if (!savedDraft) return;
-        try {
-            const restored = fromDraftPayload(JSON.parse(savedDraft.draftData));
-            dispatch({ type: ACTIONS.HYDRATE, doc: restored });
-            setDraftId(savedDraft.id);
-            autoSave.markClean(restored);
-            setResumePrompt(false);
-            say('success', 'Draft resumed.');
-        } catch (err) {
-            console.error(err);
-            say('error', 'That saved draft could not be read.');
-        }
+    const leaveBoard = async () => {
+        setMenuOpen(false);
+        // A finished board has nothing left to save.
+        if (isLive) await autoSave.saveNow();
+        if (isLive && dirtyRef.current) { say('error', 'The last change is not saved yet. Try again in a moment.'); return; }
+        dispatch({ type: ACTIONS.NEW_DRAFT });
+        autoSave.reset();
+        setDraftId(null);
+        setMessage(null);
+    };
+
+    const addLateSignUps = (players) => {
+        players.forEach(player => dispatch({ type: ACTIONS.ADD_POOL_PLAYER, player }));
+        setLateSignUps(false);
+        setPoolFilter('All');
+        say('success', `Added ${players.length} player${players.length === 1 ? '' : 's'} to the pool.`);
     };
 
     const askReset = () => {
@@ -940,25 +752,6 @@ export default function DraftDashboard() {
                 dispatch({ type: ACTIONS.RESET_BOARD });
                 setConfirm(null);
                 say('info', 'Board reset — everyone is back in the pool. Undo still works.');
-            }
-        });
-    };
-
-    const askNewDraft = () => {
-        setMenuOpen(false);
-        setConfirm({
-            kind: 'new',
-            title: 'Start a new draft?',
-            body: 'This clears the season, the pool and every roster. The saved draft on the server is left alone.',
-            confirmLabel: 'Start a new draft',
-            destructive: true,
-            onConfirm: () => {
-                dispatch({ type: ACTIONS.NEW_DRAFT });
-                autoSave.reset();
-                setDraftId(null);
-                setSavedDraft(null);
-                setConfirm(null);
-                say('info', 'New draft started.');
             }
         });
     };
@@ -997,35 +790,13 @@ export default function DraftDashboard() {
         return gm && transitiveBuddyEmails(buddyPickMap, gm.email).some(e => playerPool.some(p => p.email === e));
     });
 
+    if (!draftId) return <div className="obi-draft-root is-setup"><DraftSetupWizard onBoard={openBoard} /></div>;
+
     return (
         <div className="obi-draft-root">
-            <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx"
-                hidden
-                onChange={onFile}
-            />
-
             <DraftToolbar
-                phase={isLive ? 'live' : 'setup'}
-                seasons={seasons}
-                seasonId={seasonId}
-                seasonsLoading={seasonsLoading}
-                onSeasonChange={(e) => {
-                    const id = e.target.value ? Number(e.target.value) : null;
-                    const s = seasons.find(x => x.id === id);
-                    dispatch({ type: ACTIONS.SET_SEASON, seasonId: id, seasonName: s ? s.name : '' });
-                }}
-                onCreateSeason={() => setSeasonModal(true)}
-                teamCount={Number(teamCount)}
-                onTeamCount={(n) => dispatch({ type: ACTIONS.SET_TEAM_COUNT, teamCount: Math.min(14, Math.max(1, n)) })}
-                onUpload={() => { setMenuOpen(false); fileInputRef.current?.click(); }}
-                onTemplate={downloadTemplate}
-                onStart={startDraft}
-                startDisabled={!readyToStart}
-                startHint={startHint}
-                ready={readyToStart}
+                isLive={isLive}
+                seasonName={seasonName}
                 onAssignGMs={assignGMs}
                 onAssignBuddies={assignGMBuddies}
                 showAssignGMs={showAssignGMs}
@@ -1051,7 +822,8 @@ export default function DraftDashboard() {
                 onShare={openShare}
                 menuOpen={menuOpen}
                 onToggleMenu={setMenuOpen}
-                onNewDraft={askNewDraft}
+                onLateSignUps={() => { setMenuOpen(false); setLateSignUps(true); }}
+                onLeave={leaveBoard}
                 onReset={askReset}
             />
 
@@ -1284,7 +1056,7 @@ export default function DraftDashboard() {
                             flexWrap: geometry.flexWrap,
                             alignItems: geometry.alignItems
                         }}
-                        ref={search.registerBoard}
+                        ref={registerBoard}
                     >
                         {teams.map(team => (
                             <TeamColumn
@@ -1357,103 +1129,6 @@ export default function DraftDashboard() {
                     </>}
                 >
                     Autosave has not finished writing the latest change.
-                </DraftModal>
-            )}
-
-            {resumePrompt && savedDraft && (
-                <DraftModal
-                    title="Resume the saved draft?"
-                    onClose={() => setResumePrompt(false)}
-                    footer={<>
-                        <button type="button" className="obi-draft-btn" onClick={() => setResumePrompt(false)}>Start fresh</button>
-                        <button type="button" className="obi-draft-btn is-primary" onClick={resumeDraft}>Resume draft</button>
-                    </>}
-                >
-                    <div><strong>{savedDraft.seasonName}</strong></div>
-                    <div style={{ marginTop: 6, color: 'var(--obi-text-muted)' }}>
-                        Last saved {savedDraft.updatedAt ? new Date(savedDraft.updatedAt).toLocaleString() : 'recently'}.
-                    </div>
-                </DraftModal>
-            )}
-
-            {importStep === 1 && (
-                <DraftModal
-                    title="These names already exist"
-                    step="Step 1 of 2"
-                    wide
-                    onClose={cancelImport}
-                    note={`${matchRows.filter(m => m.adoptRating).length} of ${matchRows.length} will keep their rating`}
-                    footer={<>
-                        <button type="button" className="obi-draft-btn" onClick={cancelImport}>Cancel</button>
-                        <button type="button" className="obi-draft-btn is-primary" onClick={applyStep1}>Continue</button>
-                    </>}
-                >
-                    <p style={{ marginTop: 0 }}>
-                        Each of these matches an existing player by name but registered with a different email.
-                        Keeping the old rating links them to that history.
-                    </p>
-                    {matchRows.map(row => (
-                        <div key={row.email} className="obi-draft-row">
-                            <span className="obi-draft-row-name">{row.firstName} {row.lastName}</span>
-                            <span className="obi-draft-row-meta">{row.potentialMatchEmail} · was {row.potentialMatchSkill}</span>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 'none' }}>
-                                <input
-                                    type="checkbox"
-                                    checked={row.adoptRating}
-                                    onChange={(e) => setMatchRows(rows => rows.map(r => r.email === row.email ? { ...r, adoptRating: e.target.checked } : r))}
-                                />
-                                <span style={{ fontSize: 12 }}>Keep rating {row.potentialMatchSkill}</span>
-                            </label>
-                        </div>
-                    ))}
-                </DraftModal>
-            )}
-
-            {importStep === 2 && (
-                <DraftModal
-                    title="Players with no rating"
-                    step="Step 2 of 2"
-                    wide
-                    onClose={cancelImport}
-                    note={`${ratingRows.length} to rate`}
-                    footer={<>
-                        {step1Summary && <button type="button" className="obi-draft-btn" onClick={() => setImportStep(1)}>Back</button>}
-                        <button type="button" className="obi-draft-btn" onClick={cancelImport}>Cancel</button>
-                        <button type="button" className="obi-draft-btn is-primary" onClick={applyStep2}>Finish import</button>
-                    </>}
-                >
-                    {step1Summary && (
-                        <div className="obi-draft-summary">
-                            <span>✓ {step1Summary}</span>
-                            <button type="button" className="obi-draft-linkbtn" onClick={() => setImportStep(1)}>Change</button>
-                        </div>
-                    )}
-                    <p style={{ marginTop: 0 }}>
-                        Veterans we hold no rating for, and rookies who did not give one. A rookie
-                        left at zero is not neutral — it drags their team's average down, and the
-                        board will then order the columns as though that team needs the next pick.
-                    </p>
-                    {ratingRows.map(row => (
-                        <div key={row.email} className="obi-draft-row">
-                            <span className="obi-draft-row-name">{row.firstName} {row.lastName}</span>
-                            {/* The list holds two populations now, and they are different
-                                judgments: a veteran whose record we simply cannot find, versus
-                                a rookie nobody has seen play. Say which. */}
-                            <span className={`obi-draft-row-tag ${row.isVeteran ? 'is-vet' : 'is-rookie'}`}>
-                                {row.isVeteran ? 'Veteran' : 'Rookie'}
-                            </span>
-                            <input
-                                className="obi-draft-input"
-                                style={{ width: 70, height: 28 }}
-                                type="number"
-                                min="1"
-                                max="10"
-                                value={row.skillRating}
-                                onChange={(e) => setRatingRows(rows => rows.map(r => r.email === row.email ? { ...r, skillRating: Math.min(10, Math.max(1, parseInt(e.target.value, 10) || 1)) } : r))}
-                                aria-label={`Rating for ${row.firstName} ${row.lastName}`}
-                            />
-                        </div>
-                    ))}
                 </DraftModal>
             )}
 
@@ -1730,29 +1405,13 @@ export default function DraftDashboard() {
                 </DraftModal>
             )}
 
-            {seasonModal && (
-                <DraftModal
-                    title="New season"
-                    onClose={() => setSeasonModal(false)}
-                    footer={<>
-                        <button type="button" className="obi-draft-btn" onClick={() => setSeasonModal(false)}>Cancel</button>
-                        <button type="button" className="obi-draft-btn is-primary" onClick={createSeason} disabled={seasonSaving}>
-                            {seasonSaving ? 'Creating…' : 'Create season'}
-                        </button>
-                    </>}
-                >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <input className="obi-draft-input" placeholder="Season name" value={seasonForm.name} onChange={(e) => setSeasonForm(f => ({ ...f, name: e.target.value }))} aria-label="Season name" />
-                        <div style={{ display: 'flex', gap: 10 }}>
-                            <input className="obi-draft-input" style={{ flex: 1 }} type="date" value={seasonForm.startDate} onChange={(e) => setSeasonForm(f => ({ ...f, startDate: e.target.value }))} aria-label="Start date" />
-                            <input className="obi-draft-input" style={{ flex: 1 }} type="date" value={seasonForm.endDate} onChange={(e) => setSeasonForm(f => ({ ...f, endDate: e.target.value }))} aria-label="End date" />
-                        </div>
-                        <select className="obi-draft-select" value={seasonForm.status} onChange={(e) => setSeasonForm(f => ({ ...f, status: e.target.value }))} aria-label="Status">
-                            <option value="upcoming">Upcoming</option>
-                            <option value="active">Active</option>
-                        </select>
-                    </div>
-                </DraftModal>
+            {lateSignUps && (
+                <LateSignUps
+                    leagueId={leagueId}
+                    inDraft={[...playerPool, ...teams.flatMap(t => t.players)]}
+                    onAdd={addLateSignUps}
+                    onClose={() => setLateSignUps(false)}
+                />
             )}
 
             {confirm && (
@@ -1768,9 +1427,9 @@ export default function DraftDashboard() {
                     </>}
                 >
                     {confirm.body}
-                    {confirm.kind === 'finalize' && unresolvedCount > 0 && (
+                    {confirm.kind === 'finalize' && unratedCount > 0 && (
                         <div style={{ marginTop: 12, color: 'var(--obi-error)' }}>
-                            {unresolvedCount} player{unresolvedCount === 1 ? '' : 's'} still need attention from the import.
+                            {unratedCount === 1 ? '1 player has' : `${unratedCount} players have`} no rating and will be saved as a 1.
                         </div>
                     )}
                 </DraftModal>

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,29 +31,26 @@ public class DraftService {
     private final StatsClient statsClient;
     private final TeamClient teamClient;
     private final DraftSaveRepository draftSaveRepository;
+    private final DraftSetupService draftSetupService;
 
-    @Transactional
+    // rollbackFor: this throws a checked exception, which Spring commits by default. Without it a
+    // finalize that failed half way still left the previous season marked completed.
+    @Transactional(rollbackFor = Exception.class)
     public Long finalizeDraft(Long draftId) throws Exception {
         // Tracking for compensation/rollback
         Long createdSeasonId = null;
         List<Long> createdTeamIds = new ArrayList<>();
         List<Long> createdPlayerIds = new ArrayList<>();
 
+        // Checked before the try: nothing has been created yet, so there is nothing to undo.
+        DraftSave draft = requireInProgress(draftId);
+        DraftStateDTO draftState = parseDraftData(draft.getDraftData());
+        if (!draftState.isLive() || draftState.getTeams() == null || draftState.getTeams().isEmpty()) {
+            throw new DraftRefusedException(HttpStatus.BAD_REQUEST, "Finish setting this draft up first.");
+        }
+        draftSetupService.requireNotDrafted(draft.getSeasonId());
+
         try {
-            // 1. Load draft save
-            Optional<DraftSave> draftOpt = draftSaveRepository.findById(draftId);
-            if (!draftOpt.isPresent()) {
-                throw new IllegalArgumentException("Draft not found with id: " + draftId);
-            }
-
-            DraftSave draft = draftOpt.get();
-            if ("complete".equals(draft.getStatus())) {
-                throw new IllegalStateException("Draft already finalized");
-            }
-
-            // Parse draft data
-            DraftStateDTO draftState = parseDraftData(draft.getDraftData());
-
             // 2. VALIDATE: All teams must have a GM
             List<String> teamsWithoutGM = new ArrayList<>();
             for (DraftTeamDTO team : draftState.getTeams()) {
@@ -71,12 +69,12 @@ public class DraftService {
 
             // 3. Resolve the Season
             Season season;
-            if (draftState.getSeasonId() != null) {
-                // Use the pre-existing season selected during drafting
-                Optional<Season> seasonOpt = seasonRepository.findById(draftState.getSeasonId());
+            if (draft.getSeasonId() != null) {
+                // The season on the save itself, which is the one the league check was made against
+                Optional<Season> seasonOpt = seasonRepository.findById(draft.getSeasonId());
                 if (!seasonOpt.isPresent()) {
                     throw new IllegalArgumentException(
-                        "Selected season not found with id: " + draftState.getSeasonId() +
+                        "Selected season not found with id: " + draft.getSeasonId() +
                         ". The season may have been deleted. Please re-open the draft and select a valid season.");
                 }
                 season = seasonOpt.get();
@@ -391,63 +389,51 @@ public class DraftService {
 
     // ===== Draft Save/Load Methods =====
 
-    /**
-     * Save a new draft or update existing one
-     */
+    /** Starts a draft. Refused while the league has another one going, or once the season is drafted. */
     @Transactional
-    public DraftSave saveDraft(String seasonName, String draftDataJson) {
-        DraftSave draftSave = new DraftSave(seasonName, "saved", draftDataJson);
-        return draftSaveRepository.save(draftSave);
+    public DraftSave saveDraft(Long seasonId, String draftDataJson) {
+        draftSetupService.requireNewDraftAllowed(seasonId);
+        String seasonName = seasonRepository.findById(seasonId).orElseThrow().getName();
+        return draftSaveRepository.save(new DraftSave(seasonId, seasonName, "saved", draftDataJson));
     }
 
-    /**
-     * Update an existing draft
-     */
+    /** Overwrites a draft in progress. A finished or discarded one can never be written to again. */
     @Transactional
-    public DraftSave updateDraft(Long id, String draftDataJson) {
-        Optional<DraftSave> existing = draftSaveRepository.findById(id);
-        if (existing.isPresent()) {
-            DraftSave draftSave = existing.get();
-            draftSave.setDraftData(draftDataJson);
-            return draftSaveRepository.save(draftSave);
+    public DraftSave updateDraft(Long id, Long seasonId, boolean onBoard, String draftDataJson) {
+        DraftSave draft = requireInProgress(id);
+        // A setup screen left open in another tab would otherwise save over the whole board.
+        if (!onBoard && parseDraftData(draft.getDraftData()).isLive()) {
+            throw new DraftRefusedException(HttpStatus.CONFLICT,
+                    "The board for this draft has already been created. Reload the page to open it.");
         }
-        throw new RuntimeException("Draft save not found with id: " + id);
+        if (!java.util.Objects.equals(draft.getSeasonId(), seasonId)) {
+            throw new DraftRefusedException(HttpStatus.CONFLICT, "A draft cannot be moved to another season.");
+        }
+        draft.setDraftData(draftDataJson);
+        return draftSaveRepository.save(draft);
     }
 
-    /**
-     * Get the most recent draft save
-     */
-    public Optional<DraftSave> getLatestDraft() {
-        return draftSaveRepository.findTopByOrderByCreatedAtDesc();
+    /** Throws an unfinished draft away. The row stays, so it can be brought back by hand. */
+    @Transactional
+    public void discardDraft(Long id) {
+        DraftSave draft = requireInProgress(id);
+        draft.setStatus("discarded");
+        draft.setShareTokenHash(null);
+        draftSaveRepository.save(draft);
     }
 
-    /**
-     * Get a specific draft by ID
-     */
     public Optional<DraftSave> getDraftById(Long id) {
         return draftSaveRepository.findById(id);
     }
 
-    /**
-     * Mark a draft as complete
-     */
-    @Transactional
-    public DraftSave completeDraft(Long id) {
-        Optional<DraftSave> existing = draftSaveRepository.findById(id);
-        if (existing.isPresent()) {
-            DraftSave draftSave = existing.get();
-            draftSave.setStatus("complete");
-            return draftSaveRepository.save(draftSave);
+    private DraftSave requireInProgress(Long id) {
+        DraftSave draft = draftSaveRepository.findForUpdate(id)
+                .orElseThrow(() -> new DraftRefusedException(HttpStatus.NOT_FOUND, "That draft does not exist."));
+        if (!"saved".equals(draft.getStatus())) {
+            throw new DraftRefusedException(HttpStatus.CONFLICT, "complete".equals(draft.getStatus())
+                    ? "This draft is already finished and cannot be changed."
+                    : "This draft was discarded.");
         }
-        throw new RuntimeException("Draft save not found with id: " + id);
+        return draft;
     }
-
-    /**
-     * Delete a draft save
-     */
-    @Transactional
-    public void deleteDraft(Long id) {
-        draftSaveRepository.deleteById(id);
-    }
-
 }

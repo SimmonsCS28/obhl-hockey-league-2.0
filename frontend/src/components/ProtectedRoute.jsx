@@ -1,7 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 
-const ProtectedRoute = ({ children, requiredRole, requiredRoles = [] }) => {
+const ProtectedRoute = ({ children, requiredRole, requiredRoles = [], orCommissioner = false }) => {
     const { user, loading, hasAnyRole } = useAuth();
 
     if (loading) {
@@ -32,7 +32,8 @@ const ProtectedRoute = ({ children, requiredRole, requiredRoles = [] }) => {
     }
 
     // Check multiple roles
-    if (requiredRoles.length > 0 && !hasAnyRole(...requiredRoles)) {
+    const commissioner = orCommissioner && user.commissions?.length > 0;
+    if (requiredRoles.length > 0 && !hasAnyRole(...requiredRoles) && !commissioner) {
         return <AccessDenied requiredRole={requiredRoles.join(' or ')} userRoles={user.roles || [user.role]} />;
     }
 

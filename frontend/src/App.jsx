@@ -31,6 +31,7 @@ import StandingsPage from './components/public/StandingsPage';
 import TeamRosterPage from './components/public/TeamRosterPage';
 import TeamsPage from './components/public/TeamsPage';
 import RulesPage from './components/public/RulesPage';
+import PrivacyPage from './components/public/PrivacyPage';
 import { AuthProvider } from './contexts/AuthContext';
 import { SeasonProvider } from './contexts/SeasonContext';
 import ChangePassword from './pages/ChangePassword';
@@ -84,6 +85,7 @@ const router = createBrowserRouter([
       { path: "game/:gameId/recap", element: <GameRecap /> },
       { path: "game/:gameId/live", element: <LiveScoreEntry readOnly /> },
       { path: "rules", element: <RulesPage /> },
+      { path: "privacy", element: <PrivacyPage /> },
 
       // Public Staff Signups
       // Unified Signup
@@ -229,7 +231,7 @@ const router = createBrowserRouter([
   {
     path: "/admin",
     element: (
-      <ProtectedRoute requiredRoles={['ADMIN','LEAGUE_ADMIN']}>
+      <ProtectedRoute requiredRoles={['ADMIN','LEAGUE_ADMIN']} orCommissioner>
         <AdminDashboard />
       </ProtectedRoute>
     )
