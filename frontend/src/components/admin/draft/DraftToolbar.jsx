@@ -47,7 +47,7 @@ function Segmented({ label, steps, value, onChange, conditional }) {
 export default function DraftToolbar({
     isLive, seasonName,
     onAssignGMs, onAssignBuddies, showAssignGMs, showAssignBuddies,
-    onUndo, undoDepth, onExport, onAutoDraft, canAutoDraft, onReview, canReview, onFinalize,
+    onUndo, undoDepth, onExport, onAutoDraft, canAutoDraft, onRecap, recapOpenCount, onFinalize,
     saveStatus, lastSavedAt, onSaveNow, onRetry,
     density, onDensity, cardSize, onCardSize, layout, onLayout,
     perRow, onPerRow, gridRosters, onGridRosters,
@@ -198,15 +198,18 @@ export default function DraftToolbar({
                     >
                         Auto-draft
                     </button>
-                    <button
-                        type="button"
-                        className="obi-draft-btn is-quiet"
-                        onClick={onReview}
-                        disabled={!canReview}
-                        title="How even the teams are, and which same-team requests are still open"
-                    >
-                        Team review
-                    </button>
+                    {onRecap && (
+                        <button
+                            type="button"
+                            className="obi-draft-btn"
+                            onClick={onRecap}
+                            title={recapOpenCount > 0
+                                ? `What the auto-draft left to look at. ${recapOpenCount} still to check.`
+                                : 'What the auto-draft left to look at. Everything has been dealt with.'}
+                        >
+                            Auto-draft recap {recapOpenCount > 0 ? `(${recapOpenCount})` : '✓'}
+                        </button>
+                    )}
                 </div>
             )}
 

@@ -11,10 +11,11 @@ import { useAutoSave, SAVE_STATES } from './useAutoSave';
 import { useBoardSearch } from './useBoardSearch';
 import { boardBalance } from './draftBalance';
 import { isDraftable, planAutoDraft } from './autoDraft';
+import { recapItems } from './boardReview';
 import {
     CARD_SIZE, DENSITY, LAYOUT, GRID_ROSTERS, COLUMN_GAP,
     TEAM_COLORS, TEAM_COLOR_NAMES,
-    boardGeometry, cardMetrics, columnWidth, columnWidthCss
+    boardGeometry, cardMetrics, columnWidth, columnWidthCss, scrollAxisTo
 } from './draftLayout';
 import { getFilteredPlayers } from './draftSelectors';
 import { transitiveBuddyEmails, isReciprocal } from './buddyGraph';
@@ -30,7 +31,7 @@ import DraftToolbar from './DraftToolbar';
 import TeamColumn from './TeamColumn';
 import PlayerCard from './PlayerCard';
 import DraftModal from './DraftModal';
-import DraftReview, { AutoDraftBar } from './DraftReview';
+import DraftRecap, { AutoDraftBar } from './DraftRecap';
 import './DraftBoard.css';
 
 const undoableDraftReducer = withUndo(documentReducer);
@@ -48,7 +49,7 @@ export default function DraftDashboard() {
     const doc = boardState.present;
     const {
         seasonName, seasonId, isLive,
-        playerPool, teams, teamColors, teamSortOptions, buddyPickMap
+        playerPool, teams, teamColors, teamSortOptions, buddyPickMap, autoDraft
     } = doc;
     const undoDepth = boardState.past.length;
 
@@ -93,10 +94,10 @@ export default function DraftDashboard() {
     const [buddyModal, setBuddyModal] = useState(null);    // {anchor, targetTeamId, source, buddies, selected, queue}
     const [confirm, setConfirm] = useState(null);          // {kind, title, body, confirmLabel, onConfirm}
     const [duplicateRows, setDuplicateRows] = useState([]);
-    const [reviewOpen, setReviewOpen] = useState(false);
+    const [recapOpen, setRecapOpen] = useState(false);
     const [autoDraftedFrom, setAutoDraftedFrom] = useState(null);   // the board as it was before
     const [revealEmail, setRevealEmail] = useState(null);
-    const [quietFind, setQuietFind] = useState(false);              // found from the review, not typed
+    const [quietFind, setQuietFind] = useState(false);              // found from the recap, not typed
     const [addPlayer, setAddPlayer] = useState(null);   // the late-registration form
     const [addError, setAddError] = useState('');
     // A name clash is a question, not a verdict - two real people can share a name - so it
@@ -165,7 +166,7 @@ export default function DraftDashboard() {
         const { restored } = rawSearch.clear();
         say('info', restored ? 'Find cleared — board returned to where you were.' : 'Find cleared.');
     }, [rawSearch, say]);
-    // A find that came from the review already names one player, so the results list stays
+    // A find that came from the recap already names one player, so the results list stays
     // shut: it would only cover the toolbar the operator is about to go back to.
     const typeSearch = useCallback((value) => {
         setQuietFind(false);
@@ -176,7 +177,7 @@ export default function DraftDashboard() {
         [rawSearch, typeSearch, quietFind, colourOf, onClearSearch]
     );
 
-    // Showing a player from the review is a find for their name plus a jump. The jump waits
+    // Showing a player from the recap is a find for their name plus a jump. The jump waits
     // for the render after the find, because that is when the match exists to jump to.
     useEffect(() => {
         if (!revealEmail) return;
@@ -357,18 +358,19 @@ export default function DraftDashboard() {
     //
     // That is only offered while the auto-draft is still the last thing that happened. Once
     // somebody has been moved by hand, going back would throw that away too.
-    const justAutoDrafted = !!autoDraftedFrom
+    const justAutoDrafted = !!autoDraftedFrom && !!autoDraft
         && boardState.past[boardState.past.length - 1] === autoDraftedFrom;
 
-    const runAutoDraft = (from) => {
+    const runAutoDraft = (from, mix = 1) => {
         const plan = planAutoDraft({
             playerPool: from.playerPool,
             teams: from.teams,
             buddyPickMap: from.buddyPickMap,
             seed: Math.floor(Math.random() * 2 ** 31)
         });
-        dispatch({ type: ACTIONS.AUTO_DRAFT, plan });
+        dispatch({ type: ACTIONS.AUTO_DRAFT, plan, mix });
         setAutoDraftedFrom(from);
+        setRecapOpen(true);
         setSelectedEmail(null);
         setMessage(null);
         setPendingBatchReorder('quiet');
@@ -376,11 +378,49 @@ export default function DraftDashboard() {
 
     const retryAutoDraft = () => {
         dispatch({ type: 'UNDO' });
-        runAutoDraft(autoDraftedFrom);
+        runAutoDraft(autoDraftedFrom, autoDraft.mix + 1);
     };
 
-    const findFromReview = (player) => {
-        setReviewOpen(false);
+    // Straight after an auto-draft this is one Undo. Later on it goes back to who sat where
+    // before it, and that is itself a step, so the moves made in between are not lost for good.
+    const takeBackAutoDraft = () => {
+        setRecapOpen(false);
+        if (justAutoDrafted) {
+            dispatch({ type: 'UNDO' });
+            say('info', 'The auto-draft was undone. The board is as it was before it.');
+            return;
+        }
+        dispatch({ type: ACTIONS.TAKE_BACK_AUTO_DRAFT });
+        say('info', 'The board is as it was before the auto-draft. Press Undo to bring back the teams you had.');
+    };
+
+    const recap = useMemo(
+        () => (autoDraft ? recapItems(autoDraft, playerPool, teams, buddyPickMap) : null),
+        [autoDraft, playerPool, teams, buddyPickMap]
+    );
+
+    const scrollToTeam = (teamId) => {
+        const el = search.columnRefs.current[teamId];
+        const board = search.boardRef.current;
+        if (!el || !board) return;
+        const cr = el.getBoundingClientRect();
+        const br = board.getBoundingClientRect();
+        if (layout === LAYOUT.GRID) scrollAxisTo(board, 'scrollTop', board.scrollTop + (cr.top - br.top) - 24);
+        else scrollAxisTo(board, 'scrollLeft', board.scrollLeft + (cr.left - br.left) - 24);
+    };
+
+    const showFromRecap = ({ team, player }) => {
+        setRecapOpen(false);
+        if (player) {
+            findFromRecap([...playerPool, ...teams.flatMap(t => t.players)].find(p => p.email === player));
+        } else {
+            scrollToTeam(team);
+            setJustMoved([team]);   // rings the column, so the eye lands on the right one
+        }
+    };
+
+    const findFromRecap = (player) => {
+        if (!player) return;
         rawSearch.search(`${player.firstName} ${player.lastName}`);
         setQuietFind(true);
         setRevealEmail(player.email);
@@ -809,8 +849,8 @@ export default function DraftDashboard() {
                 onExport={exportCsv}
                 onAutoDraft={() => runAutoDraft(doc)}
                 canAutoDraft={playerPool.some(isDraftable)}
-                onReview={() => setReviewOpen(true)}
-                canReview={teams.some(t => t.players.length > 0)}
+                onRecap={autoDraft && !(justAutoDrafted && !selectedPlayer) ? () => setRecapOpen(true) : null}
+                recapOpenCount={recap ? recap.open : 0}
                 onFinalize={startFinalize}
                 saveStatus={autoSave.status}
                 lastSavedAt={autoSave.lastSavedAt}
@@ -891,15 +931,7 @@ export default function DraftDashboard() {
                                         className="obi-draft-chip-jump"
                                         title={chip.title}
                                         aria-label={`Jump to ${chip.title}`}
-                                        onClick={() => {
-                                            const el = search.columnRefs.current[chip.teamId];
-                                            const board = search.boardRef.current;
-                                            if (!el || !board) return;
-                                            const cr = el.getBoundingClientRect();
-                                            const br = board.getBoundingClientRect();
-                                            if (layout === LAYOUT.GRID) board.scrollTop += (cr.top - br.top) - 24;
-                                            else board.scrollLeft += (cr.left - br.left) - 24;
-                                        }}
+                                        onClick={() => scrollToTeam(chip.teamId)}
                                     >
                                         →
                                     </button>
@@ -943,11 +975,9 @@ export default function DraftDashboard() {
 
             {isLive && justAutoDrafted && !selectedPlayer && (
                 <AutoDraftBar
-                    playerPool={playerPool}
-                    teams={teams}
-                    buddyPickMap={buddyPickMap}
+                    open={recap.open}
                     onRetry={retryAutoDraft}
-                    onReview={() => setReviewOpen(true)}
+                    onRecap={() => setRecapOpen(true)}
                     onDismiss={() => setAutoDraftedFrom(null)}
                 />
             )}
@@ -1209,13 +1239,17 @@ export default function DraftDashboard() {
                 </DraftModal>
             )}
 
-            {reviewOpen && (
-                <DraftReview
+            {recapOpen && autoDraft && (
+                <DraftRecap
+                    recap={autoDraft}
                     playerPool={playerPool}
                     teams={teams}
                     buddyPickMap={buddyPickMap}
-                    onClose={() => setReviewOpen(false)}
-                    onFind={findFromReview}
+                    onMark={(ids, mark) => dispatch({ type: ACTIONS.MARK_CONCERNS, ids, mark })}
+                    onShow={showFromRecap}
+                    onRetry={justAutoDrafted ? retryAutoDraft : null}
+                    onTakeBack={takeBackAutoDraft}
+                    onClose={() => setRecapOpen(false)}
                 />
             )}
 

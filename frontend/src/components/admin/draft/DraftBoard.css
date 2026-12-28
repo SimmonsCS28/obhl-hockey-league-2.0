@@ -1325,56 +1325,84 @@
     text-decoration: underline;
 }
 
-/* ---- auto-draft strip and team review ---- */
+/* ---- auto-draft strip and recap ---- */
 .obi-draft-selbar.is-auto { background: rgba(127, 181, 154, 0.1); border-color: rgba(127, 181, 154, 0.35); }
 .obi-draft-selbar.is-auto .obi-draft-selbar-tag { color: var(--obi-success); }
 .obi-draft-autobar-text { flex: 1; min-width: 0; font-size: 13px; line-height: 1.45; color: #c8d0d8; }
 
-.obi-draft-review-section { margin-bottom: 18px; }
-.obi-draft-review-section:last-child { margin-bottom: 0; }
-.obi-draft-review-head {
+.obi-draft-recap-section { margin-bottom: 20px; }
+.obi-draft-recap-section:last-child { margin-bottom: 0; }
+.obi-draft-recap-head,
+.obi-draft-recap-subhead {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     margin: 0 0 6px;
     font-family: var(--obi-font-display);
     font-weight: 800;
-    font-size: 15px;
-    color: var(--obi-text);
+    font-size: 16px;
+    color: #fff;
 }
-.obi-draft-review-note { margin: 0 0 9px; }
-.obi-draft-form-warn + .obi-draft-review-section { margin-top: 18px; }
-.obi-draft-review-section + .obi-draft-form-warn { margin-top: 0; }
-.obi-draft-review-measures {
+.obi-draft-recap-subhead { font-size: 14px; color: var(--obi-text); justify-content: space-between; }
+.obi-draft-recap-count { font-family: var(--obi-font-body); font-weight: 600; font-size: 12.5px; color: var(--obi-accent); }
+.obi-draft-recap-note { margin: 0 0 9px; font-size: 13px; }
+.obi-draft-recap-group { margin-top: 14px; }
+.obi-draft-recap-measures {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px 16px;
 }
-.obi-draft-review-measure { display: flex; flex-direction: column; }
-.obi-draft-review-value {
+.obi-draft-recap-measure { display: flex; flex-direction: column; }
+.obi-draft-recap-value {
     font-family: var(--obi-font-display);
     font-weight: 800;
     font-size: 20px;
     line-height: 1.2;
     color: #fff;
 }
-.obi-draft-review-label { font-size: 12.5px; color: var(--obi-text-muted); }
-/* Three fixed columns, so the two teams line up down the list and can be compared. */
-.obi-draft-review-request {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr);
+.obi-draft-recap-label { font-size: 12.5px; color: var(--obi-text-muted); }
+
+.obi-draft-concerns { list-style: none; margin: 0; padding: 0; }
+.obi-draft-concern {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    margin-bottom: 7px;
+    border-radius: 8px;
+    background: var(--obi-bg-card);
+    border: 1px solid var(--obi-card-border);
 }
-.obi-draft-review-request .obi-draft-row-meta { display: block; }
-.obi-draft-review-verb { font-size: 12px; color: var(--obi-text-muted); text-align: center; }
-.obi-draft-review-name {
-    cursor: pointer;
-    background: none;
-    border: none;
-    padding: 0;
-    text-align: left;
-    font-family: var(--obi-font-display);
-    font-weight: 700;
-    font-size: 14px;
-    color: var(--obi-text);
+.obi-draft-concern-label { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
+.obi-draft-concern-label input { flex: none; width: 17px; height: 17px; margin: 1px 0 0; accent-color: var(--obi-success); cursor: inherit; }
+.obi-draft-concern-label:has(input:disabled) { cursor: default; }
+.obi-draft-concern-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.obi-draft-concern-title { font-family: var(--obi-font-display); font-weight: 700; font-size: 14px; color: var(--obi-text); }
+.obi-draft-concern-detail { font-size: 12.5px; line-height: 1.45; color: #aab4be; }
+.obi-draft-concern-tag { margin-left: 8px; font-family: var(--obi-font-body); font-weight: 600; font-size: 12px; color: var(--obi-accent); }
+.obi-draft-concern-tag.is-fixed { color: var(--obi-success); }
+/* Dealt with either way reads as quieter; only a deliberate "leave it" is struck through. */
+.obi-draft-concern.is-done,
+.obi-draft-concern.is-ignored { background: transparent; }
+.obi-draft-concern.is-done .obi-draft-concern-title,
+.obi-draft-concern.is-ignored .obi-draft-concern-title { color: var(--obi-text-muted); }
+.obi-draft-concern.is-ignored .obi-draft-concern-title,
+.obi-draft-concern.is-ignored .obi-draft-concern-detail { text-decoration: line-through; }
+
+.obi-draft-recap-scroll { overflow-x: auto; margin-bottom: 8px; }
+.obi-draft-recap-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.obi-draft-recap-table th,
+.obi-draft-recap-table td { padding: 6px 7px; text-align: right; border-bottom: 1px solid var(--obi-divider); color: #c8d0d8; }
+.obi-draft-recap-table th:first-child { text-align: left; }
+.obi-draft-recap-table thead th { vertical-align: bottom; font-weight: 600; font-size: 12px; line-height: 1.25; color: var(--obi-text-muted); }
+.obi-draft-recap-table tbody th { font-weight: 700; color: var(--obi-text); white-space: nowrap; }
+.obi-draft-recap-table td.is-flagged { color: var(--obi-warning); font-weight: 700; background: rgba(232, 194, 106, 0.1); }
+.obi-draft-recap-undo { margin-right: auto; }
+@media (max-width: 560px) {
+    .obi-draft-concern { flex-wrap: wrap; }
+    .obi-draft-concern-label { flex-basis: 100%; }
+    .obi-draft-modal-foot:has(.obi-draft-recap-undo) { flex-wrap: wrap; }
 }
-.obi-draft-review-name:hover { color: var(--obi-accent); text-decoration: underline; }
 
 /* Tablet-tolerant. The 14-column board is a laptop tool; this only keeps the chrome
    usable if someone opens it on an iPad, it does not pretend to be a phone layout. */

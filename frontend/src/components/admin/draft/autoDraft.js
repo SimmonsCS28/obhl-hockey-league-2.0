@@ -23,26 +23,35 @@ export const POSITION_GOALIE = 'Goalie';
 /**
  * What one unit of unevenness costs. Only the sizes relative to each other matter.
  *
- * One GM per team outranks everything, because finalize refuses a board without it. Then a
- * two-way same-team request, which is worth more than any small imbalance the trade causes.
+ * One GM per team outranks everything, because finalize refuses a board without it, and a
+ * two-way same-team request is worth more than the imbalance it causes. After those comes the
+ * league's own order (Cole, 2026-12-27): a solid defense on every team first, then forwards.
  */
 const WEIGHTS = {
-    gm: 500,
-    pair: 80,
+    gm: 20000,
+    // Defense: how many, how good, and not made up of people nobody has rated. The number comes
+    // before the ratings by a long way. Otherwise a team that was handed strong defenders would
+    // be given weak ones on top, because those pull its average back toward everyone else's.
+    defenceCount: 10000,
+    defenceAverage: 300,
+    unratedDefence: 15,
+    pair: 200,
+    // Then the team as a whole, and forwards. With the defense settled an even team means even
+    // forwards, so theirs is only a nudge: on a team that was handed a strong defense, it is
+    // better for the forwards to be lighter and the team level than the other way round.
+    forwardAverage: 20,
     average: 400,
-    positionAverage: 60,
     noOneAtPosition: 200,
-    defence: 20,
+    topRated: 15,
     referee: 12,
     unrated: 12,
-    topRated: 10,
-    ratingSpread: 1.5,
-    rookie: 5
+    rookie: 5,
+    ratingSpread: 1.5
 };
 
 const TRADES_PER_ATTEMPT = 60000;
 const ATTEMPTS = 8;
-const START_HEAT = 30;
+const START_HEAT = 120;
 const END_HEAT = 0.02;
 
 /** Small seeded generator, so a given seed always gives the same teams and tests can rely on it. */
@@ -116,6 +125,7 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
             rating,
             square: rating * rating,
             defence: p.position === POSITION_DEFENSE ? 1 : 0,
+            unratedDefence: p.position === POSITION_DEFENSE && !(p.skillRating > 0) ? 1 : 0,
             gm: p.isGm ? 1 : 0,
             referee: p.isRef ? 1 : 0,
             // Counted as well as averaged: an average hides a team made mostly of guesses, and
@@ -127,19 +137,26 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
     });
     const total = (key) => info.reduce((sum, p) => sum + p[key], 0);
     const defenders = total('defence');
-    const defenceRating = info.reduce((sum, p) => sum + (p.defence ? p.rating : 0), 0);
+    const defenceRating = info.reduce((sum, p) => sum + p.defence * p.rating, 0);
     const ideal = {
         average: total('rating') / count,
         square: total('square') / count,
         defenceAverage: defenders ? defenceRating / defenders : 0,
+        unratedDefence: total('unratedDefence') / teamCount,
         forwardAverage: count > defenders ? (total('rating') - defenceRating) / (count - defenders) : 0,
-        defence: defenders / teamCount,
         gm: total('gm') / teamCount,
         referee: total('referee') / teamCount,
         unrated: total('unrated') / teamCount,
         topRated: total('topRated') / teamCount,
         rookie: total('rookie') / teamCount
     };
+
+    // The fewestDefence and most defenders a team should end up with, allowing for the ones already
+    // seated: a team that has more than its share gets no more, and the others split the rest.
+    const seatedDefence = teams.map(team => team.players.filter(p => p.position === POSITION_DEFENSE).length);
+    const levelled = targetSizes(seatedDefence, defenders - seatedDefence.reduce((sum, n) => sum + n, 0), random);
+    const fewestDefence = Math.min(...levelled);
+    const mostDefence = Math.max(fewestDefence, ...levelled.filter((n, i) => n > seatedDefence[i]));
 
     // Rule 8b: a same-team request counts only when both players made it.
     const indexByEmail = new Map(everyone.map((p, i) => [p.email, i]));
@@ -150,13 +167,18 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
             .filter(j => j !== undefined && j !== i));
 
     const teamCost = (members, t, teamOf) => {
-        let rating = 0; let square = 0; let defence = 0; let defenceSum = 0;
+        let rating = 0; let square = 0;
+        let defence = 0; let defenceSum = 0; let unratedDefence = 0;
         let gm = 0; let referee = 0; let unrated = 0; let topRated = 0; let rookie = 0; let together = 0;
         for (const i of members) {
             const p = info[i];
             rating += p.rating;
             square += p.square;
-            if (p.defence) { defence += 1; defenceSum += p.rating; }
+            if (p.defence) {
+                defence += 1;
+                defenceSum += p.rating;
+                unratedDefence += p.unratedDefence;
+            }
             gm += p.gm;
             referee += p.referee;
             unrated += p.unrated;
@@ -169,15 +191,16 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
         // Squared, so one team far out costs more than several teams slightly out.
         const off = (value, target) => (value - target) * (value - target);
 
-        return WEIGHTS.average * off(rating / size, ideal.average)
+        return WEIGHTS.defenceCount * off(defence, Math.min(Math.max(defence, fewestDefence), mostDefence))
             + (defence
-                ? WEIGHTS.positionAverage * off(defenceSum / defence, ideal.defenceAverage)
+                ? WEIGHTS.defenceAverage * off(defenceSum / defence, ideal.defenceAverage)
                 : WEIGHTS.noOneAtPosition)
+            + WEIGHTS.unratedDefence * off(unratedDefence, ideal.unratedDefence)
             + (forwards
-                ? WEIGHTS.positionAverage * off((rating - defenceSum) / forwards, ideal.forwardAverage)
+                ? WEIGHTS.forwardAverage * off((rating - defenceSum) / forwards, ideal.forwardAverage)
                 : WEIGHTS.noOneAtPosition)
+            + WEIGHTS.average * off(rating / size, ideal.average)
             + WEIGHTS.ratingSpread * off(square / size, ideal.square)
-            + WEIGHTS.defence * off(defence, ideal.defence)
             + WEIGHTS.gm * off(gm, ideal.gm)
             + WEIGHTS.referee * off(referee, ideal.referee)
             + WEIGHTS.unrated * off(unrated, ideal.unrated)
@@ -186,7 +209,9 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
             - WEIGHTS.pair * together;
     };
 
-    const pick = () => firstFree + Math.floor(random() * (count - firstFree));
+    const oneOf = (list) => list[Math.floor(random() * list.length)];
+    const movable = pool.map((_, i) => firstFree + i);
+    const sameKind = [0, 1].map(defence => movable.filter(i => info[i].defence === defence));
     let best = null;
 
     for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
@@ -195,7 +220,7 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
         seated.forEach((s, i) => members[s.team].push(i));
 
         const sizes = targetSizes(members.map(m => m.length), pool.length, random);
-        const queue = shuffled(pool.map((_, i) => firstFree + i), random);
+        const queue = shuffled(movable, random);
         sizes.forEach((size, t) => {
             while (members[t].length < size) {
                 const i = queue.pop();
@@ -208,7 +233,7 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
 
         for (let n = 0; teamCount > 1 && n < TRADES_PER_ATTEMPT; n += 1) {
             const heat = START_HEAT * (END_HEAT / START_HEAT) ** (n / TRADES_PER_ATTEMPT);
-            const i = pick();
+            const i = oneOf(movable);
             const from = teamOf[i];
 
             // Mostly swaps. Now and then one player moves over instead, but only from a team
@@ -220,14 +245,16 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
                 to = Math.floor(random() * teamCount);
                 if (members[from].length !== members[to].length + 1) continue;
             } else {
-                j = pick();
+                // Half the time like for like, a defender for a defender. That is the only kind of
+                // swap that can still improve one group once every team has the right number.
+                j = oneOf(kind < 0.6 ? sameKind[info[i].defence] : movable);
                 // Some swaps go straight for a partner's team. Left to chance, a pair can stay
                 // apart only because the one swap that would join them never came up.
                 if (kind < 0.25 && partners[i].length > 0) {
-                    const mate = partners[i][Math.floor(random() * partners[i].length)];
+                    const mate = oneOf(partners[i]);
                     const there = members[teamOf[mate]].filter(m => m >= firstFree && m !== mate);
                     if (there.length === 0) continue;
-                    j = there[Math.floor(random() * there.length)];
+                    j = oneOf(there);
                 }
                 to = teamOf[j];
                 if (to === from) continue;

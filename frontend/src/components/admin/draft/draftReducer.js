@@ -1,5 +1,6 @@
 import { buildBuddyPickMap } from './buddyGraph.js';
 import { applyOrder } from './draftOrder.js';
+import { boardConcerns } from './boardReview.js';
 
 /**
  * Draft board state.
@@ -34,12 +35,14 @@ export const ACTIONS = {
     SET_TEAM_COLOR: 'SET_TEAM_COLOR',
     SET_TEAM_SORT: 'SET_TEAM_SORT',
     REORDER_TEAMS: 'REORDER_TEAMS',
+    MARK_CONCERNS: 'MARK_CONCERNS',
     // Undoable from here down.
     ADD_POOL_PLAYER: 'ADD_POOL_PLAYER',
     MOVE_PLAYERS: 'MOVE_PLAYERS',
     RETURN_TO_POOL: 'RETURN_TO_POOL',
     ASSIGN_GMS: 'ASSIGN_GMS',
     AUTO_DRAFT: 'AUTO_DRAFT',
+    TAKE_BACK_AUTO_DRAFT: 'TAKE_BACK_AUTO_DRAFT',
     RESET_BOARD: 'RESET_BOARD',
     UPDATE_PLAYER: 'UPDATE_PLAYER'
 };
@@ -54,6 +57,7 @@ export const UNDOABLE_ACTIONS = new Set([
     ACTIONS.RETURN_TO_POOL,
     ACTIONS.ASSIGN_GMS,
     ACTIONS.AUTO_DRAFT,
+    ACTIONS.TAKE_BACK_AUTO_DRAFT,
     ACTIONS.RESET_BOARD,
     ACTIONS.UPDATE_PLAYER
 ]);
@@ -93,6 +97,8 @@ export function initialDocument(teamCount = 4) {
         playerPool: [],
         teams,
         buddyPickMap: {},
+        // { mix, before: {teamId: [emails]}, concerns, marks: {concernId: 'done' | 'ignored'} }
+        autoDraft: null,
         ...defaultTeamMaps(teams)
     };
 }
@@ -211,7 +217,7 @@ export function documentReducer(doc, action) {
             // Matched by object rather than email, so a player who is staying in the pool
             // can never be removed for sharing a blank address with one who was placed.
             const placed = new Set(Object.values(action.plan).flat());
-            return withBuddies({
+            const next = withBuddies({
                 ...doc,
                 playerPool: doc.playerPool.filter(p => !placed.has(p)),
                 teams: doc.teams.map(t => ({
@@ -219,6 +225,44 @@ export function documentReducer(doc, action) {
                     players: [...t.players, ...(action.plan[t.id] || [])]
                 }))
             });
+            // A new recap every time, so another mix never carries the last one's check marks.
+            return {
+                ...next,
+                autoDraft: {
+                    mix: action.mix || 1,
+                    before: Object.fromEntries(doc.teams.map(t => [t.id, t.players.map(p => p.email)])),
+                    concerns: boardConcerns(next.playerPool, next.teams, next.buddyPickMap),
+                    marks: {}
+                }
+            };
+        }
+
+        case ACTIONS.TAKE_BACK_AUTO_DRAFT: {
+            // Undo only reaches back twenty steps and not past a reload, and the board saves
+            // itself, so this is what makes an auto-draft something that can always be undone.
+            // Who sat where is remembered rather than the players themselves, so a rating or a
+            // name fixed since then is kept, and anybody added since then goes to the pool.
+            if (!doc.autoDraft) return doc;
+            const everyone = [...doc.playerPool, ...doc.teams.flatMap(t => t.players)];
+            const byEmail = new Map(everyone.map(p => [p.email, p]));
+            const teams = doc.teams.map(t => ({
+                ...t,
+                players: (doc.autoDraft.before[t.id] || []).map(email => byEmail.get(email)).filter(Boolean)
+            }));
+            const seated = new Set(teams.flatMap(t => t.players));
+            return withBuddies({
+                ...doc, teams, playerPool: everyone.filter(p => !seated.has(p)), autoDraft: null
+            });
+        }
+
+        case ACTIONS.MARK_CONCERNS: {
+            if (!doc.autoDraft) return doc;
+            const marks = { ...doc.autoDraft.marks };
+            action.ids.forEach(id => {
+                if (action.mark) marks[id] = action.mark;
+                else delete marks[id];
+            });
+            return { ...doc, autoDraft: { ...doc.autoDraft, marks } };
         }
 
         case ACTIONS.RESET_BOARD: {
@@ -230,6 +274,7 @@ export function documentReducer(doc, action) {
                 ...doc,
                 playerPool: [...doc.playerPool, ...returning],
                 teams,
+                autoDraft: null,
                 ...defaultTeamMaps(teams)
             });
         }
@@ -250,6 +295,17 @@ export function documentReducer(doc, action) {
 }
 
 /**
+ * Check marks on the recap are not moves, so they add no undo step, and undoing a move must not
+ * wipe the ones made since. Only within one recap: undoing the auto-draft itself takes its
+ * recap, marks and all, with it.
+ */
+function keepMarks(from, to) {
+    if (!from.autoDraft || !to.autoDraft || from.autoDraft.concerns !== to.autoDraft.concerns) return to;
+    if (from.autoDraft.marks === to.autoDraft.marks) return to;
+    return { ...to, autoDraft: from.autoDraft };
+}
+
+/**
  * Wraps a reducer with an undo stack. Only actions in UNDOABLE_ACTIONS push a snapshot,
  * and an action that produces no change pushes nothing - so undo never burns a step on a
  * no-op (dropping a player back onto the team they are already on, for example).
@@ -261,7 +317,7 @@ export function withUndo(reducer) {
             const previous = state.past[state.past.length - 1];
             return {
                 past: state.past.slice(0, -1),
-                present: previous,
+                present: keepMarks(state.present, previous),
                 future: [state.present, ...state.future]
             };
         }
@@ -271,7 +327,7 @@ export function withUndo(reducer) {
             const [next, ...rest] = state.future;
             return {
                 past: [...state.past, state.present].slice(-HISTORY_LIMIT),
-                present: next,
+                present: keepMarks(state.present, next),
                 future: rest
             };
         }
@@ -327,7 +383,8 @@ export function toDraftPayload(doc) {
             color: doc.teamColors[t.id] || DEFAULT_TEAM_COLOR,
             sortOption: doc.teamSortOptions[t.id] || DEFAULT_TEAM_SORT,
             players: t.players.map(mapPlayer)
-        }))
+        })),
+        ...(doc.autoDraft && { autoDraft: doc.autoDraft })
     };
 }
 
@@ -353,6 +410,7 @@ export function fromDraftPayload(payload) {
         playerPool: payload.playerPool || [],
         teams,
         teamColors,
-        teamSortOptions
+        teamSortOptions,
+        autoDraft: payload.autoDraft || null
     };
 }
