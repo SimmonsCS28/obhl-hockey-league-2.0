@@ -5,6 +5,10 @@ import api from '../services/api';
 import { FALLBACK_ROLES, toRoleOptions } from '../constants/roles';
 import './UserModal.css';
 
+// The only roles with a checkbox here. Older accounts also hold site-wide staff roles, which stay in
+// formData.roles unseen so that a save sends them back.
+const ACCOUNT_ROLES = ['ADMIN', 'USER'];
+
 const POSITIONS = [
     { value: 'F', label: 'Forward' },
     { value: 'D', label: 'Defense' },
@@ -316,7 +320,7 @@ const UserModal = ({ user, isCreating, onClose }) => {
 
     const showAlsoPlayer = isCreating;
     const showPlayerCta = !isCreating && hasMatchingPlayer === false && !checkingCounterpart && !playerExpanded;
-    const roleCount = formData.roles.length;
+    const roleCount = formData.roles.filter(role => ACCOUNT_ROLES.includes(role)).length;
 
     const saveLabel = isCreating
         ? (playerExpanded ? 'Create User & Player' : 'Create User')
@@ -380,7 +384,7 @@ const UserModal = ({ user, isCreating, onClose }) => {
                         <span className="um-roles-count">{roleCount || 'No'} {roleCount === 1 ? 'role' : 'roles'} selected</span>
                     </div>
                     <div className="um-roles-grid">
-                        {availableRoles.filter(role => ['ADMIN', 'USER'].includes(role.name)).map(role => {
+                        {availableRoles.filter(role => ACCOUNT_ROLES.includes(role.name)).map(role => {
                             const selected = formData.roles.includes(role.name);
                             return (
                                 <button

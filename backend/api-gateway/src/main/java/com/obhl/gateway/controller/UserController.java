@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.obhl.gateway.dto.CreateUserRequest;
 import com.obhl.gateway.dto.GoalieImportDTO;
@@ -95,6 +96,8 @@ public class UserController {
         try {
             UserDTO createdUser = userManagementService.createUser(request);
             return ResponseEntity.status(HttpStatus.CREATED).body(createdUser);
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of("error", e.getMessage()));
@@ -110,6 +113,8 @@ public class UserController {
         try {
             UserDTO updatedUser = userManagementService.updateUser(id, request);
             return ResponseEntity.ok(updatedUser);
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of("error", e.getMessage()));
