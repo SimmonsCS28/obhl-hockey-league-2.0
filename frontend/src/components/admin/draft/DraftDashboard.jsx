@@ -297,6 +297,8 @@ export default function DraftDashboard() {
         return base.filter(p => hits.has(p.email));
     }, [playerPool, poolFilter, poolSort, sortAsc, search.hasQuery, search.poolHits]);
 
+    const everyoneDrafted = playerPool.length === 0 && teams.some(t => (t.players || []).length > 0);
+
     const selectedPlayer = useMemo(() => {
         if (!selectedEmail) return null;
         const inPool = playerPool.find(p => p.email === selectedEmail);
@@ -1011,12 +1013,13 @@ export default function DraftDashboard() {
                             {filteredPool.length === 0 && (
                                 <div className="obi-draft-empty">
                                     <div className="obi-draft-empty-title">
-                                        {playerPool.length === 0 ? 'No players yet' : 'Nothing matches'}
+                                        {playerPool.length > 0 ? 'Nothing matches'
+                                            : everyoneDrafted ? 'Everyone is on a team' : 'No players yet'}
                                     </div>
                                     <div className="obi-draft-empty-body">
-                                        {playerPool.length === 0
-                                            ? 'Upload the registration spreadsheet to fill the pool.'
-                                            : 'Try a different filter, or clear the find box.'}
+                                        {playerPool.length > 0 ? 'Try a different filter, or clear the find box.'
+                                            : !everyoneDrafted ? 'Add a player to get started.'
+                                                : isLive && 'Drag somebody back here to take them off their team.'}
                                     </div>
                                 </div>
                             )}

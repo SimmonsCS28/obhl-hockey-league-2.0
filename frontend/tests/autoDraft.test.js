@@ -68,6 +68,24 @@ test('two players who asked for each other are kept together', () => {
     assert.ok(mutual.every(m => m.together));
 });
 
+test('a draft full of pairs keeps every one of them, whichever mix comes up', () => {
+    // Shaped like a real one: the wizard has already given each team its GM, and about half
+    // the league asked for somebody, usually somebody as good as they are.
+    const people = league(110, 10);
+    for (let n = 0; n < 30; n += 1) {
+        asksFor(people, n, n + 30);
+        asksFor(people, n + 30, n);
+    }
+    const teams = buildTeams(10).map((t, i) => ({ ...t, players: [people[i]] }));
+    for (let seed = 1; seed <= 6; seed += 1) {
+        const doc = run(people.slice(10), teams, seed);
+        const { mutual } = buddyRequests(doc.playerPool, doc.teams, doc.buddyPickMap);
+        assert.equal(mutual.length, 30);
+        assert.deepEqual(mutual.filter(m => !m.together).map(m => m.key), [], `seed ${seed}`);
+        assert.ok(spread(boardEvenness(doc.teams).average) < 0.4);
+    }
+});
+
 test('a one-sided request does not change who goes where, and is listed for review', () => {
     const pool = league(60, 6);
     const without = run(pool, buildTeams(6));
@@ -81,6 +99,15 @@ test('a one-sided request does not change who goes where, and is listed for revi
     const { mutual, oneSided } = buddyRequests(withRequest.playerPool, withRequest.teams, withRequest.buddyPickMap);
     assert.equal(mutual.length, 0);
     assert.deepEqual(oneSided.map(r => [r.from.email, r.to.email]), [['p20@example.test', 'p21@example.test']]);
+});
+
+test('players without a rating are spread out, not bunched on one team', () => {
+    const pool = league(98, 10).map((p, n) => (n % 5 === 2 ? { ...p, skillRating: 0 } : p));
+    for (const seed of [1, 2, 3]) {
+        const counts = run(pool, buildTeams(10), seed).teams
+            .map(t => t.players.filter(p => !p.skillRating).length);
+        assert.ok(Math.max(...counts) - Math.min(...counts) <= 1, `unrated per team: ${counts}`);
+    }
 });
 
 test('two GMs who asked for each other still get a team each', () => {

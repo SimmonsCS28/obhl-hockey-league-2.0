@@ -28,19 +28,20 @@ export const POSITION_GOALIE = 'Goalie';
  */
 const WEIGHTS = {
     gm: 500,
-    pair: 60,
+    pair: 80,
     average: 400,
     positionAverage: 60,
     noOneAtPosition: 200,
     defence: 20,
     referee: 12,
+    unrated: 12,
     topRated: 10,
     ratingSpread: 1.5,
     rookie: 5
 };
 
 const TRADES_PER_ATTEMPT = 60000;
-const ATTEMPTS = 4;
+const ATTEMPTS = 8;
 const START_HEAT = 30;
 const END_HEAT = 0.02;
 
@@ -117,6 +118,9 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
             defence: p.position === POSITION_DEFENSE ? 1 : 0,
             gm: p.isGm ? 1 : 0,
             referee: p.isRef ? 1 : 0,
+            // Counted as well as averaged: an average hides a team made mostly of guesses, and
+            // the board shows a missing rating as 0, so a bunch of them reads as a weak team.
+            unrated: p.skillRating > 0 ? 0 : 1,
             topRated: rating >= TOP_RATING ? 1 : 0,
             rookie: isRookie(p) ? 1 : 0
         };
@@ -132,6 +136,7 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
         defence: defenders / teamCount,
         gm: total('gm') / teamCount,
         referee: total('referee') / teamCount,
+        unrated: total('unrated') / teamCount,
         topRated: total('topRated') / teamCount,
         rookie: total('rookie') / teamCount
     };
@@ -146,7 +151,7 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
 
     const teamCost = (members, t, teamOf) => {
         let rating = 0; let square = 0; let defence = 0; let defenceSum = 0;
-        let gm = 0; let referee = 0; let topRated = 0; let rookie = 0; let together = 0;
+        let gm = 0; let referee = 0; let unrated = 0; let topRated = 0; let rookie = 0; let together = 0;
         for (const i of members) {
             const p = info[i];
             rating += p.rating;
@@ -154,6 +159,7 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
             if (p.defence) { defence += 1; defenceSum += p.rating; }
             gm += p.gm;
             referee += p.referee;
+            unrated += p.unrated;
             topRated += p.topRated;
             rookie += p.rookie;
             for (const j of partners[i]) if (teamOf[j] === t) together += 0.5;
@@ -174,6 +180,7 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
             + WEIGHTS.defence * off(defence, ideal.defence)
             + WEIGHTS.gm * off(gm, ideal.gm)
             + WEIGHTS.referee * off(referee, ideal.referee)
+            + WEIGHTS.unrated * off(unrated, ideal.unrated)
             + WEIGHTS.topRated * off(topRated, ideal.topRated)
             + WEIGHTS.rookie * off(rookie, ideal.rookie)
             - WEIGHTS.pair * together;
@@ -208,11 +215,20 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
             // with one more player than the other, which keeps the set of roster sizes the same.
             let j = -1;
             let to;
-            if (random() < 0.1) {
+            const kind = random();
+            if (kind < 0.1) {
                 to = Math.floor(random() * teamCount);
                 if (members[from].length !== members[to].length + 1) continue;
             } else {
                 j = pick();
+                // Some swaps go straight for a partner's team. Left to chance, a pair can stay
+                // apart only because the one swap that would join them never came up.
+                if (kind < 0.25 && partners[i].length > 0) {
+                    const mate = partners[i][Math.floor(random() * partners[i].length)];
+                    const there = members[teamOf[mate]].filter(m => m >= firstFree && m !== mate);
+                    if (there.length === 0) continue;
+                    j = there[Math.floor(random() * there.length)];
+                }
                 to = teamOf[j];
                 if (to === from) continue;
             }
