@@ -89,21 +89,56 @@ public class UserManagementService {
         return convertToDTO(user);
     }
 
+    /** The only roles that can be granted site-wide. Staff roles are granted within a league. */
+    private static final Set<String> ACCOUNT_ROLES = Set.of("ADMIN", "USER");
+
+    /** The width of the deprecated users.role column. SCOREKEEPER_COORDINATOR does not fit in it. */
+    private static final int LEGACY_ROLE_LENGTH = 20;
+
     /**
-     * Create new user
+     * Refuse any staff role the account does not already hold. Accounts from before the
+     * multi-league change still have site-wide staff roles, and the edit form sends them back
+     * with every save, so those have to be accepted.
      */
-    private void validateAccountRoles(java.util.Collection<String> roles, String legacyRole) {
-        var accountRoles = Set.of("ADMIN","USER");
-        if ((roles != null && !accountRoles.containsAll(roles)) ||
-                (legacyRole != null && !legacyRole.isBlank() && !accountRoles.contains(legacyRole))) {
+    private void validateAccountRoles(java.util.Collection<String> roles, String legacyRole, Set<String> held) {
+        Set<String> requested = new HashSet<>(roles != null ? roles : List.of());
+        if (legacyRole != null && !legacyRole.isBlank()) {
+            requested.add(legacyRole);
+        }
+        requested.removeAll(ACCOUNT_ROLES);
+        requested.removeAll(held);
+        if (!requested.isEmpty()) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Assign staff roles within a league");
         }
     }
 
+    /** Every role the account has, including one that is only in the deprecated single-role column. */
+    private static Set<String> heldRoles(User user) {
+        Set<String> held = user.getRoles().stream().map(Role::getName).collect(Collectors.toCollection(HashSet::new));
+        if (user.getRole() != null) {
+            held.add(user.getRole());
+        }
+        return held;
+    }
+
+    /**
+     * The value for the deprecated single-role column: unchanged while the account still has that
+     * role, otherwise the first of its roles that fits.
+     */
+    private static String legacyRoleFor(User user, java.util.Collection<String> roleNames) {
+        if (user.getRole() != null && roleNames.contains(user.getRole())) {
+            return user.getRole();
+        }
+        return roleNames.stream().filter(name -> name.length() <= LEGACY_ROLE_LENGTH).findFirst().orElse("USER");
+    }
+
+    /**
+     * Create new user
+     */
     @Transactional
     public UserDTO createUser(CreateUserRequest request) {
-        validateAccountRoles(request.getRoles(), request.getRole());
+        validateAccountRoles(request.getRoles(), request.getRole(), Set.of());
         // Login matches on username/email case-insensitively, so these checks must too.
         // A case-sensitive check lets "A_user@x.com" and "a_user@x.com" both be created,
         // after which neither account can log in.
@@ -167,12 +202,12 @@ public class UserManagementService {
      */
     @Transactional
     public UserDTO updateUser(Long id, UpdateUserRequest request) {
-        validateAccountRoles(request.getRoles(), request.getRole());
         if (id == null) {
             throw new RuntimeException("User ID cannot be null");
         }
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+        validateAccountRoles(request.getRoles(), request.getRole(), heldRoles(user));
 
         // Update fields if provided
         if (request.getUsername() != null && !request.getUsername().isBlank()) {
@@ -208,9 +243,11 @@ public class UserManagementService {
             user.setRoles(roles);
             // BACKWARD COMPATIBILITY
             if (!roles.isEmpty()) {
-                user.setRole(roles.iterator().next().getName());
+                user.setRole(legacyRoleFor(user, request.getRoles()));
             }
-        } else if (request.getRole() != null && !request.getRole().isBlank()) {
+        } else if (request.getRole() != null && ACCOUNT_ROLES.contains(request.getRole())) {
+            // A staff role here is one the account already has, so there is nothing to change.
+            // Setting it would replace the whole set and drop the account's other roles.
             Role role = roleRepository.findByName(request.getRole())
                     .orElseThrow(() -> new RuntimeException("Role not found: " + request.getRole()));
             user.setRoles(Collections.singleton(role));
@@ -259,12 +296,12 @@ public class UserManagementService {
      */
     @Transactional
     public UserDTO updateUserRoles(Long id, List<String> roleNames) {
-        validateAccountRoles(roleNames, null);
         if (id == null) {
             throw new RuntimeException("User ID cannot be null");
         }
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+        validateAccountRoles(roleNames, null, heldRoles(user));
 
         if (roleNames == null || roleNames.isEmpty()) {
             throw new RuntimeException("At least one role must be specified");
@@ -278,8 +315,8 @@ public class UserManagementService {
         }
 
         user.setRoles(roles);
-        // BACKWARD COMPATIBILITY: Set the first role in the deprecated field
-        user.setRole(roleNames.get(0));
+        // BACKWARD COMPATIBILITY
+        user.setRole(legacyRoleFor(user, roleNames));
 
         User updatedUser = userRepository.save(user);
         return convertToDTO(updatedUser);
