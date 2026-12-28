@@ -1,7 +1,5 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL?.replace('/api/v1', '/api') || '/api';
-
 /**
- * Registration spreadsheet upload.
+ * Registration upload: the CSV as DaySmart gives it, or an .xlsx.
  *
  * Deliberately a raw fetch rather than the shared request() client in services/api.js:
  * this is multipart/form-data and request() forces Content-Type: application/json, which
@@ -9,12 +7,12 @@ const API_BASE_URL = import.meta.env.VITE_API_URL?.replace('/api/v1', '/api') ||
  * through leagueDraftApi.js.
  */
 export const DraftService = {
-    async importRegistration(file) {
+    async importRegistration(file, leagueId) {
         const formData = new FormData();
         formData.append('file', file);
 
         try {
-            const response = await fetch(`${API_BASE_URL}/league/import/registration`, {
+            const response = await fetch(`/api/league/import/registration?leagueId=${leagueId}`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${localStorage.getItem('token')}`
@@ -23,8 +21,8 @@ export const DraftService = {
             });
 
             if (!response.ok) {
-                const errorText = await response.text();
-                throw new Error(errorText || 'Failed to upload file');
+                const body = await response.json().catch(() => ({}));
+                throw new Error(body.error || 'The file could not be uploaded.');
             }
 
             return await response.json();

@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSeason } from '../contexts/SeasonContext';
 import UserPill from './common/UserPill';
 import SeasonSelector from './common/SeasonSelector';
+import { canOpenAdminTool } from '../utils/leagueSelection';
 import './AdminLayout.css';
 
 // Sidebar nav. Items use ?tab= except Schedule which is its own route.
@@ -66,7 +67,7 @@ function AdminLayout({ children, activeTab }) {
             // Private browsing or blocked storage: the toggle still works for this session.
         }
     }, [navCollapsed]);
-    const { user, isAdmin } = useAuth();
+    const { user } = useAuth();
     // allSeasons, not seasons: the admin legitimately needs the tournament season to reach
     // Live Score Entry, Assignments and the Coordinator Console for tournament games. The public
     // site keeps the league-only list, which is where the leakage actually matters.
@@ -148,8 +149,7 @@ function AdminLayout({ children, activeTab }) {
                 </div>
 
                 <nav className="obi-side-nav">
-                    {NAV.filter(item => isAdmin || ['teams','assignments','rules','livescore','gamemgmt'].includes(item.id)
-                        || ['/admin/schedule','/coordinator'].includes(item.route)).map((item, i) => (
+                    {NAV.filter(item => canOpenAdminTool(user, item.id || item.route)).map((item, i) => (
                         item.group ? (
                             <div key={`g-${i}`} className="obi-side-group">{item.group}</div>
                         ) : (

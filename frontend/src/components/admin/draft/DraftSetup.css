@@ -1,0 +1,568 @@
+/*
+ * Draft setup wizard, from the approved canvas "OBHL draft setup wizard". Same rules as
+ * DraftBoard.css: every selector is prefixed (obi-setup- here) and colours come from tokens.
+ * It lives inside .obi-draft-root.
+ *
+ * The page itself scrolls, not a box inside it, so the bar at the bottom can stick to the window.
+ * Layout follows the wizard's own width and not the window's, because the admin menu can be open
+ * or closed beside it.
+ */
+
+.obi-draft-root.is-setup {
+    /* Two greys the tokens have no match for: --obi-text-muted is too dark to read at this size. */
+    --obi-setup-text: #c8d0d8;
+    --obi-setup-meta: #a6b1bb;
+    --obi-setup-line: rgba(157, 185, 205, 0.45);
+    --obi-setup-lift: #1b212a;
+    --obi-setup-on: #242c37;
+    height: auto;
+    overflow: visible;
+    background: none;
+}
+
+.obi-setup {
+    container: obi-setup / inline-size;
+    border: 1px solid var(--obi-card-border);
+    border-radius: 12px;
+    background: var(--obi-bg-elevated);
+    font-size: 15px;
+    line-height: 1.45;
+    color-scheme: dark;
+}
+.obi-setup-icon { flex: none; }
+.obi-setup-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ------------------------------------------------------------- frame */
+
+.obi-setup-band {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 16px;
+    padding: 15px 24px;
+    border-bottom: 1px solid var(--obi-divider);
+    color: var(--obi-setup-meta);
+}
+.obi-setup-band strong { font: 900 22px/1.2 var(--obi-font-display); color: #fff; }
+.obi-setup-saved { margin-left: auto; font-size: 14px; }
+
+.obi-setup-split { display: flex; align-items: stretch; min-height: calc(100vh - 250px); }
+
+.obi-setup-rail { flex: none; width: 246px; padding: 16px 12px; border-right: 1px solid var(--obi-divider); }
+.obi-setup-rail ol { position: sticky; top: 108px; display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.obi-setup-step {
+    cursor: pointer;
+    width: 100%;
+    min-height: 58px;
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start; /* the app-wide button baseline centres */
+    gap: 13px;
+    text-align: left;
+    font: 400 15px/1.3 var(--obi-font-body);
+    color: var(--obi-text);
+}
+.obi-setup-step:disabled { cursor: default; }
+.obi-setup-step:hover:not(:disabled) { background: rgba(157, 185, 205, 0.08); }
+.obi-setup-step.is-here { background: rgba(157, 185, 205, 0.13); }
+.obi-setup-step-mark {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border: 2px solid rgba(157, 185, 205, 0.4);
+    border-radius: 50%;
+    font: 900 16px/1 var(--obi-font-display);
+    color: var(--obi-setup-meta);
+}
+.obi-setup-step.is-here .obi-setup-step-mark { border-color: var(--obi-accent); background: var(--obi-accent); color: var(--obi-bg); }
+.obi-setup-step.is-done .obi-setup-step-mark { border-color: var(--obi-success); color: var(--obi-success); }
+.obi-setup-step.is-stuck .obi-setup-step-mark { border-color: var(--obi-warning); color: var(--obi-warning); }
+.obi-setup-step-name { display: block; font: 700 17px/1.2 var(--obi-font-display); }
+.obi-setup-step.is-here .obi-setup-step-name { color: #fff; }
+.obi-setup-step.is-later .obi-setup-step-name { color: var(--obi-setup-meta); }
+.obi-setup-step-note { display: block; font-size: 14px; color: var(--obi-setup-meta); overflow-wrap: anywhere; }
+.obi-setup-step.is-stuck .obi-setup-step-note,
+.obi-setup-step.is-waiting .obi-setup-step-note { color: var(--obi-warning); }
+
+/* What stands in for the list of steps when there is no room beside the page. */
+.obi-setup-progress { display: none; }
+
+.obi-setup-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.obi-setup-page {
+    flex: 1;
+    width: 100%;
+    max-width: 880px;
+    padding: 28px 32px 40px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 24px;
+}
+.obi-setup-page h2 { margin: 0; font: 900 28px/1.12 var(--obi-font-display); color: #fff; }
+.obi-setup-page h3 { margin: 0; font: 800 20px/1.2 var(--obi-font-display); color: #fff; }
+.obi-setup-page p { margin: 0; max-width: 660px; font-size: 16px; line-height: 1.5; color: var(--obi-setup-text); text-wrap: pretty; }
+.obi-setup-page p strong { font-weight: 600; color: #fff; }
+.obi-setup-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+
+/* One line that always says where this step stands, right beside the button it is about. */
+.obi-setup-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    padding: 13px 32px;
+    border-top: 1px solid rgba(157, 185, 205, 0.22);
+    border-radius: 0 0 12px 0;
+    background: var(--obi-bg-card);
+}
+.obi-setup-say { flex: 1 1 200px; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.obi-setup-say strong { display: block; font: 800 19px/1.2 var(--obi-font-display); }
+.obi-setup-say span span { display: block; font-size: 14px; color: var(--obi-setup-text); }
+.obi-setup-say.is-ready { color: var(--obi-success); }
+.obi-setup-say.is-stuck { color: var(--obi-warning); }
+.obi-setup-say.is-bad { color: var(--obi-error); }
+
+/* ------------------------------------------------------------- controls */
+
+/* index.css rounds every button by 4px with !important, so the wizard has to answer in kind. */
+.obi-setup button,
+.obi-setup-btn { border-radius: 8px !important; }
+
+.obi-setup-btn {
+    cursor: pointer;
+    min-height: 44px;
+    padding: 0 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1.5px solid var(--obi-setup-line, rgba(157, 185, 205, 0.45));
+    background: var(--obi-setup-lift, #1b212a);
+    color: var(--obi-text);
+    font: 800 16px/1.15 var(--obi-font-display);
+    letter-spacing: 0.3px;
+}
+.obi-setup-btn:hover:not(:disabled) { border-color: var(--obi-text); }
+.obi-setup-btn:disabled { cursor: default; border-style: dashed; border-color: rgba(157, 185, 205, 0.45); /* index.css has a purple one on hover */ background: none; color: var(--obi-setup-meta); }
+.obi-setup-btn[aria-pressed='true'] { border-color: var(--obi-text); background: var(--obi-text); color: var(--obi-bg); }
+.obi-setup-btn.is-plain,
+.obi-setup-btn.is-back { background: none; }
+.obi-setup-btn.is-main:not(:disabled),
+.obi-setup-btn.is-next:not(:disabled) { border-color: var(--obi-accent); background: var(--obi-accent); color: var(--obi-bg); }
+.obi-setup-btn.is-main:hover:not(:disabled),
+.obi-setup-btn.is-next:hover:not(:disabled) { filter: brightness(1.1); }
+.obi-setup-btn.is-big { min-height: 52px; padding: 0 26px; font-size: 19px; }
+.obi-setup-btn.is-back { min-height: 52px; }
+.obi-setup-btn.is-next { min-height: 52px; padding: 0 24px; border-width: 2px; font-size: 19px; }
+.obi-setup-btn.is-danger { border-color: var(--obi-error); color: var(--obi-error); }
+
+.obi-setup :is(button, a, input, select):focus-visible,
+.obi-setup-btn:focus-visible { outline: 3px solid var(--obi-icy); outline-offset: 2px; }
+
+.obi-setup-link {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font: 500 15px/1.4 var(--obi-font-body);
+    color: var(--obi-icy);
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.obi-setup-link:hover { color: #fff; }
+
+.obi-setup-field {
+    height: 44px;
+    padding: 0 12px;
+    border: 1.5px solid rgba(157, 185, 205, 0.4);
+    border-radius: 8px;
+    background: var(--obi-bg-deep-card);
+    color: var(--obi-text);
+    font: 500 15px/1.2 var(--obi-font-body);
+    color-scheme: dark;
+}
+.obi-setup-field.is-empty { border-style: dashed; }
+.obi-setup-field::placeholder { color: var(--obi-setup-meta); opacity: 1; }
+
+.obi-setup-search { position: relative; display: block; max-width: 420px; }
+.obi-setup-search .obi-setup-icon { position: absolute; left: 13px; top: 12px; color: var(--obi-icy); }
+.obi-setup-search .obi-setup-field { width: 100%; padding-left: 42px; }
+
+.obi-setup-answer { display: inline-flex; gap: 8px; }
+.obi-setup-answer.is-small .obi-setup-btn { min-height: 32px; padding: 0 11px; border-color: rgba(232, 194, 106, 0.6); background: none; font-size: 14px; }
+
+.obi-setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 16px; }
+
+/* ------------------------------------------------------------- shared pieces */
+
+.obi-setup-card { border: 1px solid var(--obi-card-border); border-radius: 10px; background: var(--obi-bg-card); }
+.obi-setup-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 18px; }
+.obi-setup-row + .obi-setup-row,
+.obi-setup-later .obi-setup-row { border-top: 1px solid var(--obi-divider); }
+.obi-setup-who { flex: 1 1 200px; min-width: 0; color: var(--obi-setup-text); }
+.obi-setup-name { font: 700 18px/1.25 var(--obi-font-display); color: #fff; overflow-wrap: anywhere; }
+.obi-setup-meta { font: 400 14px/1.4 var(--obi-font-body); color: var(--obi-setup-meta); overflow-wrap: anywhere; }
+.obi-setup-typed { font: 500 17px/1.3 var(--obi-font-body); color: var(--obi-text); overflow-wrap: anywhere; }
+
+/* Not clipped by its card: the bubble hangs outside the row it belongs to. */
+.obi-setup-named { position: relative; display: inline-block; max-width: 100%; cursor: help; border-radius: 4px; }
+.obi-setup-named:focus-visible { outline: 2px solid var(--obi-icy); outline-offset: 2px; }
+.obi-setup-named .is-struck { text-decoration: line-through; }
+.obi-setup-mail {
+    display: none;
+    position: absolute;
+    z-index: 7;
+    bottom: calc(100% + 7px);
+    left: 0;
+    width: max-content;
+    max-width: min(420px, 80vw);
+    padding: 7px 12px;
+    border: 1px solid rgba(157, 185, 205, 0.55);
+    border-radius: 8px;
+    background: var(--obi-setup-on);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+    font: 500 15px/1.35 var(--obi-font-body);
+    color: #fff;
+}
+.obi-setup-named:is(:hover, :focus) .obi-setup-mail { display: block; }
+.obi-setup-named.is-right .obi-setup-mail { left: auto; right: 0; }
+
+.obi-setup-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.obi-setup-heading > .obi-setup-btn { margin-left: auto; }
+.obi-setup-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 11px;
+    border: 1.5px solid rgba(232, 194, 106, 0.55);
+    border-radius: 6px;
+    font-weight: 600;
+    color: var(--obi-warning);
+}
+.obi-setup-pill.is-done { border-color: rgba(127, 181, 154, 0.55); color: var(--obi-success); }
+
+/* Also used by the board's own dialogs, so it leans on nothing set above. */
+.obi-setup-notice { padding: 20px 22px; border: 1px solid var(--obi-card-border); border-radius: 10px; background: var(--obi-bg-card); font-size: 16px; line-height: 1.5; color: #c8d0d8; }
+.obi-setup-notice-flag { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; font-weight: 600; }
+.obi-setup-notice-title { display: flex; align-items: center; gap: 12px; font: 900 24px/1.15 var(--obi-font-display); color: #fff; overflow-wrap: anywhere; }
+.obi-setup-notice-title + .obi-setup-notice-text { margin-top: 10px; }
+.obi-setup-notice-text { display: flex; gap: 10px; text-wrap: pretty; }
+.obi-setup-notice-text > div { flex: 1; min-width: 0; }
+.obi-setup-notice.is-stop { border-color: rgba(224, 138, 138, 0.55); }
+.obi-setup-notice.is-warn { border-color: rgba(232, 194, 106, 0.55); }
+.obi-setup-notice.is-good { border-color: rgba(127, 181, 154, 0.55); }
+.obi-setup-notice.is-stop :is(.obi-setup-notice-flag, .obi-setup-notice-title > .obi-setup-icon, .obi-setup-notice-text > .obi-setup-icon) { color: var(--obi-error); }
+.obi-setup-notice.is-warn :is(.obi-setup-notice-flag, .obi-setup-notice-title > .obi-setup-icon, .obi-setup-notice-text > .obi-setup-icon) { color: var(--obi-warning); }
+.obi-setup-notice.is-good :is(.obi-setup-notice-flag, .obi-setup-notice-title > .obi-setup-icon, .obi-setup-notice-text > .obi-setup-icon) { color: var(--obi-success); }
+.obi-setup-notice .obi-setup-row { padding: 12px 0; }
+.obi-setup-notice p + .obi-setup-row { margin-top: 12px; border-top: 1px solid var(--obi-divider); }
+
+.obi-setup-inform { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 16px 18px; }
+.obi-setup-inform > .obi-setup-icon { color: var(--obi-icy); }
+.obi-setup-inform > div { flex: 1 1 280px; min-width: 0; }
+.obi-setup-inform strong { font: 800 18px/1.3 var(--obi-font-display); color: #fff; }
+.obi-setup-inform p { font-size: 15px; }
+.obi-setup-error { display: flex; align-items: center; gap: 9px; font-weight: 600; color: var(--obi-error); }
+.obi-setup-modal-text { margin: 0; font-size: 16px; line-height: 1.5; color: var(--obi-setup-text); }
+
+/* The site's ⓘ, a little larger here to match the type around it. */
+.obi-setup .obi-sectiontip-btn { width: 28px; height: 28px; font-size: 16px; }
+.obi-setup .obi-sectiontip-pop { width: 350px; }
+.obi-setup .obi-sectiontip-eyebrow { font-size: 17px; letter-spacing: 0; text-transform: none; color: #fff; }
+.obi-setup .obi-sectiontip-line { font-size: 15px; color: var(--obi-setup-text); }
+/* This one sits at the right edge, so its help opens to the left. */
+.obi-setup-draw { display: flex; align-items: center; gap: 12px; }
+.obi-setup-draw .obi-sectiontip-pop { left: auto; right: -8px; }
+.obi-setup-draw .obi-sectiontip-arrow { left: auto; right: 16px; }
+
+/* ------------------------------------------------------------- 1. league and season */
+
+.obi-setup-leagues { display: flex; flex-wrap: wrap; gap: 10px; }
+.obi-setup-leagues .obi-setup-btn { min-height: 56px; padding: 0 24px; font-size: 19px; }
+
+.obi-setup-choices { display: grid; gap: 10px; }
+.obi-setup-choice {
+    cursor: pointer;
+    width: 100%;
+    min-height: 72px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px 16px;
+    padding: 12px 18px;
+    border: 1.5px solid rgba(157, 185, 205, 0.4);
+    border-radius: 8px;
+    background: var(--obi-bg-card);
+    color: var(--obi-text);
+    font: 400 15px/1.4 var(--obi-font-body);
+    text-align: left;
+}
+.obi-setup-choice:hover:not(:disabled, .is-static) { border-color: var(--obi-text); }
+.obi-setup-choice[aria-pressed='true'],
+.obi-setup-choice.is-static { border-color: var(--obi-text); background: var(--obi-setup-on); }
+.obi-setup-choice.is-static { cursor: default; }
+.obi-setup-choice:disabled { cursor: default; border: 1.5px dashed rgba(157, 185, 205, 0.3); background: none; }
+.obi-setup-ring {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border: 2px solid rgba(157, 185, 205, 0.4);
+    border-radius: 50%;
+    color: var(--obi-bg);
+}
+.obi-setup-choice[aria-pressed='true'] .obi-setup-ring,
+.obi-setup-choice.is-static .obi-setup-ring { border-color: var(--obi-text); background: var(--obi-text); }
+.obi-setup-choice:disabled .obi-setup-ring { border-color: transparent; color: var(--obi-setup-meta); }
+.obi-setup-choice-text { flex: 1 1 200px; min-width: 0; }
+.obi-setup-choice-text > * { display: block; }
+.obi-setup-choice-name { font: 800 20px/1.2 var(--obi-font-display); color: #fff; }
+.obi-setup-choice:disabled .obi-setup-choice-name { color: var(--obi-text-secondary); }
+.obi-setup-tag { flex: none; font-weight: 600; color: var(--obi-icy); }
+.obi-setup-choice[aria-pressed='true'] .obi-setup-tag,
+.obi-setup-choice.is-static .obi-setup-tag { color: #fff; }
+.obi-setup-choice:disabled .obi-setup-tag { color: var(--obi-setup-meta); }
+
+.obi-setup-form { display: grid; gap: 16px; padding: 22px; }
+.obi-setup-form .obi-setup-actions { margin: 0; }
+.obi-setup-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 14px; }
+.obi-setup :is(.obi-setup-fields, .obi-setup-email) label { font-size: 14px; font-weight: 600; color: var(--obi-setup-meta); }
+.obi-setup :is(.obi-setup-fields, .obi-setup-email) .obi-setup-field { display: block; width: 100%; margin-top: 5px; }
+
+/* ------------------------------------------------------------- 2. teams */
+
+.obi-setup-howmany { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.obi-setup-howmany p { flex: 1 1 260px; }
+.obi-setup-stepper { display: flex; align-items: center; border: 1.5px solid var(--obi-setup-line); border-radius: 10px; background: var(--obi-bg-deep-card); }
+.obi-setup-stepper button { cursor: pointer; width: 60px; height: 64px; display: grid; place-items: center; }
+.obi-setup-stepper button:hover:not(:disabled) { background: rgba(157, 185, 205, 0.12); }
+.obi-setup-stepper button:disabled { cursor: default; opacity: 0.4; }
+.obi-setup-stepper strong { width: 72px; text-align: center; font: 900 44px/1 var(--obi-font-display); font-variant-numeric: tabular-nums; color: #fff; }
+.obi-setup-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px 24px; }
+.obi-setup-team { display: flex; align-items: center; gap: 10px; }
+.obi-setup-team input { flex: 1 1 100px; min-width: 0; }
+.obi-setup-team select { flex: none; width: 116px; }
+
+/* ------------------------------------------------------------- 3. registration */
+
+.obi-setup-drop {
+    min-height: 220px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 28px 20px;
+    border: 2px dashed rgba(157, 185, 205, 0.5);
+    border-radius: 12px;
+    background: rgba(157, 185, 205, 0.05);
+    text-align: center;
+    color: var(--obi-setup-meta);
+}
+.obi-setup-drop > .obi-setup-icon { color: var(--obi-icy); }
+.obi-setup-drop.is-over { border-style: solid; border-color: var(--obi-accent); background: var(--obi-accent-soft); }
+.obi-setup-file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 20px; border-bottom: 1px solid var(--obi-divider); }
+.obi-setup-file > .obi-setup-icon { color: var(--obi-success); }
+.obi-setup-file .obi-setup-name { flex: 1 1 220px; min-width: 0; }
+.obi-setup-total { padding: 20px 20px 12px; font-size: 18px; color: var(--obi-text); }
+.obi-setup-total strong { margin-right: 8px; font: 900 48px/1 var(--obi-font-display); color: #fff; }
+.obi-setup-receipt { margin: 0; padding: 0 20px 14px; list-style: none; }
+.obi-setup-receipt li { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--obi-divider); font-size: 16px; color: var(--obi-setup-text); }
+.obi-setup-receipt .obi-setup-icon { margin-top: 3px; color: var(--obi-success); }
+
+/* ------------------------------------------------------------- 4. check players */
+
+.obi-setup-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.obi-setup-tabs .obi-setup-btn { padding: 0 18px; background: none; font-size: 17px; }
+.obi-setup-tabs .obi-setup-btn[aria-pressed='true'] { background: var(--obi-setup-on); color: var(--obi-text); }
+
+.obi-setup-same { padding: 18px 20px; }
+.obi-setup-same.is-open,
+.obi-setup-which.is-open { border-color: rgba(232, 194, 106, 0.55); }
+.obi-setup-same-name { font: 800 22px/1.2 var(--obi-font-display); color: #fff; }
+.obi-setup-pair { display: flex; flex-wrap: wrap; gap: 10px 40px; margin-top: 10px; }
+.obi-setup-pair > div { flex: 1 1 200px; min-width: 0; font-size: 16px; overflow-wrap: anywhere; }
+.obi-setup-pair b { font-size: 14px; font-weight: 600; color: var(--obi-icy); }
+
+.obi-setup-rate { padding-block: 10px; }
+.obi-setup-rate.is-rated { background: rgba(127, 181, 154, 0.07); }
+.obi-setup-rate:first-child { border-radius: 9px 9px 0 0; }
+.obi-setup-rate:last-child { border-radius: 0 0 9px 9px; }
+.obi-setup-rate:only-child { border-radius: 9px; }
+.obi-setup-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; font-size: 14px; color: var(--obi-warning); }
+.obi-setup-strip {
+    flex: none;
+    width: 390px;
+    max-width: 100%;
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    border: 1.5px solid rgba(157, 185, 205, 0.4);
+    border-radius: 8px;
+    overflow: hidden;
+}
+.obi-setup-strip label {
+    position: relative;
+    cursor: pointer;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    font: 800 17px/1 var(--obi-font-display);
+    font-variant-numeric: tabular-nums;
+    color: var(--obi-text);
+}
+.obi-setup-strip label + label { border-left: 1px solid rgba(157, 185, 205, 0.18); }
+.obi-setup-strip label:hover { background: rgba(157, 185, 205, 0.16); }
+.obi-setup-strip label:has(:focus-visible) { outline: 3px solid var(--obi-icy); outline-offset: -3px; }
+.obi-setup-strip input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.obi-setup-strip.is-rated { border-color: rgba(127, 181, 154, 0.55); }
+.obi-setup-strip.is-rated label { color: var(--obi-setup-meta); }
+.obi-setup-strip label.is-on { background: var(--obi-success); color: var(--obi-bg); }
+
+.obi-setup-email { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 14px; }
+.obi-setup-row .obi-setup-email { flex: 1 1 100%; margin: 0; }
+.obi-setup-email label { flex: 1 1 200px; }
+
+.obi-setup-scroll { overflow-x: auto; }
+.obi-setup-table { width: 100%; min-width: 680px; border: 1px solid var(--obi-card-border); border-radius: 10px; border-spacing: 0; border-collapse: separate; background: var(--obi-bg-card); }
+.obi-setup-table :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--obi-divider); text-align: left; font-weight: 400; }
+.obi-setup-table :is(th, td):first-child { padding-left: 16px; }
+.obi-setup-table thead th { padding-block: 11px; font-size: 14px; font-weight: 600; color: var(--obi-setup-meta); }
+.obi-setup-table tbody tr:last-child > * { border-bottom: 0; }
+.obi-setup-table .obi-setup-field { width: 100%; }
+.obi-setup-table th:nth-child(1) { width: 36%; }
+.obi-setup-table th:nth-child(4) { width: 92px; }
+.obi-setup-table th:nth-child(5) { width: 108px; }
+.obi-setup-table th:nth-child(6) { width: 58px; }
+.obi-setup-tick { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; }
+.obi-setup-tick input { width: 20px; height: 20px; accent-color: var(--obi-icy); }
+.obi-setup-x { cursor: pointer; width: 40px; height: 40px; display: grid; place-items: center; color: var(--obi-setup-meta); }
+.obi-setup-x:hover { background: rgba(224, 138, 138, 0.14); color: var(--obi-error); }
+
+/* ------------------------------------------------------------- 5. GMs */
+
+.obi-setup-gms { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.obi-setup-gms li {
+    min-height: 64px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 9px 10px 9px 16px;
+    border: 1.5px solid var(--obi-card-border);
+    border-radius: 10px;
+    background: var(--obi-bg-card);
+}
+.obi-setup-gms li.is-extra { border-color: rgba(232, 194, 106, 0.7); }
+.obi-setup-gms li.is-off { border-style: dashed; border-color: rgba(157, 185, 205, 0.35); background: none; }
+.obi-setup-gms li.is-off .obi-setup-name { color: var(--obi-text-secondary); }
+.obi-setup-gm-number { flex: none; width: 24px; font: 900 20px/1 var(--obi-font-display); font-variant-numeric: tabular-nums; color: var(--obi-icy); }
+.is-extra .obi-setup-gm-number { color: var(--obi-warning); }
+.obi-setup-gm-controls { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+.obi-setup-gm-controls .obi-setup-field { width: 168px; min-width: 0; }
+.obi-setup-gm-controls .obi-setup-btn { flex: none; width: 128px; padding: 0; }
+.obi-setup-gm-jersey { flex: none; width: 32px; height: 32px; }
+
+.obi-setup-add { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 6px 0 0; }
+.obi-setup-add.is-open { padding: 16px 18px 18px; border: 2px dashed rgba(232, 194, 106, 0.7); border-radius: 10px; background: rgba(232, 194, 106, 0.05); }
+.obi-setup-add h3 { display: flex; align-items: center; gap: 10px; }
+.obi-setup-add.is-open h3 { color: var(--obi-warning); }
+.obi-setup-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+
+/* ------------------------------------------------------------- 6. buddies */
+
+.obi-setup-tally { display: flex; flex-wrap: wrap; gap: 6px 26px; font-size: 16px; color: var(--obi-setup-text); }
+.obi-setup-tally strong { font-weight: 600; color: #fff; }
+
+.obi-setup-link-head,
+.obi-setup-links li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 24px minmax(0, 1.15fr) 146px; align-items: center; gap: 6px 14px; padding: 10px 16px; }
+.obi-setup-link-head { font-weight: 600; font-size: 14px; color: var(--obi-setup-meta); }
+.obi-setup-links { margin: 0; padding: 0; list-style: none; }
+.obi-setup-links li { border-top: 1px solid var(--obi-divider); }
+.obi-setup-links li.is-open { background: rgba(157, 185, 205, 0.05); }
+.obi-setup-links li:last-child { border-radius: 0 0 9px 9px; }
+.obi-setup-asker { min-width: 0; color: var(--obi-setup-text); overflow-wrap: anywhere; }
+.obi-setup-asker > span:last-child { display: none; }
+.obi-setup-links .obi-setup-answer .obi-setup-btn { flex: 1; padding: 0; font-size: 17px; }
+.obi-setup-links .obi-setup-answer .obi-setup-icon { display: none; } /* the mark in the middle says it */
+.obi-setup-mark { display: grid; color: var(--obi-icy); }
+.obi-setup-mark.is-yes { color: var(--obi-success); }
+.obi-setup-mark.is-no { color: var(--obi-error); }
+.obi-setup-instead { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; color: var(--obi-setup-text); }
+.obi-setup-instead .obi-setup-named { font-weight: 600; color: #fff; }
+.obi-setup :is(.obi-setup-instead, .obi-setup-row) > .obi-setup-field { width: 250px; max-width: 100%; }
+
+.obi-setup-which { padding: 16px; font-size: 16px; color: var(--obi-setup-text); }
+.obi-setup-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 10px; margin-top: 14px; }
+.obi-setup-options .obi-setup-choice { flex-wrap: nowrap; gap: 12px; padding: 10px 14px; background: var(--obi-setup-lift); }
+.obi-setup-options .obi-setup-choice[aria-pressed='true'] { background: var(--obi-setup-on); }
+.obi-setup-options .obi-setup-choice-text { flex: 1 1 0; }
+.obi-setup-which .obi-setup-instead { margin-top: 12px; }
+
+.obi-setup-exact { margin: 6px 0 0; padding: 0; list-style: none; columns: 2; column-gap: 28px; color: var(--obi-setup-text); }
+.obi-setup-exact li { padding: 5px 0; break-inside: avoid; }
+
+/* ------------------------------------------------------------- 7. create the board */
+
+.obi-setup-later h3 { padding: 14px 18px; }
+.obi-setup-final { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 8px 28px; margin: 0; padding: 0; list-style: none; }
+.obi-setup-final li { display: flex; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid var(--obi-divider); }
+
+/* ------------------------------------------------------------- no room for the list of steps */
+
+@container obi-setup (max-width: 839px) {
+    .obi-setup-split { flex-direction: column; }
+    .obi-setup-rail { display: none; }
+    .obi-setup-progress { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 9px 12px; padding: 14px 24px; border-bottom: 1px solid var(--obi-divider); }
+    .obi-setup-progress strong { font: 800 18px/1.2 var(--obi-font-display); color: #fff; }
+    .obi-setup-progress > span { font-size: 14px; color: var(--obi-setup-meta); }
+    .obi-setup-progress > div { flex: 1 1 100%; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+    .obi-setup-progress i { height: 6px; border-radius: 3px; background: rgba(157, 185, 205, 0.25); }
+    .obi-setup-progress i.is-here { background: var(--obi-accent); }
+    .obi-setup-progress i.is-done { background: var(--obi-success); }
+    .obi-setup-progress i.is-stuck { background: var(--obi-warning); }
+    .obi-setup-page { padding: 24px 24px 36px; }
+    .obi-setup-bar { padding: 13px 24px; border-radius: 0 0 12px 12px; }
+}
+
+@container obi-setup (max-width: 640px) {
+    .obi-setup-band,
+    .obi-setup-progress { padding: 12px 16px; }
+    .obi-setup-page { padding: 20px 16px 32px; }
+    .obi-setup-bar { padding: 12px 16px; }
+    .obi-setup-say { justify-content: flex-start; }
+    .obi-setup-btn.is-next { flex: 1 1 100%; }
+    .obi-setup-heading > .obi-setup-btn { margin-left: 0; }
+    .obi-setup-strip { flex: 1 1 100%; width: 100%; }
+
+    .obi-setup-gm-controls { flex: 1 1 100%; }
+    .obi-setup-gm-controls .obi-setup-field { flex: 1 1 0; width: 90px; }
+
+    .obi-setup-link-head { display: none; }
+    .obi-setup-links li { grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); }
+    .obi-setup-links li:first-child { border-top: 0; border-radius: 9px 9px 0 0; }
+    .obi-setup-asker,
+    .obi-setup-links .obi-setup-answer { grid-column: 1 / -1; }
+    .obi-setup-asker > span:last-child { display: inline; }
+    .obi-setup-meant .obi-setup-mail { left: auto; right: 0; }
+    .obi-setup-instead { justify-content: flex-start; }
+    .obi-setup :is(.obi-setup-instead, .obi-setup-row) > .obi-setup-field { flex: 1 1 100%; width: 100%; }
+    .obi-setup-exact { columns: 1; }
+    .obi-setup-draw .obi-sectiontip-pop { width: 300px; }
+    .obi-setup-tipped .obi-sectiontip-pop { left: auto; right: -8px; width: 300px; }
+    .obi-setup-tipped .obi-sectiontip-arrow { left: auto; right: 16px; }
+}
+
+/* Edge to edge on a phone: the page's own side padding is given back. */
+@media (max-width: 600px) {
+    .obi-setup { margin: 0 -16px; border-width: 1px 0; border-radius: 0; }
+    .obi-setup-bar { border-radius: 0; }
+}

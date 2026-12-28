@@ -2,7 +2,9 @@ package com.obhl.league.dto;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
 
 import lombok.Data;
 
@@ -16,4 +18,8 @@ public class DraftStateDTO {
 
     @JsonProperty("isLive")
     private boolean isLive;
+
+    /** The setup wizard's own answers, kept as it sent them. Gone once the board exists. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private JsonNode setup;
 }

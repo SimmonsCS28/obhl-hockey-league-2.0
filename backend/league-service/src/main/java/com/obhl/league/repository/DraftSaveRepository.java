@@ -1,30 +1,24 @@
 package com.obhl.league.repository;
 
-import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.obhl.league.model.DraftSave;
 
+import jakarta.persistence.LockModeType;
+
 @Repository
 public interface DraftSaveRepository extends JpaRepository<DraftSave, Long> {
 
-    /**
-     * Find the most recent draft save
-     */
-    Optional<DraftSave> findTopByOrderByCreatedAtDesc();
-
-    /**
-     * Find all drafts with a specific status
-     */
-    List<DraftSave> findByStatusOrderByCreatedAtDesc(String status);
-
-    /**
-     * Find the most recent draft with a specific status
-     */
-    Optional<DraftSave> findTopByStatusOrderByCreatedAtDesc(String status);
+    /** Holds the row until the transaction ends, so a draft cannot be finalized twice at once. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM DraftSave d WHERE d.id = :id")
+    Optional<DraftSave> findForUpdate(@Param("id") Long id);
 
     /**
      * Resolve a read-only share link. Matched on the SHA-256 hex of the presented token against
