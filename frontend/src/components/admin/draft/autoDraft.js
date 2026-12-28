@@ -1,12 +1,14 @@
 import { isReciprocal } from './buddyGraph.js';
 import { POSITION_DEFENSE } from './draftSelectors.js';
+import { LONG_STREAK, bothAsked, teammateStreaks } from './pastTeams.js';
 
 /**
  * Auto-draft: places everyone in the pool so the teams come out even.
  *
  * It follows league rule 8 rather than imitating GMs taking turns, because the rule says the
  * draft is not one: talent is spread evenly while also spreading defenders, referees and GMs
- * and keeping together the pairs who asked for each other.
+ * and keeping together the pairs who asked for each other. Beyond the rule, it tries not to put
+ * last season's teammates back together, and tries harder the longer it has been going on.
  *
  * How it works: deal everyone out at random to equal-sized teams, then make a long run of
  * small trades, keeping the ones that make the board more even (and, early on, a few that do
@@ -27,7 +29,7 @@ export const POSITION_GOALIE = 'Goalie';
  * two-way same-team request is worth more than the imbalance it causes. After those comes the
  * league's own order (Cole, 2026-12-27): a solid defense on every team first, then forwards.
  */
-const WEIGHTS = {
+export const WEIGHTS = {
     gm: 20000,
     // Defense: how many, how good, and not made up of people nobody has rated. The number comes
     // before the ratings by a long way. Otherwise a team that was handed strong defenders would
@@ -36,6 +38,9 @@ const WEIGHTS = {
     defenceAverage: 300,
     unratedDefence: 15,
     pair: 200,
+    // Teammates again. Two who both asked for each other are not counted.
+    longStreak: 100,
+    lastSeason: 12,
     // Then the team as a whole, and forwards. With the defense settled an even team means even
     // forwards, so theirs is only a nudge: on a team that was handed a strong defense, it is
     // better for the forwards to be lighter and the team level than the other way round.
@@ -105,7 +110,7 @@ function shuffled(list, random) {
  * Returns `{ [teamId]: [players to add] }`. Does not touch the board: the reducer applies it,
  * which is what makes the whole thing one Undo.
  */
-export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }) {
+export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, history = [], seed = 1 }) {
     const pool = playerPool.filter(isDraftable);
     const plan = Object.fromEntries(teams.map(t => [t.id, []]));
     if (teams.length === 0 || pool.length === 0) return plan;
@@ -165,6 +170,23 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
             .filter(email => email !== p.email && isReciprocal(buddyPickMap, p.email, email))
             .map(email => indexByEmail.get(email))
             .filter(j => j !== undefined && j !== i));
+
+    // Everyone each player should rather not be with again, as [who, what it costs].
+    const again = everyone.map(() => []);
+    teammateStreaks(history).forEach((seasons, key) => {
+        if (bothAsked(buddyPickMap, key)) return;
+        const [a, b] = key.split('|').map(email => indexByEmail.get(email));
+        if (a === undefined || b === undefined) return;
+        const costs = seasons >= LONG_STREAK ? WEIGHTS.longStreak : WEIGHTS.lastSeason;
+        again[a].push([b, costs]);
+        again[b].push([a, costs]);
+    });
+    /** What it costs player i, in repeated teammates, to be on team t. */
+    const repeats = (i, t, teamOf, except) => {
+        let cost = 0;
+        for (const [j, costs] of again[i]) if (teamOf[j] === t && j !== except) cost += costs;
+        return cost;
+    };
 
     const teamCost = (members, t, teamOf) => {
         let rating = 0; let square = 0;
@@ -230,6 +252,9 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
         });
 
         const cost = members.map((m, t) => teamCost(m, t, teamOf));
+        // Kept apart from the rest because it is a sum over pairs, so a trade changes it only by
+        // what the two players traded bring, and there is no need to go over both teams again.
+        let repeatCost = everyone.reduce((sum, _, i) => sum + repeats(i, teamOf[i], teamOf), 0) / 2;
 
         for (let n = 0; teamCount > 1 && n < TRADES_PER_ATTEMPT; n += 1) {
             const heat = START_HEAT * (END_HEAT / START_HEAT) ** (n / TRADES_PER_ATTEMPT);
@@ -260,6 +285,9 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
                 if (to === from) continue;
             }
 
+            const moreRepeats = repeats(i, to, teamOf, j) - repeats(i, from, teamOf)
+                + (j >= 0 ? repeats(j, from, teamOf, i) - repeats(j, to, teamOf) : 0);
+
             teamOf[i] = to;
             if (j >= 0) teamOf[j] = from;
             const nextFrom = members[from].filter(m => m !== i);
@@ -269,20 +297,21 @@ export function planAutoDraft({ playerPool, teams, buddyPickMap = {}, seed = 1 }
 
             const costFrom = teamCost(nextFrom, from, teamOf);
             const costTo = teamCost(nextTo, to, teamOf);
-            const change = costFrom + costTo - cost[from] - cost[to];
+            const change = costFrom + costTo - cost[from] - cost[to] + moreRepeats;
 
             if (change <= 0 || random() < Math.exp(-change / heat)) {
                 members[from] = nextFrom;
                 members[to] = nextTo;
                 cost[from] = costFrom;
                 cost[to] = costTo;
+                repeatCost += moreRepeats;
             } else {
                 teamOf[i] = from;
                 if (j >= 0) teamOf[j] = to;
             }
         }
 
-        const score = cost.reduce((sum, c) => sum + c, 0);
+        const score = cost.reduce((sum, c) => sum + c, 0) + repeatCost;
         if (!best || score < best.score) best = { score, teamOf };
     }
 

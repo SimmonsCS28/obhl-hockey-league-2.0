@@ -58,6 +58,11 @@ public class DraftController {
         return draftSetupService.lastGms(leagueId);
     }
 
+    @GetMapping("/past-teams")
+    public java.util.List<DraftSetupService.PastSeason> pastTeams(@RequestParam Long leagueId, @RequestParam Long seasonId) {
+        return draftSetupService.pastTeams(leagueId, seasonId);
+    }
+
     @GetMapping("/people")
     public java.util.List<DraftSetupService.Person> people(@RequestParam Long leagueId, @RequestParam("q") String query) {
         return draftSetupService.findPeople(leagueId, query);

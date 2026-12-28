@@ -77,6 +77,12 @@ public class LeagueProxyController {
         return forward(HttpMethod.GET, "/draft/last-gms?leagueId={id}", null, leagueId);
     }
 
+    @GetMapping("/draft/past-teams")
+    @PreAuthorize("@draftAccess.league(authentication.name, #leagueId)")
+    public ResponseEntity<String> pastTeams(@RequestParam Long leagueId, @RequestParam Long seasonId) {
+        return forward(HttpMethod.GET, "/draft/past-teams?leagueId={id}&seasonId={season}", null, leagueId, seasonId);
+    }
+
     @GetMapping("/draft/people")
     @PreAuthorize("@draftAccess.league(authentication.name, #leagueId)")
     public ResponseEntity<String> people(@RequestParam Long leagueId, @RequestParam String q) {

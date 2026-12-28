@@ -1,6 +1,9 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import DraftFixPlan from './DraftFixPlan';
 import DraftModal from './DraftModal';
 import { TOP_RATING } from './autoDraft';
-import { CONCERN_SECTIONS, boardEvenness, recapItems, teamNumbers } from './boardReview';
+import { CONCERN_SECTIONS, boardEvenness, recapItems, repeatTeammates, teamNumbers } from './boardReview';
+import { bothAsked } from './pastTeams';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -38,7 +41,8 @@ export function AutoDraftBar({ open, onRetry, onRecap, onDismiss }) {
     );
 }
 
-function Concern({ item, onMark, onShow }) {
+function Concern({ item, onMark, onShow, onFix }) {
+    const canFix = item.fixable && !item.done && !item.ignored;
     const state = item.ignored ? 'is-ignored' : item.done ? 'is-done' : '';
     return (
         <li className={`obi-draft-concern ${state}`}>
@@ -64,6 +68,11 @@ function Concern({ item, onMark, onShow }) {
                     Show
                 </button>
             )}
+            {canFix && (
+                <button type="button" className="obi-draft-btn is-quiet" onClick={() => onFix(item)} aria-label={`Fix: ${item.title}`}>
+                    Fix
+                </button>
+            )}
             <button
                 type="button"
                 className="obi-draft-btn is-quiet"
@@ -83,13 +92,53 @@ function Concern({ item, onMark, onShow }) {
  * It opens by itself after every auto-draft and can be opened again for the rest of the draft.
  * The numbers and the wording follow the board as it is now, so moving somebody shows up here;
  * the list itself is the auto-draft's, so nothing disappears before it has been dealt with.
+ *
+ * Fixing swaps this window for the plan and back again, so the swaps are always seen first.
  */
 export default function DraftRecap({
-    recap, playerPool, teams, buddyPickMap, onMark, onShow, onRetry, onTakeBack, onClose
+    recap, playerPool, teams, buddyPickMap, onMark, onShow, onFix, onRetry, onTakeBack, onClose
 }) {
+    const [fixing, setFixing] = useState(null);   // the one item being fixed, or 'all'
+    const [fixed, setFixed] = useState(null);     // what the last fix did, in words
+    const listRef = useRef(null);
+    const scrolledTo = useRef(0);
     const { items, open } = recapItems(recap, playerPool, teams, buddyPickMap);
+
+    // Coming back from the plan lands where the operator was in the list, not at the top.
+    useLayoutEffect(() => {
+        const body = listRef.current?.closest('.obi-draft-modal-body');
+        if (!fixing && body) body.scrollTop = scrolledTo.current;
+    }, [fixing]);
+
+    const planFix = (what) => {
+        scrolledTo.current = listRef.current.closest('.obi-draft-modal-body').scrollTop;
+        setFixed(null);
+        setFixing(what);
+    };
+
+    if (fixing) {
+        return (
+            <DraftFixPlan
+                items={fixing === 'all' ? items.filter(c => !c.done && !c.ignored) : [fixing]}
+                single={fixing !== 'all'}
+                recap={recap}
+                playerPool={playerPool}
+                teams={teams}
+                buddyPickMap={buddyPickMap}
+                onApply={(moves, count) => {
+                    onFix(moves);
+                    setFixed(`Made ${count}. Undo on the board takes ${count.startsWith('1 ') ? 'it' : 'them'} back.`);
+                    scrolledTo.current = 0;
+                    setFixing(null);
+                }}
+                onBack={() => setFixing(null)}
+            />
+        );
+    }
+
     const even = boardEvenness(teams);
     const rows = teamNumbers(teams).sort((a, b) => a.team.id - b.team.id);
+    const repeats = recap.history && repeatTeammates(teams, recap.history).filter(r => !bothAsked(buddyPickMap, r.key)).length;
     const placed = rows.reduce((sum, r) => sum + r.size, 0);
     const flagged = (id, ...keys) => keys.some(key => items.some(
         c => c.id === `team:${id}:${key}` && !c.fixed && !c.done && !c.ignored
@@ -100,6 +149,7 @@ export default function DraftRecap({
         // The window stays open for the new mix, so it has to start from the top again.
         const body = e.currentTarget.closest('.obi-draft-modal').querySelector('.obi-draft-modal-body');
         onRetry();
+        setFixed(null);
         body.scrollTop = 0;
     };
 
@@ -115,6 +165,7 @@ export default function DraftRecap({
                 <button type="button" className="obi-draft-btn is-primary" data-autofocus onClick={onClose}>View the board</button>
             </>}
         >
+            {fixed && <p className="obi-draft-recap-fixed" role="status">{fixed}</p>}
             {even && (
                 <section className="obi-draft-recap-section" aria-live="polite">
                     <h3 className="obi-draft-recap-head">Lowest to highest team</h3>
@@ -126,13 +177,23 @@ export default function DraftRecap({
                         <Measure label="Team rating" value={span(even.average, 1)} />
                         <Measure label="Referees" value={even.refereeTotal > 0 ? span(even.referees) : 'None marked'} />
                     </div>
+                    <p className="obi-draft-recap-note obi-draft-recap-again">
+                        {!recap.history && 'Past seasons could not be loaded, so repeat teammates were not checked. Undo the auto-draft, reload the page and run it again to include them.'}
+                        {recap.history?.length === 0 && 'This league has no past teams on record, so there are no repeat teammates to check.'}
+                        {recap.history?.length > 0 && (repeats === 0
+                            ? `Nobody is with a teammate from ${recap.history[0].name}, apart from pairs who both asked.`
+                            : `${plural(repeats, 'pair')} from ${recap.history[0].name} ${repeats === 1 ? 'is' : 'are'} teammates again, not counting pairs who both asked.`)}
+                    </p>
                 </section>
             )}
 
-            <section className="obi-draft-recap-section">
+            <section className="obi-draft-recap-section" ref={listRef}>
                 <h3 className="obi-draft-recap-head">
                     To check
                     {items.length > 0 && <span className="obi-draft-recap-count" role="status">{open === 0 ? 'All dealt with' : `${open} of ${items.length} left`}</span>}
+                    {items.some(c => c.fixable && !c.done && !c.ignored) && (
+                        <button type="button" className="obi-draft-btn obi-draft-recap-autofix" onClick={() => planFix('all')}>Auto-fix</button>
+                    )}
                 </h3>
                 {!items.some(c => c.section === 'teams') && (
                     <p className="obi-draft-recap-note">No weak teams. Every team is close to the rest on defense, at forward and overall.</p>
@@ -152,10 +213,10 @@ export default function DraftRecap({
                                 )}
                             </h4>
                             {section.id === 'requests' && (
-                                <p className="obi-draft-recap-note">Auto-draft leaves these out. If one works, move the player yourself.</p>
+                                <p className="obi-draft-recap-note">Auto-draft leaves these out. If you want one, press Fix to see what it would take.</p>
                             )}
                             <ul className="obi-draft-concerns">
-                                {list.map(item => <Concern key={item.id} item={item} onMark={onMark} onShow={onShow} />)}
+                                {list.map(item => <Concern key={item.id} item={item} onMark={onMark} onShow={onShow} onFix={planFix} />)}
                             </ul>
                         </div>
                     );

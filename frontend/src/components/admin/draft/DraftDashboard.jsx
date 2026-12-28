@@ -12,6 +12,7 @@ import { useBoardSearch } from './useBoardSearch';
 import { boardBalance } from './draftBalance';
 import { isDraftable, planAutoDraft } from './autoDraft';
 import { recapItems } from './boardReview';
+import { resolvePastTeams } from './pastTeams';
 import {
     CARD_SIZE, DENSITY, LAYOUT, GRID_ROSTERS, COLUMN_GAP,
     TEAM_COLORS, TEAM_COLOR_NAMES,
@@ -96,6 +97,9 @@ export default function DraftDashboard() {
     const [duplicateRows, setDuplicateRows] = useState([]);
     const [recapOpen, setRecapOpen] = useState(false);
     const [autoDraftedFrom, setAutoDraftedFrom] = useState(null);   // the board as it was before
+    // The league's past teams: undefined while they load, null when they could not be.
+    const [pastSeasons, setPastSeasons] = useState(undefined);
+    const pastTeamsForRef = useRef(null);   // the draft they were asked for, in case another is opened first
     const [revealEmail, setRevealEmail] = useState(null);
     const [quietFind, setQuietFind] = useState(false);              // found from the recap, not typed
     const [addPlayer, setAddPlayer] = useState(null);   // the late-registration form
@@ -362,13 +366,15 @@ export default function DraftDashboard() {
         && boardState.past[boardState.past.length - 1] === autoDraftedFrom;
 
     const runAutoDraft = (from, mix = 1) => {
+        const history = pastSeasons && resolvePastTeams(pastSeasons, [...from.playerPool, ...from.teams.flatMap(t => t.players)]);
         const plan = planAutoDraft({
             playerPool: from.playerPool,
             teams: from.teams,
             buddyPickMap: from.buddyPickMap,
+            history: history || [],
             seed: Math.floor(Math.random() * 2 ** 31)
         });
-        dispatch({ type: ACTIONS.AUTO_DRAFT, plan, mix });
+        dispatch({ type: ACTIONS.AUTO_DRAFT, plan, mix, history });
         setAutoDraftedFrom(from);
         setRecapOpen(true);
         setSelectedEmail(null);
@@ -761,6 +767,11 @@ export default function DraftDashboard() {
         dispatch({ type: ACTIONS.HYDRATE, doc: board });
         setDraftId(id);
         setLeagueId(league);
+        // Auto-draft waits for these, and goes ahead without them if they cannot be had.
+        setPastSeasons(undefined);
+        pastTeamsForRef.current = id;
+        const loaded = (seasons) => { if (pastTeamsForRef.current === id) setPastSeasons(seasons); };
+        leagueDraftApi.pastTeams(league, board.seasonId).then(loaded).catch(() => loaded(null));
         autoSave.markClean(board);
         say('success', 'The board is ready. Every change saves by itself.');
     };
@@ -848,7 +859,7 @@ export default function DraftDashboard() {
                 undoDepth={undoDepth}
                 onExport={exportCsv}
                 onAutoDraft={() => runAutoDraft(doc)}
-                canAutoDraft={playerPool.some(isDraftable)}
+                canAutoDraft={pastSeasons !== undefined && playerPool.some(isDraftable)}
                 onRecap={autoDraft && !(justAutoDrafted && !selectedPlayer) ? () => setRecapOpen(true) : null}
                 recapOpenCount={recap ? recap.open : 0}
                 onFinalize={startFinalize}
@@ -1247,6 +1258,7 @@ export default function DraftDashboard() {
                     buddyPickMap={buddyPickMap}
                     onMark={(ids, mark) => dispatch({ type: ACTIONS.MARK_CONCERNS, ids, mark })}
                     onShow={showFromRecap}
+                    onFix={(moves) => dispatch({ type: ACTIONS.AUTO_FIX, moves })}
                     onRetry={justAutoDrafted ? retryAutoDraft : null}
                     onTakeBack={takeBackAutoDraft}
                     onClose={() => setRecapOpen(false)}

@@ -43,6 +43,7 @@ export const ACTIONS = {
     ASSIGN_GMS: 'ASSIGN_GMS',
     AUTO_DRAFT: 'AUTO_DRAFT',
     TAKE_BACK_AUTO_DRAFT: 'TAKE_BACK_AUTO_DRAFT',
+    AUTO_FIX: 'AUTO_FIX',
     RESET_BOARD: 'RESET_BOARD',
     UPDATE_PLAYER: 'UPDATE_PLAYER'
 };
@@ -58,6 +59,7 @@ export const UNDOABLE_ACTIONS = new Set([
     ACTIONS.ASSIGN_GMS,
     ACTIONS.AUTO_DRAFT,
     ACTIONS.TAKE_BACK_AUTO_DRAFT,
+    ACTIONS.AUTO_FIX,
     ACTIONS.RESET_BOARD,
     ACTIONS.UPDATE_PLAYER
 ]);
@@ -97,7 +99,8 @@ export function initialDocument(teamCount = 4) {
         playerPool: [],
         teams,
         buddyPickMap: {},
-        // { mix, before: {teamId: [emails]}, concerns, marks: {concernId: 'done' | 'ignored'} }
+        // { mix, before: {teamId: [emails]}, seats: {email: teamId}, concerns,
+        //   marks: {concernId: 'done' | 'ignored'}, history: see pastTeams.js, or null if unknown }
         autoDraft: null,
         ...defaultTeamMaps(teams)
     };
@@ -231,8 +234,15 @@ export function documentReducer(doc, action) {
                 autoDraft: {
                     mix: action.mix || 1,
                     before: Object.fromEntries(doc.teams.map(t => [t.id, t.players.map(p => p.email)])),
-                    concerns: boardConcerns(next.playerPool, next.teams, next.buddyPickMap),
-                    marks: {}
+                    // Whom the tool seated, and where. Anyone sitting somewhere else was put there
+                    // by hand, which is how auto-fix knows whom to leave alone.
+                    seats: {
+                        ...doc.autoDraft?.seats,
+                        ...Object.fromEntries(Object.entries(action.plan).flatMap(([id, players]) => players.map(p => [p.email, Number(id)])))
+                    },
+                    concerns: boardConcerns(next.playerPool, next.teams, next.buddyPickMap, action.history || []),
+                    marks: {},
+                    history: action.history || null
                 }
             };
         }
@@ -252,6 +262,22 @@ export function documentReducer(doc, action) {
             const seated = new Set(teams.flatMap(t => t.players));
             return withBuddies({
                 ...doc, teams, playerPool: everyone.filter(p => !seated.has(p)), autoDraft: null
+            });
+        }
+
+        case ACTIONS.AUTO_FIX: {
+            // `moves` is [{ email, to }] from planFixes. One action however many swaps there are,
+            // so one Undo puts everybody back.
+            if (!doc.autoDraft || action.moves.length === 0) return doc;
+            const to = Object.fromEntries(action.moves.map(m => [m.email, m.to]));
+            const moving = doc.teams.flatMap(t => t.players).filter(p => p.email in to);
+            return withBuddies({
+                ...doc,
+                teams: doc.teams.map(t => ({
+                    ...t,
+                    players: [...t.players.filter(p => !(p.email in to)), ...moving.filter(p => to[p.email] === t.id)]
+                })),
+                autoDraft: { ...doc.autoDraft, seats: { ...doc.autoDraft.seats, ...to } }
             });
         }
 
@@ -302,7 +328,7 @@ export function documentReducer(doc, action) {
 function keepMarks(from, to) {
     if (!from.autoDraft || !to.autoDraft || from.autoDraft.concerns !== to.autoDraft.concerns) return to;
     if (from.autoDraft.marks === to.autoDraft.marks) return to;
-    return { ...to, autoDraft: from.autoDraft };
+    return { ...to, autoDraft: { ...to.autoDraft, marks: from.autoDraft.marks } };
 }
 
 /**

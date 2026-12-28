@@ -1,6 +1,7 @@
 import { averageRating, isDraftable, isRookie, TOP_RATING } from './autoDraft.js';
 import { collectAllPlayers, isReciprocal } from './buddyGraph.js';
 import { POSITION_DEFENSE, POSITION_FORWARD } from './draftSelectors.js';
+import { LONG_STREAK, bothAsked, pairKey, teammateStreaks } from './pastTeams.js';
 
 /**
  * What the board looks like right now, in the terms rule 8 uses. Everything here is worked
@@ -15,9 +16,7 @@ const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / va
 const isDefence = (p) => p.position === POSITION_DEFENSE;
 
 /** One line of numbers per team. A missing rating counts as the average, as it does in the draft. */
-export function teamNumbers(teams) {
-    const everyone = teams.flatMap(t => t.players);
-    const fallback = averageRating(everyone);
+export function teamNumbers(teams, fallback = averageRating(teams.flatMap(t => t.players))) {
     const rated = (players) => mean(players.map(p => (p.skillRating > 0 ? p.skillRating : fallback)));
     return teams.map(team => {
         const defenders = team.players.filter(isDefence);
@@ -116,62 +115,91 @@ const WEAK = { defence: 0.75, forwards: 0.5, team: 0.4 };
 
 const fullName = (p) => `${p.firstName} ${p.lastName}`;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0]);
 const SHARED_NAME = ' (name shared by two players)';
 
 export const CONCERN_SECTIONS = [
     { id: 'teams', label: 'Teams' },
     { id: 'pairs', label: 'Both players asked, but they are apart' },
+    { id: 'again', label: 'Together for a third season or more' },
     { id: 'players', label: 'Players' },
     { id: 'requests', label: 'Only one player asked' },
     { id: 'names', label: 'Buddy names the board could not match' }
 ];
+
+/** Teammates now who were teammates last season too: `[{ key, a, b, team, seasons }]`, longest first. */
+export function repeatTeammates(teams, history) {
+    const seat = new Map(teams.flatMap(team => team.players.map(player => [player.email, { player, team }])));
+    return [...teammateStreaks(history)].flatMap(([key, seasons]) => {
+        const [a, b] = key.split('|').map(email => seat.get(email));
+        return a && b && a.team === b.team ? [{ key, a: a.player, b: b.player, team: a.team, seasons }] : [];
+    }).sort((x, y) => y.seasons - x.seasons);
+}
+
+/** What a team is held up against: its share of each count, and the league's average ratings. */
+export function leagueNorms(teams) {
+    const rows = teamNumbers(teams);
+    const share = (key) => rows.reduce((sum, r) => sum + r[key], 0) / (rows.length || 1);
+    return {
+        usual: {
+            size: share('size'), defence: share('defence'), forwards: share('forwards'), referees: share('referees'),
+            topRated: share('topRated'), rookies: share('rookies'), unrated: share('unrated')
+        },
+        league: teamNumbers([{ id: 0, players: teams.flatMap(t => t.players) }])[0]
+    };
+}
+
+/** What stands out about one team, given its row from teamNumbers. */
+export function teamProblems(r, { usual, league }) {
+    if (league.size === 0) return [];
+    const found = [];
+    const add = (key, title, detail) => found.push({ key, title, detail });
+    const most = (n) => `Most teams have about ${Math.round(n)}.`;
+    const rated = (value, against) => `Rated ${value.toFixed(1)} on average. The league is at ${against.toFixed(1)}.`;
+
+    if (r.gms === 0) add('gm', 'has no GM', 'Every team needs one before the draft can be finalized.');
+    if (r.gms > 1) add('gms', `has ${r.gms} GMs`, 'Another team may be left without one.');
+
+    if (usual.defence - r.defence >= 1) add('few-defence', 'is short on defense', `${plural(r.defence, 'defender')}. ${most(usual.defence)}`);
+    else if (r.defence && league.defenceAverage - r.defenceAverage >= WEAK.defence) add('weak-defence', 'is weak on defense', rated(r.defenceAverage, league.defenceAverage));
+    if (r.defence - usual.defence >= 1.5) add('many-defence', 'has more than its share of defense', `${plural(r.defence, 'defender')}. ${most(usual.defence)}`);
+    if (r.unratedDefence >= 2) add('unrated-defence', 'has a defense nobody has rated', `${r.unratedDefence} of its ${r.defence} defenders have no rating, so its strength there is a guess.`);
+
+    if (usual.forwards - r.forwards >= 2) add('few-forwards', 'is short on forwards', `${plural(r.forwards, 'forward')}. ${most(usual.forwards)}`);
+    else if (r.forwards && league.forwardAverage - r.forwardAverage >= WEAK.forwards) add('weak-forwards', 'is weak at forward', rated(r.forwardAverage, league.forwardAverage));
+
+    if (r.size && league.average - r.average >= WEAK.team) add('weak', 'is weaker than the rest overall', rated(r.average, league.average));
+    if (r.size && r.average - league.average >= WEAK.team) add('strong', 'is stronger than the rest overall', rated(r.average, league.average));
+    if (usual.size - r.size >= 1.5) add('size', 'is short of players', `${plural(r.size, 'player')}. ${most(usual.size)}`);
+
+    if (r.topRated - usual.topRated >= 2) add('top', `has ${r.topRated} players rated ${TOP_RATING} or 10`, most(usual.topRated));
+    if (r.rookies - usual.rookies >= 2) add('rookies', `has ${r.rookies} rookies`, most(usual.rookies));
+    if (r.unrated - usual.unrated >= 1.5) add('unrated', `has ${r.unrated} players without a rating`, 'That makes its strength mostly a guess.');
+    if (r.referees === 0 && usual.referees >= 1) add('referee', 'has no referee', `${league.referees} are signed up, enough for one each.`);
+    return found;
+}
 
 /**
  * Everything about a board a person may want to act on, most important first.
  *
  * Each has an id that stays the same for as long as the same thing is wrong, so a check mark
  * stays on it while the wording follows the numbers, and so the recap can tell when a move has
- * put it right. `show` says what on the board to jump to.
+ * put it right. `show` says what on the board to jump to, and `fixable` that moving players
+ * could settle it, which is what auto-fix goes by.
  */
-export function boardConcerns(playerPool, teams, buddyPickMap) {
+export function boardConcerns(playerPool, teams, buddyPickMap, history = []) {
     const rows = teamNumbers(teams);
     const everyone = teams.flatMap(t => t.players);
     const found = [];
-    const add = (section, id, title, detail, show) => found.push({ id, section, title, detail, ...(show && { show }) });
+    const add = (section, id, title, detail, show, fixable) => found.push({
+        id, section, title, detail, ...(show && { show }), ...(fixable && { fixable })
+    });
 
     // ---- teams ----
-    const share = (key) => rows.reduce((sum, r) => sum + r[key], 0) / (rows.length || 1);
-    const usual = {
-        size: share('size'), defence: share('defence'), forwards: share('forwards'),
-        topRated: share('topRated'), rookies: share('rookies'), unrated: share('unrated')
-    };
-    const league = teamNumbers([{ id: 0, players: everyone }])[0];
-    const most = (n) => `Most teams have about ${Math.round(n)}.`;
-
-    rows.filter(() => everyone.length > 0).forEach(r => {
-        const team = (key, title, detail) => add('teams', `team:${r.team.id}:${key}`, `${r.team.name} ${title}`, detail, { team: r.team.id });
-        const rated = (value, against) => `Rated ${value.toFixed(1)} on average. The league is at ${against.toFixed(1)}.`;
-
-        if (r.gms === 0) team('gm', 'has no GM', 'Every team needs one before the draft can be finalized.');
-        if (r.gms > 1) team('gms', `has ${r.gms} GMs`, 'Another team may be left without one.');
-
-        if (usual.defence - r.defence >= 1) team('few-defence', 'is short on defense', `${plural(r.defence, 'defender')}. ${most(usual.defence)}`);
-        else if (r.defence && league.defenceAverage - r.defenceAverage >= WEAK.defence) team('weak-defence', 'is weak on defense', rated(r.defenceAverage, league.defenceAverage));
-        if (r.defence - usual.defence >= 1.5) team('many-defence', 'has more than its share of defense', `${plural(r.defence, 'defender')}. ${most(usual.defence)}`);
-        if (r.unratedDefence >= 2) team('unrated-defence', 'has a defense nobody has rated', `${r.unratedDefence} of its ${r.defence} defenders have no rating, so its strength there is a guess.`);
-
-        if (usual.forwards - r.forwards >= 2) team('few-forwards', 'is short on forwards', `${plural(r.forwards, 'forward')}. ${most(usual.forwards)}`);
-        else if (r.forwards && league.forwardAverage - r.forwardAverage >= WEAK.forwards) team('weak-forwards', 'is weak at forward', rated(r.forwardAverage, league.forwardAverage));
-
-        if (r.size && league.average - r.average >= WEAK.team) team('weak', 'is weaker than the rest overall', rated(r.average, league.average));
-        if (r.size && r.average - league.average >= WEAK.team) team('strong', 'is stronger than the rest overall', rated(r.average, league.average));
-        if (usual.size - r.size >= 1.5) team('size', 'is short of players', `${plural(r.size, 'player')}. ${most(usual.size)}`);
-
-        if (r.topRated - usual.topRated >= 2) team('top', `has ${r.topRated} players rated ${TOP_RATING} or 10`, most(usual.topRated));
-        if (r.rookies - usual.rookies >= 2) team('rookies', `has ${r.rookies} rookies`, most(usual.rookies));
-        if (r.unrated - usual.unrated >= 1.5) team('unrated', `has ${r.unrated} players without a rating`, 'That makes its strength mostly a guess.');
-        if (r.referees === 0 && league.referees >= teams.length) team('referee', 'has no referee', `${league.referees} are signed up, enough for one each.`);
-    });
+    const norms = leagueNorms(teams);
+    rows.forEach(r => teamProblems(r, norms).forEach(({ key, title, detail }) => add(
+        'teams', `team:${r.team.id}:${key}`, `${r.team.name} ${title}`, detail, { team: r.team.id }, true
+    )));
 
     // ---- requests ----
     const { mutual, oneSided, unmatched } = buddyRequests(playerPool, teams, buddyPickMap);
@@ -181,8 +209,23 @@ export function boardConcerns(playerPool, teams, buddyPickMap) {
         : 'Both are in the pool.');
     mutual.filter(r => !r.together).forEach(r => add(
         'pairs', `pair:${[r.from.email, r.to.email].sort().join('|')}`,
-        `${fullName(r.from)} and ${fullName(r.to)}`, apart(r), { player: r.from.email }
+        `${fullName(r.from)} and ${fullName(r.to)}`, apart(r), { player: r.from.email }, true
     ));
+
+    // ---- teammates season after season ----
+    const longPairs = repeatTeammates(teams, history).filter(r => r.seasons >= LONG_STREAK);
+    const askedFor = longPairs.filter(r => bothAsked(buddyPickMap, r.key));
+    const toSplit = longPairs.filter(r => !askedFor.includes(r));
+    toSplit.forEach(r => {
+        const asker = oneSided.find(o => pairKey(o.from.email, o.to.email) === r.key)?.from;
+        add('again', `again:${r.key}`, `${fullName(r.a)} and ${fullName(r.b)}`,
+            `Both on ${r.team.name}. They were also teammates in ${listed(history.slice(0, r.seasons).map(s => s.name))}.${asker ? ` Only ${asker.firstName} asked for this.` : ''}`,
+            { player: r.a.email }, true);
+    });
+    if (askedFor.length) {
+        add('again', 'again:asked', `${plural(askedFor.length, toSplit.length ? 'more pair' : 'pair')} who both asked to be together`,
+            `Auto-draft keeps these. ${askedFor.map(r => `${fullName(r.a)} and ${fullName(r.b)}, season ${r.seasons + 1} in a row`).join('; ')}.`);
+    }
 
     // ---- players ----
     const names = (players) => players.map(fullName).join(', ');
@@ -198,9 +241,13 @@ export function boardConcerns(playerPool, teams, buddyPickMap) {
     if (noPosition.length) add('players', 'players:position', `${plural(noPosition.length, 'player has', 'players have')} no position`, `Counted as forwards: ${names(noPosition)}.`);
     if (goalies.length) add('players', 'players:goalies', `${plural(goalies.length, 'goalie')} stayed in the pool`, `Goalies are not drafted: ${names(goalies)}.`);
 
-    oneSided.filter(r => !r.together).forEach(r => add(
-        'requests', `one:${r.key}`, `${fullName(r.from)} asked for ${fullName(r.to)}`, apart(r), { player: r.from.email }
-    ));
+    const streaks = teammateStreaks(history);
+    oneSided.filter(r => !r.together).forEach(r => {
+        const seasons = streaks.get(pairKey(r.from.email, r.to.email)) || 0;
+        add('requests', `one:${r.key}`, `${fullName(r.from)} asked for ${fullName(r.to)}`,
+            `${apart(r)}${seasons >= LONG_STREAK ? ` They were teammates the last ${seasons} seasons.` : ''}`,
+            { player: r.from.email }, true);
+    });
     // A name two players share is something to act on. The names of people who did not sign up
     // are not, and there can be a page of them, so together they make one line.
     unmatched.filter(u => u.name.endsWith(SHARED_NAME)).forEach(u => add(
@@ -226,7 +273,7 @@ export function boardConcerns(playerPool, teams, buddyPickMap) {
  *   isNew    - was not there when the auto-draft finished
  */
 export function recapItems(recap, playerPool, teams, buddyPickMap) {
-    const now = boardConcerns(playerPool, teams, buddyPickMap);
+    const now = boardConcerns(playerPool, teams, buddyPickMap, recap.history || []);
     const current = new Map(now.map(c => [c.id, c]));
     const original = new Set(recap.concerns.map(c => c.id));
     const items = [
