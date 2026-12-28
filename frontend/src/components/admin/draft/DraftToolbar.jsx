@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import HowToLink from '../howto/HowToLink';
 import {
     CARD_SIZE_STEPS, DENSITY_STEPS, GRID_ROSTERS, LAYOUT
 } from './draftLayout';
@@ -78,6 +79,7 @@ export default function DraftToolbar({
                 </span>
                 <span className="obi-draft-rule" />
                 <span className="obi-draft-season">{seasonName}</span>
+                <HowToLink topic="draft-night" />
             </div>
 
             {/* ---- find: one box, both jobs ---- */}

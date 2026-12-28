@@ -1,0 +1,37 @@
+{
+  "seconds": 138,
+  "steps": [
+    {
+      "name": "Open the board",
+      "at": 11.6
+    },
+    {
+      "name": "Share it",
+      "at": 21.1
+    },
+    {
+      "name": "Fill in ratings",
+      "at": 36.7
+    },
+    {
+      "name": "Place players",
+      "at": 54.9
+    },
+    {
+      "name": "Auto-draft",
+      "at": 74.1
+    },
+    {
+      "name": "Check the recap",
+      "at": 86.6
+    },
+    {
+      "name": "Make changes",
+      "at": 107.6
+    },
+    {
+      "name": "Finish",
+      "at": 119.4
+    }
+  ]
+}
