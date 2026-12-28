@@ -22,12 +22,12 @@ const UserManagement = () => {
 
     const [sortConfig, setSortConfig] = useState({ key: 'username', direction: 'ascending' });
 
-    // League filter. 'season' follows the admin top-bar picker and lists only that season's
-    // members (players, GMs and the league's staff appointments). 'all' lists every account:
-    // one login spans every league, and a new account has no membership until one is added.
+    // League filter. 'all' lists every account and is where the page opens: one login spans
+    // every league and season. 'season' follows the admin top-bar picker and lists only that
+    // season's members (players, GMs and the league's staff appointments).
     const { allSeasons, selectedSeasonId } = useSeason();
     const selectedSeason = allSeasons?.find(s => s.id === selectedSeasonId) || null;
-    const [leagueScope, setLeagueScope] = useState('season');
+    const [leagueScope, setLeagueScope] = useState('all');
     const membersOf = leagueScope === 'season' && selectedSeason ? selectedSeason.id : null;
     const loadSeq = useRef(0);
 
@@ -224,10 +224,10 @@ const UserManagement = () => {
                                     className="filter-select"
                                     title="Members of the season picked in the top bar, or every account"
                                 >
+                                    <option value="all">All leagues (every account)</option>
                                     {selectedSeason && (
                                         <option value="season">{selectedSeason.leagueCode} · {selectedSeason.name}</option>
                                     )}
-                                    <option value="all">All leagues (every account)</option>
                                 </select>
                             </div>
 

@@ -61,6 +61,7 @@ const userFields = (user) => {
 
 const UserModal = ({ user, isCreating, onClose }) => {
     const scrollerRef = useRef(null);
+    const membershipRef = useRef(null);
 
     const [availableRoles, setAvailableRoles] = useState(FALLBACK_ROLES);
     // Edit mode is seeded from the user on the FIRST render, not in an effect afterwards.
@@ -293,6 +294,7 @@ const UserModal = ({ user, isCreating, onClose }) => {
                 }
                 await api.updateUser(user.id, updateData);
                 await api.updateUserRoles(user.id, formData.roles);
+                await membershipRef.current?.save();
 
                 if (playerExpanded) {
                     await api.createPlayer(buildPlayerPayload(formData.email));
@@ -398,8 +400,8 @@ const UserModal = ({ user, isCreating, onClose }) => {
                         })}
                     </div>
 
-                    {!isCreating && user?.id && <MembershipEditor key={user.id} userId={user.id} />}
-                    {isCreating && <p>Create the account first, then assign session-specific league roles.</p>}
+                    {!isCreating && user?.id && <MembershipEditor ref={membershipRef} key={user.id} userId={user.id} disabled={loading} />}
+                    {isCreating && <p>Create the account first, then edit it to add league roles.</p>}
 
                     {isCreating ? (
                         <>

@@ -1,84 +1,144 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useImperativeHandle, useState } from 'react';
 import { useSeason } from '../contexts/SeasonContext';
 import { request, getTeams } from '../services/api';
-const roles = ['PLAYER', 'GOALIE', 'REF', 'SCOREKEEPER', 'GM', 'GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR'];
-export default function MembershipEditor({ userId }) {
+
+const LEAGUE_ROLES = [
+    ['LEAGUE_ADMIN', 'League admin (commissioner)'],
+    ['SCOREKEEPER', 'Scorekeeper'],
+    ['REF', 'Referee'],
+    ['GOALIE', 'Goalie'],
+    ['SCOREKEEPER_COORDINATOR', 'Scorekeeper coordinator'],
+    ['REF_COORDINATOR', 'Referee coordinator'],
+    ['GOALIE_COORDINATOR', 'Goalie coordinator']
+];
+const SEASON_ROLES = [['PLAYER', 'Player'], ['GM', 'GM'], ...LEAGUE_ROLES.slice(1)];
+const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+const flip = (list, value) => (list.includes(value) ? list.filter(x => x !== value) : [...list, value]);
+
+function Check({ label, checked, disabled, onToggle }) {
+    return (
+        <button type="button" className="um-check-row" role="checkbox" aria-checked={checked} disabled={disabled} onClick={onToggle}>
+            <span className={`um-checkbox${checked ? ' is-checked' : ''}`} aria-hidden="true">{checked ? '✓' : ''}</span>
+            <span className="um-check-label">{label}</span>
+        </button>
+    );
+}
+
+/**
+ * A person's league roles, which hold in every season, and what they are in one chosen season.
+ * It has no save button of its own: the window's Save Changes calls save() through the ref.
+ */
+export default function MembershipEditor({ userId, disabled, ref }) {
     const { seasons, catalog, selectedSeasonId } = useSeason();
+    const [leagues, setLeagues] = useState({});
     const [seasonId, setSeasonId] = useState(selectedSeasonId);
-    const [memberships, setMemberships] = useState([]);
-    const [localRoles, setLocalRoles] = useState([]);
-    const [leagueId, setLeagueId] = useState('');
-    const [appointments, setAppointments] = useState(null);
+    const [season, setSeason] = useState(null);
+    const [draft, setDraft] = useState(null);
+    const [error, setError] = useState('');
+
     useEffect(() => {
         let live = true;
-        setAppointments(null);
-        if (leagueId) request(`/users/${userId}/leagues/${leagueId}/roles`).then(data => {
-            if (live) setAppointments(data);
-        }).catch(e => { if (live) setMessage(e.message); });
+        catalog.forEach(({ id, code }) => {
+            request(`/users/${userId}/leagues/${id}/roles`)
+                .then(held => { if (live) setLeagues(all => ({ ...all, [id]: { saved: held, picked: held } })); })
+                .catch(() => { if (live) setError(`Could not load the ${code} League roles. Close this window and open it again.`); });
+        });
         return () => { live = false; };
-    }, [userId, leagueId]);
+    }, [userId, catalog]);
+
     useEffect(() => {
+        if (!seasonId) return undefined;
         let live = true;
-        setLocalRoles(null);
-        if (seasonId) request(`/users/${userId}/memberships/${seasonId}/roles`).then(data => {
-            if (live) setLocalRoles(data);
-        }).catch(e => { if (live) setMessage(e.message); });
+        Promise.all([
+            request(`/users/${userId}/memberships`),
+            request(`/users/${userId}/memberships/${seasonId}/roles`),
+            getTeams({ seasonId })
+        ]).then(([memberships, roles, teams]) => {
+            const { status = 'active', teamIds = [] } = memberships.find(m => m.seasonId === seasonId) || {};
+            if (live) setSeason({ id: seasonId, teams, held: { status, teamIds, roles } });
+        }).catch(() => { if (live) setError('Could not load that season. Close this window and open it again.'); });
         return () => { live = false; };
     }, [userId, seasonId]);
-    const [teams, setTeams] = useState([]);
-    const [draft, setDraft] = useState(null);
-    const [message, setMessage] = useState('');
-    const [busy, setBusy] = useState(false);
-    useEffect(() => { let live = true;
-        request(`/users/${userId}/memberships`).then(data => { if (live) setMemberships(data); }).catch(e => { if (live) setMessage(e.message); });
-        return () => { live = false; };
-    }, [userId]);
-    useEffect(() => { let live = true;
-        getTeams(seasonId).then(data => { if (live) setTeams(data); });
-        return () => { live = false; };
-    }, [seasonId]);
-    const current = draft || { status: 'active', teamIds: [], ...memberships.find(m => m.seasonId === seasonId), roles: localRoles || [] };
-    const toggle = (field, value) => setDraft({ ...current, [field]: current[field].includes(value) ? current[field].filter(x => x !== value) : [...current[field], value] });
-    const save = async () => {
-        setBusy(true); setMessage('');
-        try {
-            await request(`/users/${userId}/memberships/${seasonId}`, { method: 'PUT', body: JSON.stringify(current) });
-            setMemberships(await request(`/users/${userId}/memberships`)); setLocalRoles(current.roles); setDraft(null);
-            setMessage('League membership saved. Changes apply on the next request; refresh to update the member’s display.');
-        } catch (e) { setMessage(e.message); } finally { setBusy(false); }
-    };
-    return <fieldset style={{ padding: 16, margin: '20px 0', border: '1px solid #cbd5e1', borderRadius: 8 }}>
-        <legend>Session and league membership</legend>
-        <label>League session <select value={seasonId || ''} onChange={e => { setSeasonId(Number(e.target.value)); setDraft(null); setMessage(''); }}>
-            {seasons.map(s => <option key={s.id} value={s.id}>{s.sessionName || s.name} · {s.leagueCode}</option>)}
-        </select></label>
-        <label style={{ display: 'block', margin: '12px 0' }}>Status <select value={current.status} onChange={e => setDraft({ ...current, status: e.target.value })}>
-            <option value="active">Active member</option><option value="inactive">Inactive member</option>
-        </select></label>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>{roles.map(role => <label key={role}>
-            <input type="checkbox" checked={current.roles.includes(role)} onChange={() => toggle('roles', role)} /> {role.toLowerCase().replaceAll('_', ' ')}
-        </label>)}</div>
-        <p>Team assignments for this league session</p>
-        {teams.map(t => <label key={t.id} style={{ display: 'block' }}><input type="checkbox" checked={current.teamIds.includes(t.id)} onChange={() => toggle('teamIds', t.id)} /> {t.name}</label>)}
-        <button type="button" disabled={busy || !seasonId || !localRoles} onClick={save} style={{ marginTop: 14 }}>Save league membership</button>
-        <fieldset><legend>Continuing league appointments</legend>
-            <label>League <select value={leagueId} onChange={e => setLeagueId(e.target.value)}>
-                <option value="">Select league</option>
-                {catalog.map(l => <option key={l.id} value={l.id}>{l.code}</option>)}
-            </select></label>
-            {appointments && <div>{['LEAGUE_ADMIN', ...roles.filter(r => !['PLAYER','GM'].includes(r))]
-                .filter(r => catalog.find(l => String(l.id) === leagueId)?.code !== 'B' || !r.startsWith('REF'))
-                .map(r => <label key={r}><input type="checkbox" checked={appointments.includes(r)}
-                    onChange={() => setAppointments(appointments.includes(r) ? appointments.filter(v => v !== r) : [...appointments,r])} />
-                    {r.toLowerCase().replaceAll('_',' ')} </label>)}</div>}
-            <button type="button" disabled={!appointments || busy} onClick={async () => {
-                setBusy(true);
-                try {
-                    await request(`/users/${userId}/leagues/${leagueId}/roles`, { method:'PUT', body:JSON.stringify(appointments) });
-                    setMessage('League appointments saved.');
-                } catch (e) { setMessage(e.message); } finally { setBusy(false); }
-            }}>Save league appointments</button>
-        </fieldset>
-        {message && <p role="status">{message}</p>}
-    </fieldset>;
+
+    useImperativeHandle(ref, () => ({
+        async save() {
+            for (const [id, { saved, picked }] of Object.entries(leagues)) {
+                if (sameSet(saved, picked)) continue;
+                await request(`/users/${userId}/leagues/${id}/roles`, { method: 'PUT', body: JSON.stringify(picked) });
+                setLeagues(all => ({ ...all, [id]: { saved: picked, picked } }));
+            }
+            if (draft) {
+                await request(`/users/${userId}/memberships/${seasonId}`, { method: 'PUT', body: JSON.stringify(draft) });
+                setDraft(null);
+            }
+        }
+    }), [leagues, draft, userId, seasonId]);
+
+    const loaded = season?.id === seasonId ? season : null;
+    const shown = draft || loaded?.held;
+
+    return (
+        <>
+            <div className="um-roles-head">
+                <span className="um-label" style={{ marginBottom: 0 }}>League roles</span>
+                <span className="um-roles-count">These hold in every season</span>
+            </div>
+            {error && <div className="um-league-error" role="alert">{error}</div>}
+            {catalog.map(({ id, code }) => (
+                <div key={id} className="um-league" role="group" aria-label={`${code} League roles`}>
+                    <div className="um-league-name">{code} League</div>
+                    {leagues[id] ? (
+                        <div className="um-league-roles">
+                            {/* B League's referees are not run through this site. */}
+                            {LEAGUE_ROLES.filter(([role]) => code !== 'B' || !role.startsWith('REF')).map(([role, label]) => (
+                                <Check
+                                    key={role} label={label} disabled={disabled} checked={leagues[id].picked.includes(role)}
+                                    onToggle={() => setLeagues(all => ({ ...all, [id]: { ...all[id], picked: flip(all[id].picked, role) } }))}
+                                />
+                            ))}
+                        </div>
+                    ) : <span className="um-roles-count">Loading…</span>}
+                </div>
+            ))}
+
+            <details className="um-season">
+                <summary>One season only: teams, player and GM</summary>
+                <label className="um-label" htmlFor="um-memberSeason">Season</label>
+                <select
+                    id="um-memberSeason" className="um-select" value={seasonId || ''} disabled={disabled || Boolean(draft)}
+                    onChange={e => setSeasonId(Number(e.target.value))}
+                >
+                    {seasons.map(s => <option key={s.id} value={s.id}>{s.sessionName || s.name} · {s.leagueCode}</option>)}
+                </select>
+                {draft && <p className="um-roles-count">Save these changes before you pick another season.</p>}
+                {shown ? (
+                    <>
+                        <div className="um-league-roles">
+                            <Check
+                                label="Active member" disabled={disabled} checked={shown.status === 'active'}
+                                onToggle={() => setDraft({ ...shown, status: shown.status === 'active' ? 'inactive' : 'active' })}
+                            />
+                            {SEASON_ROLES.map(([role, label]) => (
+                                <Check
+                                    key={role} label={label} disabled={disabled} checked={shown.roles.includes(role)}
+                                    onToggle={() => setDraft({ ...shown, roles: flip(shown.roles, role) })}
+                                />
+                            ))}
+                        </div>
+                        <div className="um-label">Teams in this season</div>
+                        {loaded?.teams.length ? (
+                            <div className="um-league-roles">
+                                {loaded.teams.map(t => (
+                                    <Check
+                                        key={t.id} label={t.name} disabled={disabled} checked={shown.teamIds.includes(t.id)}
+                                        onToggle={() => setDraft({ ...shown, teamIds: flip(shown.teamIds, t.id) })}
+                                    />
+                                ))}
+                            </div>
+                        ) : <span className="um-roles-count">No teams yet</span>}
+                    </>
+                ) : <span className="um-roles-count">Loading…</span>}
+            </details>
+        </>
+    );
 }
