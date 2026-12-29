@@ -481,3 +481,32 @@
     height: 100%;
     background: var(--obi-accent);
 }
+
+/* ── Narrow screens ──
+   The table is wider than the screen here and scrolls sideways, which left the ratings out of sight
+   past the right edge. They come right after the name instead, and the rest is what scrolls. */
+@media (max-width: 1040px) {
+    /* The other columns plus 130px for the name. A longer name wraps, so the ratings stay put. */
+    .gm-roster-scroll { min-width: 928px; }
+    .gm-roster .gm-col { flex: none; order: 3; }
+    .gm-roster .gm-col-jersey { order: 0; }
+    .gm-roster .gm-col-player { flex: 1; order: 1; overflow-wrap: anywhere; }
+    .gm-roster .gm-col-skill { order: 2; margin-right: 8px; }
+}
+
+@media (max-width: 480px) {
+    .gm-roster-scroll { min-width: 774px; }
+
+    .gm-roster-head,
+    .gm-roster-row {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .gm-roster .gm-col-jersey { width: 62px; gap: 4px; }
+    .gm-jersey-input { width: 48px; padding: 7px 4px; }
+    .gm-roster .gm-col-player { min-width: 92px; padding-left: 2px; }
+    .gm-roster-row .gm-col-player { font-size: 15px; line-height: 1.15; }
+    .gm-roster .gm-col-skill { width: 126px; gap: 6px; }
+    .gm-skill-meter { width: 54px; }
+}

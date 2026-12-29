@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assignedLeagueCodes, defaultLeagueOrder, defaultSeason, leaguePriority, membershipLeagueCode, preferredSeason,
-    canOpenAdminTool, publicScope, scopedUser, seasonForLeague } from '../src/utils/leagueSelection.js';
+    canOpenAdminTool, publicScope, rememberedSeason, scopedUser, seasonForLeague } from '../src/utils/leagueSelection.js';
 const seasons = [
     { id: 1, sessionId: 1, leagueCode: 'C', startDate: '2026-11-01', isActive: true },
     { id: 2, sessionId: 1, leagueCode: 'D', startDate: '2026-11-01', isActive: true },
@@ -137,4 +137,12 @@ test('a commissioner can always reach the draft, and the rest only in their own 
     assert.equal(canOpenAdminTool({ roles: ['USER'], commissions: [] }, 'draft-skate'), false);
     assert.equal(canOpenAdminTool({ roles: ['ADMIN'] }, 'users'), true);
     assert.equal(canOpenAdminTool(null, 'draft'), false);
+});
+test('a season kept from an earlier visit is let go once it is over', () => {
+    const list = [{ id: 1, status: 'completed' }, { id: 2, status: 'active' }];
+    assert.equal(rememberedSeason(list, { saved: '2' }).id, 2);
+    assert.equal(rememberedSeason(list, { saved: '1' }), null);
+    // Opened on purpose in this tab, so a reload keeps it.
+    assert.equal(rememberedSeason(list, { tab: '1', saved: '2' }).id, 1);
+    assert.equal(rememberedSeason(list, { tab: null, saved: null }), null);
 });

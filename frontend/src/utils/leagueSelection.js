@@ -35,6 +35,17 @@ export function defaultSeason(seasons, memberships = [], preferredCode = null) {
         || preferredSeason(seasons, memberships);
 }
 
+/**
+ * The season somebody was working in before. `saved` lasts between visits, but only until that season
+ * is over: after a draft everyone belongs in the new season, above all its new GMs. A finished season
+ * they opened on purpose is `tab`, which lasts as long as the browser tab.
+ */
+export function rememberedSeason(seasons, { tab, saved }) {
+    return seasons.find(s => s.id === Number(tab))
+        || seasons.find(s => s.id === Number(saved) && s.status !== 'completed')
+        || null;
+}
+
 /*
  * What the public pages show. `pick` is the visitor's own choice: `league` (a league code; a season
  * id stored by the first multi-league release also counts as its league) and optionally `seasonId`

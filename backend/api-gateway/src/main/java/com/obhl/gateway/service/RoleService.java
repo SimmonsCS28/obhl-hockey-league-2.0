@@ -25,6 +25,9 @@ public class RoleService {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private MembershipService memberships;
+
     /**
      * Get all roles with user counts
      */
@@ -156,9 +159,10 @@ public class RoleService {
         dto.setCreatedAt(role.getCreatedAt());
         dto.setUpdatedAt(role.getUpdatedAt());
 
-        // Get user count for this role
-        Long userCount = userRepository.countByRole(role.getName());
-        dto.setUserCount(userCount.intValue());
+        // Get user count for this role. An account never stores GM; it follows the season rosters.
+        dto.setUserCount("GM".equals(role.getName())
+                ? memberships.currentGms().size()
+                : userRepository.countByRole(role.getName()).intValue());
 
         return dto;
     }

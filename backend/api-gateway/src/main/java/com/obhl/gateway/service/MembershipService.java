@@ -113,6 +113,17 @@ JOIN users u ON u.id=p.user_id WHERE r.season_id=? AND u.is_active AND (?::text 
                 role);
     }
 
+    /** The accounts that are a GM now, in any league. A finished season does not count. */
+    public Set<Long> currentGms() {
+        return new HashSet<>(
+                jdbc.queryForList(
+                        """
+SELECT p.user_id FROM competition_roles r JOIN people p ON p.id=r.person_id JOIN seasons s ON s.id=r.season_id
+WHERE r.role_code='GM' AND s.type='LEAGUE' AND p.user_id IS NOT NULL
+""",
+                        Long.class));
+    }
+
     public long leagueForSeason(long seasonId) {
         return jdbc.queryForObject(
                 "SELECT league_definition_id FROM seasons WHERE id=?", Long.class, seasonId);
@@ -242,8 +253,8 @@ SELECT EXISTS (SELECT FROM teams t CROSS JOIN LATERAL obhl_roles_for(?,t.season_
                         """
 SELECT EXISTS(SELECT 1 FROM membership_teams mt JOIN league_memberships m ON m.id=mt.membership_id
 JOIN people p ON p.id=m.person_id JOIN users u ON u.id=p.user_id
-JOIN membership_roles r ON r.membership_id=m.id AND r.role_code='GM'
-WHERE u.username=? AND u.is_active AND m.status='active' AND mt.team_id=? AND mt.assignment_role='GM')
+JOIN competition_roles r ON r.person_id=m.person_id AND r.season_id=m.season_id AND r.role_code='GM'
+WHERE u.username=? AND u.is_active AND mt.team_id=? AND mt.assignment_role='GM')
 """,
                         Boolean.class,
                         username,

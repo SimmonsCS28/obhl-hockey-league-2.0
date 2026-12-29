@@ -1,4 +1,4 @@
--- Run on the fictional multi-league fixture after migrations through 078.
+-- Run on the fictional multi-league fixture after migrations through 086.
 \set ON_ERROR_STOP on
 BEGIN;
 DO $$
@@ -52,6 +52,14 @@ BEGIN
     IF NOT EXISTS (SELECT FROM membership_teams mt JOIN league_memberships m ON m.id=mt.membership_id
         WHERE m.person_id=person AND m.season_id=c AND mt.team_id=roster_team AND mt.assignment_role='GM')
         THEN RAISE EXCEPTION 'Drafted GM missing team grant'; END IF;
+    UPDATE seasons SET status='completed' WHERE id=c;
+    IF EXISTS (SELECT FROM obhl_roles_for('demo.c',c) WHERE role_code='GM')
+        THEN RAISE EXCEPTION 'Finished season kept its GM access'; END IF;
+    IF NOT EXISTS (SELECT FROM obhl_roles_for('demo.c',c) WHERE role_code='PLAYER')
+        THEN RAISE EXCEPTION 'Finished season lost its players'; END IF;
+    UPDATE seasons SET status='active' WHERE id=c;
+    IF NOT EXISTS (SELECT FROM obhl_roles_for('demo.c',c) WHERE role_code='GM')
+        THEN RAISE EXCEPTION 'Reopened season did not restore its GM'; END IF;
     INSERT INTO player_profiles(email_lower,created_at,updated_at,use_photo_avatar) SELECT email_lower,now(),now(),false FROM people WHERE id=person ON CONFLICT DO NOTHING;
     UPDATE users SET email='changed-fixture@example.test' WHERE id=account;
     IF NOT EXISTS (SELECT FROM players WHERE id=registration AND email='changed-fixture@example.test' AND person_id=person)
