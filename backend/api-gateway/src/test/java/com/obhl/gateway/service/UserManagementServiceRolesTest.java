@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.HashSet;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.obhl.gateway.dto.CreateUserRequest;
 import com.obhl.gateway.dto.UpdateUserRequest;
+import com.obhl.gateway.dto.UserDTO;
 import com.obhl.gateway.model.Role;
 import com.obhl.gateway.model.User;
 import com.obhl.gateway.repository.RoleRepository;
@@ -43,6 +45,7 @@ class UserManagementServiceRolesTest {
     @Mock private UserRepository userRepository;
     @Mock private RoleRepository roleRepository;
     @Mock private PasswordEncoder passwordEncoder;
+    @Mock private MembershipService memberships;
     @InjectMocks private UserManagementService service;
 
     @BeforeEach
@@ -169,6 +172,53 @@ class UserManagementServiceRolesTest {
         assertRefused(() -> service.createUser(request));
 
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void aFormerGmIsNoLongerShownAsOne() {
+        account("GM", "USER", "GM");
+
+        UserDTO shown = service.getUserById(7L);
+
+        assertEquals(Set.of("USER"), shown.getRoles());
+        assertEquals("USER", shown.getRole());
+    }
+
+    @Test
+    void aNewGmIsShownWithoutARoleBeingAdded() {
+        account("REF", "USER", "REF");
+        when(memberships.currentGms()).thenReturn(Set.of(7L));
+
+        assertEquals(Set.of("USER", "REF", "GM"), service.getUserById(7L).getRoles());
+
+        account("REF");
+        assertEquals(Set.of("REF", "GM"), service.getUserById(7L).getRoles());
+    }
+
+    @Test
+    void savingAGmKeepsTheirOtherRolesAndStoresNoGm() {
+        User user = account("USER", "USER", "REF");
+        when(memberships.currentGms()).thenReturn(Set.of(7L));
+
+        UserDTO saved = service.updateUserRoles(7L, List.of("USER", "REF", "GM"));
+
+        assertEquals(Set.of("USER", "REF"), names(user));
+        assertEquals(Set.of("USER", "REF", "GM"), saved.getRoles());
+
+        UpdateUserRequest request = new UpdateUserRequest();
+        request.setRoles(Set.of("USER", "REF", "GM"));
+        service.updateUser(7L, request);
+        assertEquals(Set.of("USER", "REF"), names(user));
+    }
+
+    @Test
+    void savingAFormerGmDropsTheOldRole() {
+        User user = account("GM", "USER", "GM");
+
+        service.updateUserRoles(7L, List.of("USER"));
+
+        assertEquals(Set.of("USER"), names(user));
+        assertEquals("USER", user.getRole());
     }
 
     /** Account 7, with this value in the old single-role column and these roles in user_roles. */

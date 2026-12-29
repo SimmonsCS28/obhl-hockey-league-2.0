@@ -50,6 +50,9 @@ public class UserManagementService {
     @Autowired
     private com.obhl.gateway.repository.SeasonGoalieRepository seasonGoalieRepository;
 
+    @Autowired
+    private MembershipService memberships;
+
     @org.springframework.beans.factory.annotation.Value("${app.frontend.url:https://oldbuzzardhockey.com}")
     private String frontendUrl;
 
@@ -59,9 +62,10 @@ public class UserManagementService {
      * Get all active users
      */
     public List<UserDTO> getAllUsers() {
+        Set<Long> gms = memberships.currentGms();
         return userRepository.findByIsActive(true)
                 .stream()
-                .map(this::convertToDTO)
+                .map(user -> convertToDTO(user, gms))
                 .collect(Collectors.toList());
     }
 
@@ -92,6 +96,12 @@ public class UserManagementService {
     /** The only roles that can be granted site-wide. Staff roles are granted within a league. */
     private static final Set<String> ACCOUNT_ROLES = Set.of("ADMIN", "USER");
 
+    /**
+     * Never stored on an account: the draft and the team pages decide who a GM is, one season at a
+     * time. Accounts from before the multi-league change may still have it, where it means nothing.
+     */
+    private static final String GM = "GM";
+
     /** The width of the deprecated users.role column. SCOREKEEPER_COORDINATOR does not fit in it. */
     private static final int LEGACY_ROLE_LENGTH = 20;
 
@@ -111,6 +121,11 @@ public class UserManagementService {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Assign staff roles within a league");
         }
+    }
+
+    /** The roles to store. The edit form was shown whether somebody is a GM, and sends that back. */
+    private static List<String> withoutGm(java.util.Collection<String> roleNames) {
+        return roleNames.stream().filter(name -> !GM.equals(name)).toList();
     }
 
     /** Every role the account has, including one that is only in the deprecated single-role column. */
@@ -207,7 +222,8 @@ public class UserManagementService {
         }
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
-        validateAccountRoles(request.getRoles(), request.getRole(), heldRoles(user));
+        List<String> roleNames = request.getRoles() == null ? null : withoutGm(request.getRoles());
+        validateAccountRoles(roleNames, request.getRole(), heldRoles(user));
 
         // Update fields if provided
         if (request.getUsername() != null && !request.getUsername().isBlank()) {
@@ -233,9 +249,9 @@ public class UserManagementService {
             user.setEmail(newEmail);
         }
 
-        if (request.getRoles() != null) {
+        if (roleNames != null) {
             Set<Role> roles = new HashSet<>();
-            for (String roleName : request.getRoles()) {
+            for (String roleName : roleNames) {
                 Role role = roleRepository.findByName(roleName)
                         .orElseThrow(() -> new RuntimeException("Role not found: " + roleName));
                 roles.add(role);
@@ -243,7 +259,7 @@ public class UserManagementService {
             user.setRoles(roles);
             // BACKWARD COMPATIBILITY
             if (!roles.isEmpty()) {
-                user.setRole(legacyRoleFor(user, request.getRoles()));
+                user.setRole(legacyRoleFor(user, roleNames));
             }
         } else if (request.getRole() != null && ACCOUNT_ROLES.contains(request.getRole())) {
             // A staff role here is one the account already has, so there is nothing to change.
@@ -295,15 +311,16 @@ public class UserManagementService {
      * Update user roles
      */
     @Transactional
-    public UserDTO updateUserRoles(Long id, List<String> roleNames) {
+    public UserDTO updateUserRoles(Long id, List<String> requested) {
         if (id == null) {
             throw new RuntimeException("User ID cannot be null");
         }
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+        List<String> roleNames = requested == null ? List.of() : withoutGm(requested);
         validateAccountRoles(roleNames, null, heldRoles(user));
 
-        if (roleNames == null || roleNames.isEmpty()) {
+        if (roleNames.isEmpty()) {
             throw new RuntimeException("At least one role must be specified");
         }
 
@@ -954,18 +971,32 @@ public class UserManagementService {
         }
     }
 
-    /**
-     * Convert User entity to UserDTO (without password)
-     */
     private UserDTO convertToDTO(User user) {
+        return convertToDTO(user, memberships.currentGms());
+    }
+
+    /**
+     * Convert User entity to UserDTO (without password). GM is listed for whoever is one now.
+     */
+    private UserDTO convertToDTO(User user, Set<Long> gms) {
+        String oldRole = GM.equals(user.getRole()) ? "USER" : user.getRole();
+        Set<String> roles = user.getRoles().stream().map(Role::getName)
+                .filter(name -> !GM.equals(name)).collect(Collectors.toCollection(HashSet::new));
+        if (gms.contains(user.getId())) {
+            // A role that is only in the old column is read when there are no others, so keep it in view.
+            if (roles.isEmpty()) {
+                roles.add(oldRole == null ? "USER" : oldRole);
+            }
+            roles.add(GM);
+        }
         UserDTO dto = new UserDTO();
         dto.setId(user.getId());
         dto.setUsername(user.getUsername());
         dto.setEmail(user.getEmail());
         dto.setFirstName(user.getFirstName());
         dto.setLastName(user.getLastName());
-        dto.setRole(user.getRole());
-        dto.setRoles(user.getRoles().stream().map(Role::getName).collect(Collectors.toSet()));
+        dto.setRole(oldRole);
+        dto.setRoles(roles);
         dto.setTeamId(user.getTeamId());
         dto.setIsActive(user.getIsActive());
         dto.setMustChangePassword(user.getMustChangePassword());

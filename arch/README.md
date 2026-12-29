@@ -148,7 +148,7 @@ A unique constraint permits one membership per person and competition. Team assi
 | `people` | Stable person ID across registrations and years. Optional unique account link; historical participants need not have a login. Normalized email helps initial matching, but is not the durable ID. |
 | `league_memberships` | Unique `(person_id, season_id)`, active/inactive status. A member can have several rows in a session and different rows next session. |
 | `league_roles` | Ongoing goalie, referee, scorekeeper, coordinator and commissioner appointments. They apply to future competitions and tournaments hosted by the same league. An inactive membership suspends access in that competition. |
-| `membership_roles` | PLAYER, GOALIE, REF, SCOREKEEPER, GM and the three coordinator roles, each scoped to a membership. ADMIN remains an account-wide role. REFEREE is normalized to REF. |
+| `membership_roles` | PLAYER, GOALIE, REF, SCOREKEEPER, GM and the three coordinator roles, each scoped to a membership. ADMIN remains an account-wide role. REFEREE is normalized to REF. GM follows the roster and never needs granting by hand. It stops giving access once the season is completed, which finalizing the league's next draft does (086). |
 | `membership_teams` | PLAYER/GM team assignments; database trigger requires the same competition as the membership. |
 | `players` | Existing registration/roster rows, now linked to a stable person. One row per person/competition. Position remains on the registration, so the same person can be a C forward and D goalie. |
 | `membership_audit` | Initial backfill and subsequent administrator changes, including actor and before/after role/team/status values. |
@@ -232,6 +232,7 @@ Run `scripts/local/seed-multi-league.sh` after applying the numbered migrations 
 
 - Apply the migration to a restored local database; verify existing IDs and historical data.
 - `psql -v ON_ERROR_STOP=1 -f database/tests/multi_league.sql` against the isolated fixture. All test changes roll back.
+- `python3 scripts/local/check-gm-access.py` finalizes a draft and checks that the new GM gains access and the former GM loses it. It creates a season, so run it last, once per database.
 - `python3 scripts/local/check-multi-league.py` tests six logins, membership arrays, C/D dashboards/teams/schedules, and server-side coordinator/staff isolation.
 - Frontend: `npm test`, `npm run lint`, `npm run build`.
 - Backend services: `./gradlew test bootJar`. The API gateway deployment `.dockerignore` excludes tests, so a Docker build reporting `test NO-SOURCE` is not a test run. Copy or mount test sources into the test runner explicitly.

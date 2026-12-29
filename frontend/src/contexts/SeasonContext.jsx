@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getSeasons, request, setRequestSeason } from '../services/api';
 import { useAuth, ScopedAuthProvider } from './AuthContext';
-import { assignedLeagueCodes, defaultSeason, leaguePriority, publicScope, scopedUser } from '../utils/leagueSelection';
+import { assignedLeagueCodes, defaultSeason, leaguePriority, publicScope, rememberedSeason, scopedUser } from '../utils/leagueSelection';
 
 const SeasonContext = createContext(null);
 
@@ -99,9 +99,11 @@ export function SeasonProvider({ children }) {
     const assignedCodes = assignedLeagueCodes(availableMemberships);
     const browseAll = browseOwner === owner;
     const allowed = s => !assignedCodes.length || assignedCodes.includes(s.leagueCode);
-    const saved = readStore(localStorage, `obhl.workScope.${owner}`);
+    const workKey = `obhl.workScope.${owner}`;
+    const remembered = rememberedSeason(seasons.filter(allowed),
+        { tab: readStore(sessionStorage, workKey), saved: readStore(localStorage, workKey) });
     const explicitSeason = selection?.owner === owner && allSeasons.find(s => s.id === selection.id);
-    const selectedSeasonId = explicitSeason?.id || seasons.find(s => s.id === Number(saved) && allowed(s))?.id
+    const selectedSeasonId = explicitSeason?.id || remembered?.id
         || defaultSeason(seasons.filter(allowed), availableMemberships, preferredCode)?.id || null;
     // Public pages: a league with no seasons yet is still a valid choice. Operational screens need a real competition.
     const publicCodes = assignedCodes.length && !browseAll ? assignedCodes : leaguePriority;
@@ -116,10 +118,12 @@ export function SeasonProvider({ children }) {
     setRequestSeason(selectedSeasonId);
     const setSelectedSeasonId = useCallback(id => {
         const numericId = Number(id);
+        const finished = allSeasons.find(s => s.id === numericId)?.status === 'completed';
         setRequestSeason(numericId);
-        localStorage.setItem(`obhl.workScope.${owner}`, String(numericId));
+        writeStore(sessionStorage, workKey, finished ? numericId : null);
+        if (!finished) writeStore(localStorage, workKey, numericId);
         setSelection({ owner, id: numericId });
-    }, [owner]);
+    }, [owner, workKey, allSeasons]);
     const selectedSeason = allSeasons.find(s => s.id === selectedSeasonId) || null;
     const effectiveUser = user && {
         ...scopedUser(user, availableMemberships, selectedSeasonId), commissions: membershipOwner === owner ? commissions : []
