@@ -21,6 +21,7 @@ The skate ends by itself when that league's next draft is finalized. Its links s
 - Ratings are matched to the draft's registration file by email and name together, then by email, then by name for new players only. Somebody a GM added has no email, so they are matched by name alone, even when they signed up as returning: being at the skate is what makes them new. Their skate rating replaces any rating they had, and the review shows the old one next to it. Two people in the file with that name are left unmatched. The wizard names anybody who was rated but isn't in the file.
 - Import before the board is created. After that, rate players on the board.
 - Jerseys are never written to the draft. A GM's page never shows emails, averages or other GMs.
+- Ages come from a birth date column in the registration file (Birth Date, Date of Birth, DOB, Birthday, or an Age column), and otherwise from the birth date on the player's profile, matched by email. DaySmart's "Date" column is when they signed up and is never read as a birth date. Only the age is kept or shown, never the birth date.
 - Whoever has a GM's own link can change that GM's ratings, so the page asks "Are you …?" on a new device. **Copy their link** is for a GM who lost their page.
 
 ## Deploying

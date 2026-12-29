@@ -16,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.obhl.league.service.DraftRefusedException;
 import com.obhl.league.service.ExcelParserService;
 import com.obhl.league.service.LeagueReferees;
+import com.obhl.league.service.ProfileAges;
 
 import lombok.RequiredArgsConstructor;
 
@@ -27,12 +28,14 @@ public class ImportController {
 
     private final ExcelParserService excelParserService;
     private final LeagueReferees leagueReferees;
+    private final ProfileAges profileAges;
 
     @PostMapping("/registration")
     public ResponseEntity<?> importRegistrationFile(
             @RequestParam("file") MultipartFile file, @RequestParam Long leagueId) {
         try {
             List<Map<String, Object>> players = excelParserService.parseRegistrationFile(file, leagueReferees.of(leagueId));
+            profileAges.fillIn(players);
             return ResponseEntity.ok(players);
         } catch (IOException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
