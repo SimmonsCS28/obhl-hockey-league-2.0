@@ -1,8 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Old Buzzard Hockey League app icon</title>
+  <!-- Each named view exports a 1024 × 1024 PNG. The default view is the iPhone icon. -->
+  <view id="icon" viewBox="0 0 1024 1024"/>
+  <view id="icon-foreground" viewBox="1024 0 1024 1024"/>
+  <view id="icon-monochrome" viewBox="2048 0 1024 1024"/>
+  <defs>
+    <symbol id="badge" viewBox="0 0 1700 2033">
+      <image width="1700" height="2033" xlink:href="../scripts/how-to-videos/obhl-logo.png"/>
+    </symbol>
+    <!-- The complete crest, including the ends of the stick, fits the adaptive icon safe circle. -->
+    <g id="adaptive-badge">
+      <use xlink:href="#badge" x="245" y="240" width="534" height="534"/>
+    </g>
+    <!-- Keep the face, lettering and ink outlines legible when Android applies a single theme color. -->
+    <filter id="themed-contrast" color-interpolation-filters="sRGB">
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer>
+        <feFuncR type="linear" slope="3.2" intercept="-0.65"/>
+        <feFuncG type="linear" slope="3.2" intercept="-0.65"/>
+        <feFuncB type="linear" slope="3.2" intercept="-0.65"/>
+      </feComponentTransfer>
+    </filter>
+    <mask id="themed-badge" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <use xlink:href="#adaptive-badge" filter="url(#themed-contrast)"/>
+    </mask>
+  </defs>
   <rect width="1024" height="1024" fill="#10151b"/>
-  <g transform="translate(512 512) rotate(-9)">
-    <path d="M-290 -188H290" stroke="#f34d55" stroke-width="30"/>
-    <path d="M-290 188H290" stroke="#F6A91C" stroke-width="30"/>
-    <text y="103" text-anchor="middle" font-family="Impact, sans-serif" font-size="260" fill="#fff" textLength="580" lengthAdjust="spacingAndGlyphs">OBHL</text>
+  <use xlink:href="#badge" x="68" y="47" width="888" height="888"/>
+  <use x="1024" xlink:href="#adaptive-badge"/>
+  <g transform="translate(2048)">
+    <rect width="1024" height="1024" fill="white" mask="url(#themed-badge)"/>
   </g>
 </svg>
