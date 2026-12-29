@@ -4,7 +4,7 @@ import draftSkateApi from '../../../services/draftSkateApi';
 import leagueDraftApi from '../../../services/leagueDraftApi';
 import { copyText } from '../../../utils/copyText';
 import { TEAM_COLOR_NAMES } from './draftLayout';
-import { count, fullName, listOf } from './draftSetup';
+import { count, fullName, listOf, REGISTRATION_FILE_TYPES } from './draftSetup';
 import { here, savedSay, sharedJerseys, whyNot, withPending } from './draftSkate';
 import HowToLink from '../howto/HowToLink';
 import DraftModal from './DraftModal';
@@ -101,7 +101,7 @@ function LeagueSkate({ league, ask, onOther }) {
                 <span className="obi-setup-saved" role="status">{skate ? savedSay(pending, error) : ''}</span>
             </div>
             <div className="obi-setup-page">
-                <input ref={inputRef} type="file" accept=".csv,.xlsx" hidden onChange={(e) => { addFile(e.target.files[0]); e.target.value = ''; }} />
+                <input ref={inputRef} type="file" accept={REGISTRATION_FILE_TYPES} hidden onChange={(e) => { addFile(e.target.files[0]); e.target.value = ''; }} />
                 {error && <Notice kind="stop" flag={error.stays || skate ? 'That didn’t work' : 'That didn’t load'}>{whyNot(error)}</Notice>}
                 {skate === undefined && !error && <p>Looking for a draft skate…</p>}
                 {skate === null && (

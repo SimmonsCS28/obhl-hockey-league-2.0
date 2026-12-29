@@ -5,7 +5,7 @@ import draftSkateApi from '../../../services/draftSkateApi';
 import leagueDraftApi from '../../../services/leagueDraftApi';
 import { TEAM_COLORS, TEAM_COLOR_NAMES } from './draftLayout';
 import {
-    MAX_TEAMS, MIN_TEAMS, STEPS, buddyRequests, count, draftTitle, fileChange, fileSummary, findProblems, firstBlocked,
+    MAX_TEAMS, MIN_TEAMS, REGISTRATION_FILE_TYPES, STEPS, buddyRequests, count, draftTitle, fileChange, fileSummary, findProblems, firstBlocked,
     newSetup, openBuddies, signedUp, standing, toBoard, toSetupPayload, withFile, withPeople, withTeamCount
 } from './draftSetup';
 import { SAVE_STATES, saveStatusLabel, useAutoSave } from './useAutoSave';
@@ -636,7 +636,7 @@ function RegistrationStep({ setup, update, skate }) {
                 Use the DaySmart download exactly as it comes. Ratings are filled in from each player’s last season, and referees from
                 their role on this site.
             </p>
-            <input ref={inputRef} type="file" accept=".csv,.xlsx" hidden onChange={(e) => { add(e.target.files[0]); e.target.value = ''; }} />
+            <input ref={inputRef} type="file" accept={REGISTRATION_FILE_TYPES} hidden onChange={(e) => { add(e.target.files[0]); e.target.value = ''; }} />
 
             {error && (
                 <Notice kind="stop" flag="That file didn’t work" title={error}
