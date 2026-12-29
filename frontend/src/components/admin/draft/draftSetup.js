@@ -17,6 +17,18 @@ export const STEPS = [
 ];
 
 export const RATINGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+/**
+ * What the registration file pickers offer. Phones filter by file type, not by name, and a
+ * downloaded CSV is often filed as one of these other types, which hid it on Android. The server
+ * tells CSV from Excel by what is inside, so a wider list here lets nothing wrong through.
+ */
+export const REGISTRATION_FILE_TYPES = [
+    '.csv', '.xlsx',
+    'text/csv', 'text/comma-separated-values', 'application/csv', 'text/plain',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+].join(',');
+
 export const MIN_TEAMS = 2;
 export const MAX_TEAMS = 14;
 /** A GM with no team picked yet. They get one at random when the board is made. */

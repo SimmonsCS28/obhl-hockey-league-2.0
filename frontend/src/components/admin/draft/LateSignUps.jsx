@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 
 import DraftService from '../../../services/DraftService';
-import { findLate, fullName } from './draftSetup';
+import { findLate, fullName, REGISTRATION_FILE_TYPES } from './draftSetup';
 import DraftModal from './DraftModal';
 import { Notice } from './DraftSetupParts';
 
@@ -39,7 +39,7 @@ export default function LateSignUps({ leagueId, inDraft, onAdd, onClose }) {
             </>}
         >
             <p style={{ marginTop: 0 }}>Download the registration from DaySmart again and choose it here. Only people who are not in this draft yet are added. Teams stay as they are.</p>
-            <input ref={inputRef} type="file" accept=".csv,.xlsx" hidden onChange={(e) => { read(e.target.files[0]); e.target.value = ''; }} />
+            <input ref={inputRef} type="file" accept={REGISTRATION_FILE_TYPES} hidden onChange={(e) => { read(e.target.files[0]); e.target.value = ''; }} />
             <button type="button" className="obi-draft-btn" disabled={loading} onClick={() => inputRef.current.click()} style={{ marginBottom: 14 }}>
                 {loading ? 'Reading…' : late ? 'Choose another file' : 'Choose file'}
             </button>
