@@ -35,10 +35,15 @@ public class DraftSkateService {
     private static final SecureRandom RANDOM = new SecureRandom();
     /** More pages than any league has GMs. The link is open to whoever has it, so there is an end to it. */
     static final int MAX_GMS = 40;
+    /** The same reason: anybody with the link can add players, so there is an end to that too. */
+    static final int MAX_ADDED = 40;
 
-    /** {@code average} is rounded to a whole number, and empty for somebody nobody rated or who was not there. */
+    /**
+     * {@code average} is rounded to a whole number, and empty for somebody nobody rated or who was not there.
+     * {@code addedBy} is the GM who added them at the rink, and empty for everybody from the file.
+     */
     public record Rookie(Long id, String firstName, String lastName, String email, String position,
-            String jerseyColor, String jerseyNumber, boolean absent, int ratings, Integer average) {}
+            String jerseyColor, String jerseyNumber, boolean absent, int ratings, Integer average, String addedBy) {}
 
     public record Gm(Long id, String name, String token, int rated, Instant finalizedAt) {}
 
@@ -52,7 +57,12 @@ public class DraftSkateService {
 
     /** What one GM sees. No email, no other GM and no average. */
     public record SheetRookie(Long id, String firstName, String lastName, String position, String jerseyColor,
-            String jerseyNumber, boolean absent, Integer rating) {}
+            String jerseyNumber, boolean absent, Integer rating, String addedBy) {}
+
+    /** Somebody a GM saw at the skate who is not on the sheet. Everything is needed to tell them apart on the ice. */
+    public record NewSkater(String firstName, String lastName, String position, String jerseyColor, String jerseyNumber) {}
+
+    static final List<String> SKATER_POSITIONS = List.of("Forward", "Defense");
 
     public record Sheet(String league, String gmName, Instant finalizedAt, List<SheetRookie> rookies) {}
 
@@ -210,12 +220,12 @@ public class DraftSkateService {
     private Skate skate(long id) {
         List<Rookie> rookies = jdbc.query("""
                 SELECT r.id, r.first_name, r.last_name, r.email, r.position, r.jersey_color, r.jersey_number, r.absent,
-                       count(x.rating), round(avg(x.rating))::int
+                       count(x.rating), round(avg(x.rating))::int, coalesce(r.added_by, '')
                   FROM draft_skate_rookies r LEFT JOIN draft_skate_ratings x ON x.rookie_id=r.id AND NOT r.absent
                  WHERE r.skate_id=? GROUP BY r.id ORDER BY lower(r.last_name), lower(r.first_name), r.id
                 """, (rs, n) -> new Rookie(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         rs.getString(5), rs.getString(6), rs.getString(7), rs.getBoolean(8), rs.getInt(9),
-                        (Integer) rs.getObject(10)), id);
+                        (Integer) rs.getObject(10), rs.getString(11)), id);
         List<Gm> gms = jdbc.query("""
                 SELECT g.id, g.name, g.token, g.finalized_at,
                        (SELECT count(*) FROM draft_skate_ratings x JOIN draft_skate_rookies r ON r.id=x.rookie_id
@@ -303,6 +313,60 @@ public class DraftSkateService {
         return sheet(page(token, true));
     }
 
+    /**
+     * Puts somebody on the sheet who came to the skate without being on it, for every GM to rate.
+     * They have no email, so the draft setup wizard finds them in the registration file by name.
+     * A finalized page can still add somebody: it is the other GMs who rate them.
+     */
+    @Transactional
+    public Sheet addSkater(String token, NewSkater skater) {
+        // The skate first and on its own, so two GMs adding the same player wait for each other.
+        Long skateId = jdbc.queryForList("""
+                SELECT k.id FROM draft_skates k JOIN draft_skate_gms g ON g.skate_id=k.id
+                 WHERE g.token=? AND k.status='open' FOR UPDATE OF k
+                """, Long.class, token).stream().findFirst().orElseThrow(DraftSkateService::deadLink);
+        Page page = page(token, false);
+        String first = name(skater == null ? null : skater.firstName());
+        String last = name(skater == null ? null : skater.lastName());
+        if (first.isEmpty() || last.isEmpty() || first.length() > 40 || last.length() > 40) {
+            throw new DraftRefusedException(HttpStatus.BAD_REQUEST, "Type the player\u2019s first and last name.");
+        }
+        String position = SKATER_POSITIONS.stream().filter(p -> p.equalsIgnoreCase(trimmed(skater.position())))
+                .findFirst().orElseThrow(() -> new DraftRefusedException(HttpStatus.BAD_REQUEST, "Pick Forward or Defense."));
+        String color = trimmed(skater.jerseyColor());
+        String number = trimmed(skater.jerseyNumber());
+        if (color == null || color.isEmpty() || color.length() > 30) {
+            throw new DraftRefusedException(HttpStatus.BAD_REQUEST, "Pick the color of their jersey.");
+        }
+        if (number == null || !number.matches("\\d{1,3}")) {
+            throw new DraftRefusedException(HttpStatus.BAD_REQUEST, "Type their jersey number, up to three digits.");
+        }
+        Skate skate = skate(skateId);
+        skate.rookies().stream()
+                .filter(r -> (r.firstName() + " " + r.lastName()).equalsIgnoreCase(first + " " + last))
+                .findFirst().ifPresent(r -> {
+                    throw new DraftRefusedException(HttpStatus.CONFLICT, r.firstName() + " " + r.lastName() + " is already on the sheet.");
+                });
+        skate.rookies().stream()
+                .filter(r -> !r.absent() && color.equalsIgnoreCase(r.jerseyColor()) && number.equals(r.jerseyNumber()))
+                .findFirst().ifPresent(r -> {
+                    throw new DraftRefusedException(HttpStatus.CONFLICT,
+                            r.jerseyColor() + " " + number + " is " + r.firstName() + " " + r.lastName() + "\u2019s jersey. Check the number.");
+                });
+        if (skate.rookies().stream().filter(r -> !r.addedBy().isEmpty()).count() >= MAX_ADDED) {
+            throw new DraftRefusedException(HttpStatus.CONFLICT, "No more players can be added. Ask the commissioner.");
+        }
+        jdbc.update("""
+                INSERT INTO draft_skate_rookies(skate_id,first_name,last_name,email,position,jersey_color,jersey_number,added_by)
+                VALUES(?,?,?,'',?,?,?,?)
+                """, skateId, first, last, position, color, number, page.name());
+        return sheet(page);
+    }
+
+    private static String name(String typed) {
+        return typed == null ? "" : typed.trim().replaceAll("\\s+", " ");
+    }
+
     /** {@code toWrite} holds the page until the transaction ends, so a late rating cannot slip in after Finalize. */
     private Page page(String token, boolean toWrite) {
         return jdbc.query("""
@@ -318,11 +382,12 @@ public class DraftSkateService {
 
     private Sheet sheet(Page page) {
         return new Sheet(page.league(), page.name(), page.finalizedAt(), jdbc.query("""
-                SELECT r.id, r.first_name, r.last_name, r.position, r.jersey_color, r.jersey_number, r.absent, x.rating
+                SELECT r.id, r.first_name, r.last_name, r.position, r.jersey_color, r.jersey_number, r.absent, x.rating,
+                       coalesce(r.added_by, '')
                   FROM draft_skate_rookies r LEFT JOIN draft_skate_ratings x ON x.rookie_id=r.id AND x.gm_id=?
                  WHERE r.skate_id=? ORDER BY lower(r.last_name), lower(r.first_name), r.id
                 """, (rs, n) -> new SheetRookie(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        rs.getString(5), rs.getString(6), rs.getBoolean(7), (Integer) rs.getObject(8)),
+                        rs.getString(5), rs.getString(6), rs.getBoolean(7), (Integer) rs.getObject(8), rs.getString(9)),
                 page.id(), page.skateId()));
     }
 

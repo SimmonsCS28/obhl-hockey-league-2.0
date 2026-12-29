@@ -55,6 +55,12 @@ public class DraftSkateLinkController {
         return send(HttpMethod.PUT, "/sheet", body);
     }
 
+    /** Somebody at the skate who isn't on the sheet. league-service checks the token and what was typed. */
+    @PostMapping("/sheet/skaters")
+    public ResponseEntity<String> addSkater(@RequestBody String body) {
+        return send(HttpMethod.POST, "/sheet/skaters", body);
+    }
+
     @PostMapping("/sheet/finalize")
     public ResponseEntity<String> finalizeSheet(@RequestBody String body) {
         return send(HttpMethod.POST, "/sheet/finalize", body);

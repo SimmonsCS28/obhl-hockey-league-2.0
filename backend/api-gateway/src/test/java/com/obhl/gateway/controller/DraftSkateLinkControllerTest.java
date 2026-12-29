@@ -58,6 +58,10 @@ class DraftSkateLinkControllerTest {
         mvc.perform(put(PAGE + "/sheet").contentType(MediaType.APPLICATION_JSON).content(ratings)).andExpect(status().isOk());
         verify(restTemplate).exchange(eq("http://league/draft-skate/sheet"), eq(HttpMethod.PUT),
                 argThat(e -> ratings.equals(e.getBody())), eq(String.class), any(Object[].class));
+        String skater = "{\"token\":\"abc\",\"skater\":{\"firstName\":\"Pat\"}}";
+        mvc.perform(post(PAGE + "/sheet/skaters").contentType(MediaType.APPLICATION_JSON).content(skater)).andExpect(status().isOk());
+        verify(restTemplate).exchange(eq("http://league/draft-skate/sheet/skaters"), eq(HttpMethod.POST),
+                argThat(e -> skater.equals(e.getBody())), eq(String.class), any(Object[].class));
     }
 
     @Test

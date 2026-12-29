@@ -108,3 +108,22 @@ test('a skate rating outlives the same-person question and a newer file', () => 
     assert.equal(more.skate.answer, 'review', 'somebody from the skate has signed up since');
     assert.deepEqual(finalizeSkate(more, skate).people.map(p => p.rating), [6, 4]);
 });
+
+test('somebody a GM added at the skate is found by name, even signed up as returning, and the skate rating wins', () => {
+    const added = { email: '', addedBy: 'Gail GM' };
+    const skate = skateOf(rookie(1, 'Ray', 'Vet', 7, added), rookie(2, 'Sam', 'Twin', 5, added), rookie(3, 'Old', 'Rule', 8));
+    const returning = { skillRating: 4, ratingFoundInDb: true, status: 'Veteran' };
+    let setup = noteSkate(setupWith([
+        signUp('Ray', 'Vet', returning),
+        signUp('Sam', 'Twin', { ...returning, email: 'sam.one@example.test' }), signUp('Sam', 'Twin', { ...returning, email: 'sam.two@example.test' }),
+        signUp('Old', 'Rule', { ...returning, email: 'other@example.test' })
+    ]), skate);
+    setup = reviewSkate(setup, skate);
+    assert.deepEqual(skateRows(skate, setup).map(r => [r.rookie.firstName, !!r.person]), [['Old', false], ['Sam', false], ['Ray', true]],
+        'two people with that name are left alone, and a name alone still is not enough for somebody from the file');
+    setup = finalizeSkate(setup, skate);
+    const ray = setup.people.find(p => p.firstName === 'Ray');
+    assert.equal(ray.rating, 7, 'the skate rating replaces the old one');
+    assert.equal(ray.beforeSkate.rating, 4, 'and the old one is kept, for when the ratings are taken out again');
+    assert.equal(ratingOf(skipSkate(setup), 'Ray'), 4);
+});

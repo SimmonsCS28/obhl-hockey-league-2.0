@@ -48,3 +48,11 @@
     .obi-skate-page > .obi-setup { margin: 0; border: 0; }
     .obi-skate-page .obi-setup-bar { border-radius: 0; }
 }
+
+/* ------------------------------------------------- a GM adding somebody who isn't on the sheet */
+
+.obi-skate-add { margin-top: 18px; }
+.obi-skate-add > p { margin: 0 0 10px; }
+.obi-skate-add-position { display: grid; gap: 6px; }
+.obi-skate-add-label { font-size: 14px; font-weight: 600; color: var(--obi-setup-meta); }
+.obi-skate-page .obi-skate-add .obi-setup-field { height: 48px; font-size: 16px; }   /* 16px: phones zoom in on anything smaller */

@@ -69,6 +69,16 @@ const howRated = ({ rookie, rating }) => {
     return `Average ${rookie.average} from ${count(rookie.ratings, 'GM')}${rating === rookie.average ? '' : ', changed'}`;
 };
 
+/** The rating they had on file, which the skate rating replaces. */
+const ratingBefore = (person) => (person.beforeSkate ? person.beforeSkate.rating : person.rating);
+
+/** Who added them at the rink, if a GM did, and the rating this one replaces. */
+function whereFrom({ rookie, person }) {
+    const before = ratingBefore(person) > 0 ? ratingBefore(person) : null;
+    if (rookie.addedBy) return `Added at the skate by ${rookie.addedBy}${before ? `, had ${before} before` : ''}`;
+    return before ? `Had ${before} before` : '';
+}
+
 /** Everybody from the skate with the average, for the commissioner to have the last word on. */
 function SkateReview({ setup, update, skate, onSkip }) {
     const rows = skateRows(skate, setup);
@@ -90,6 +100,7 @@ function SkateReview({ setup, update, skate, onSkip }) {
                                 <div className="obi-setup-name">{fullName(rookie)}</div>
                                 <div className="obi-setup-meta">{[jerseyName(rookie), rookie.position].filter(Boolean).join(' · ')}</div>
                                 <div className="obi-setup-meta">{howRated(row)}</div>
+                                {whereFrom(row) && <div className="obi-setup-meta">{whereFrom(row)}</div>}
                             </div>
                             <RatingStrip person={{ ...rookie, key: `skate-${rookie.id}`, rating }} onChange={(n) => update(s => changeSkateRating(s, rookie.id, n))} />
                         </div>

@@ -239,7 +239,7 @@ function Rookies({ skate, pending, change, ask, run }) {
                         <JerseyTile rookie={r} />
                         <div className="obi-setup-who">
                             <div className="obi-setup-name"><PersonName person={r} /></div>
-                            <div className="obi-setup-meta">{[r.position, r.average && !r.absent && `average ${r.average} from ${count(r.ratings, 'GM')}`].filter(Boolean).join(' · ')}</div>
+                            <div className="obi-setup-meta">{[r.position, r.addedBy && `added at the skate by ${r.addedBy}`, r.average && !r.absent && `average ${r.average} from ${count(r.ratings, 'GM')}`].filter(Boolean).join(' · ')}</div>
                             {shared[r.id] && <div className="obi-setup-ask">Same jersey as {listOf(shared[r.id].map(fullName))}</div>}
                         </div>
                         <div className="obi-skate-jersey">
