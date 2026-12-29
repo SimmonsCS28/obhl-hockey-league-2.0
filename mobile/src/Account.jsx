@@ -67,9 +67,11 @@ export function Account({ navigation }) {
         });
       } catch (e) {
         throw new Error(
-          e.status
-            ? 'Check your sign-in details and try again.'
-            : 'Unable to reach OBHL. Check your connection.',
+          e.status === 429
+            ? 'Too many tries. Wait 15 minutes, then try again.'
+            : e.status
+              ? 'Check your sign-in details and try again.'
+              : 'Unable to reach OBHL. Check your connection.',
         );
       }
       if (result.mustChangePassword) {

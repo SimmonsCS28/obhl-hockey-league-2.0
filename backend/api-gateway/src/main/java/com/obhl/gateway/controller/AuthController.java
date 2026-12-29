@@ -10,7 +10,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.obhl.gateway.dto.AuthDto;
 import com.obhl.gateway.service.AuthService;
+import com.obhl.gateway.service.GuessLimiter;
+import com.obhl.gateway.service.TooManyTries;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -20,13 +23,17 @@ import lombok.RequiredArgsConstructor;
 public class AuthController {
 
     private final AuthService authService;
+    private final GuessLimiter guesses;
     private final com.obhl.gateway.util.JwtUtil jwtUtil;
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody AuthDto.LoginRequest request) {
+    public ResponseEntity<?> login(@Valid @RequestBody AuthDto.LoginRequest request, HttpServletRequest http) {
         try {
-            AuthDto.LoginResponse response = authService.login(request);
+            AuthDto.LoginResponse response = guesses.signIn(
+                    request.getUsernameOrEmail(), http, () -> authService.login(request));
             return ResponseEntity.ok(response);
+        } catch (TooManyTries e) {
+            return e.response();
         } catch (RuntimeException e) {
             return ResponseEntity.status(401)
                     .body(java.util.Map.of("error", "Username or password is incorrect"));
