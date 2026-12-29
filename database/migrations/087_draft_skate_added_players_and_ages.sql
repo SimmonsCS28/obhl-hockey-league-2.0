@@ -10,5 +10,5 @@
 BEGIN;
 ALTER TABLE draft_skate_rookies ADD COLUMN IF NOT EXISTS added_by text;
 ALTER TABLE draft_skate_rookies ADD COLUMN IF NOT EXISTS age integer;
-INSERT INTO obhl_schema_changes(version) VALUES ('085') ON CONFLICT DO NOTHING;
+INSERT INTO obhl_schema_changes(version) VALUES ('087') ON CONFLICT DO NOTHING;
 COMMIT;
