@@ -116,6 +116,13 @@ public class DraftSkateController {
         return skates.rate(request.token(), request.ratings() == null ? Map.of() : request.ratings());
     }
 
+    public record AddSkater(String token, DraftSkateService.NewSkater skater) {}
+
+    @PostMapping("/sheet/skaters")
+    public DraftSkateService.Sheet addSkater(@RequestBody AddSkater request) {
+        return skates.addSkater(request.token(), request.skater());
+    }
+
     @PostMapping("/sheet/finalize")
     public DraftSkateService.Sheet finalizeSheet(@RequestBody Ratings request) {
         return skates.finalizeSheet(request.token());

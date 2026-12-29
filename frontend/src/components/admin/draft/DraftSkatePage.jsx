@@ -5,7 +5,7 @@ import leagueDraftApi from '../../../services/leagueDraftApi';
 import { copyText } from '../../../utils/copyText';
 import { TEAM_COLOR_NAMES } from './draftLayout';
 import { count, fullName, listOf, REGISTRATION_FILE_TYPES } from './draftSetup';
-import { here, savedSay, sharedJerseys, whyNot, withPending } from './draftSkate';
+import { ageOf, here, savedSay, sharedJerseys, whyNot, withPending } from './draftSkate';
 import HowToLink from '../howto/HowToLink';
 import DraftModal from './DraftModal';
 import { CommissionersOnly, CountedHeading, DropBox, Icon, JerseyTile, LeaguePicker, Notice, PersonName } from './DraftSetupParts';
@@ -239,7 +239,7 @@ function Rookies({ skate, pending, change, ask, run }) {
                         <JerseyTile rookie={r} />
                         <div className="obi-setup-who">
                             <div className="obi-setup-name"><PersonName person={r} /></div>
-                            <div className="obi-setup-meta">{[r.position, r.average && !r.absent && `average ${r.average} from ${count(r.ratings, 'GM')}`].filter(Boolean).join(' · ')}</div>
+                            <div className="obi-setup-meta">{[r.position, ageOf(r), r.addedBy && `added at the skate by ${r.addedBy}`, r.average && !r.absent && `average ${r.average} from ${count(r.ratings, 'GM')}`].filter(Boolean).join(' · ')}</div>
                             {shared[r.id] && <div className="obi-setup-ask">Same jersey as {listOf(shared[r.id].map(fullName))}</div>}
                         </div>
                         <div className="obi-skate-jersey">

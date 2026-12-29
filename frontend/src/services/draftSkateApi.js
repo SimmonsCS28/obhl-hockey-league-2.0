@@ -36,6 +36,8 @@ export const draftSkateApi = {
     page: (token) => request(`${PAGE}/sheet?t=${encodeURIComponent(token)}`),
     /** `{ rookieId: rating }`. A null takes a rating back. */
     rate: (token, ratings) => send(`${PAGE}/sheet`, 'PUT', { token, ratings }),
+    /** Somebody at the skate who isn't on the sheet: `{ firstName, lastName, position, jerseyColor, jerseyNumber }`. Every GM gets them. */
+    addSkater: (token, skater) => send(`${PAGE}/sheet/skaters`, 'POST', { token, skater }),
     finalize: (token) => send(`${PAGE}/sheet/finalize`, 'POST', { token })
 };
 

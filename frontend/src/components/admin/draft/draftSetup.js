@@ -111,6 +111,7 @@ export function importPeople(rows, before = []) {
             rating: row.skillRating > 0 ? row.skillRating : null,
             unrated: !(row.skillRating > 0),   // nothing on file. Stays true once somebody fills it in
             level: row.selfRating || '',
+            age: row.age ?? null,          // from a birth date in the file, when it has one
             isRookie: row.status === 'Rookie',
             askNew: !!row.newUnanswered && !row.ratingFoundInDb,
             goalie: !!row.onGoalieList || row.position === 'Goalie',

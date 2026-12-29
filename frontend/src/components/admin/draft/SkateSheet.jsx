@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import draftSkateApi from '../../../services/draftSkateApi';
+import { TEAM_COLOR_NAMES } from './draftLayout';
 import { byName, count, fullName, listOf } from './draftSetup';
-import { byJersey, here, jerseyName, savedSay, whyNot, withPending } from './draftSkate';
+import { ageOf, byJersey, here, jerseyName, savedSay, whyNot, withPending } from './draftSkate';
 import DraftModal from './DraftModal';
 import { Answer, Icon, JerseyTile, Notice, RatingStrip } from './DraftSetupParts';
 import { useLiveSheet } from './useLiveSheet';
@@ -121,6 +122,87 @@ function Join({ join, onOpen }) {
     );
 }
 
+// ---------------------------------------------------------------- somebody who isn't on the sheet
+
+const BLANK = { firstName: '', lastName: '', position: '', jerseyColor: '', jerseyNumber: '' };
+const POSITIONS = [['Forward', 'Forward'], ['Defense', 'Defense']];
+
+/**
+ * For a new player who came to the skate without being on the sheet, often because they signed up
+ * as returning. Every GM gets them. The jersey is needed too, so the others can find them on the ice.
+ */
+function AddSkater({ token, run, error }) {
+    const [open, setOpen] = useState(false);
+    const [form, setForm] = useState(BLANK);
+    const [busy, setBusy] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const [added, setAdded] = useState('');
+    const set = (patch) => { setForm(f => ({ ...f, ...patch })); setFailed(false); };
+    const ready = form.firstName.trim() && form.lastName.trim() && form.position && form.jerseyColor && form.jerseyNumber;
+
+    const submit = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        const done = await run(() => draftSkateApi.addSkater(token, form));
+        setBusy(false);
+        setFailed(!done);
+        if (!done) return;
+        setAdded(`${form.firstName.trim()} ${form.lastName.trim()}`);
+        setForm(BLANK);
+        setOpen(false);
+    };
+
+    if (!open) {
+        return (
+            <div className="obi-skate-add">
+                {added && <p role="status"><strong>{added}</strong> is on the list for every GM now.</p>}
+                <button type="button" className="obi-setup-btn" onClick={() => { setOpen(true); setAdded(''); }}>
+                    <Icon name="plus" size={18} weight={2.4} />Add a player who isn’t on the list
+                </button>
+            </div>
+        );
+    }
+    return (
+        <form className="obi-setup-card obi-setup-form obi-skate-add" onSubmit={submit}>
+            <h3>Add a player</h3>
+            <p>For a new player at the skate who isn’t on the list. Every GM can rate them.</p>
+            <div className="obi-setup-fields">
+                <label>
+                    First name
+                    <input className="obi-setup-field" required maxLength={40} autoComplete="off" value={form.firstName} onChange={(e) => set({ firstName: e.target.value })} />
+                </label>
+                <label>
+                    Last name
+                    <input className="obi-setup-field" required maxLength={40} autoComplete="off" value={form.lastName} onChange={(e) => set({ lastName: e.target.value })} />
+                </label>
+            </div>
+            <div className="obi-skate-add-position">
+                <span className="obi-skate-add-label">Position</span>
+                <Answer label="Position" value={form.position} options={POSITIONS} onChange={(position) => set({ position })} />
+            </div>
+            <div className="obi-setup-fields">
+                <label>
+                    Jersey color
+                    <select className="obi-setup-field" required value={form.jerseyColor} onChange={(e) => set({ jerseyColor: e.target.value })}>
+                        <option value="">Pick one</option>
+                        {TEAM_COLOR_NAMES.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                </label>
+                <label>
+                    Jersey number
+                    <input className="obi-setup-field" required inputMode="numeric" autoComplete="off" maxLength={3} placeholder="Number" value={form.jerseyNumber}
+                        onChange={(e) => set({ jerseyNumber: e.target.value.replace(/\D/g, '') })} />
+                </label>
+            </div>
+            {failed && error && <div className="obi-setup-error" role="alert"><Icon name="warn" size={20} />{whyNot(error)}</div>}
+            <div className="obi-setup-actions">
+                <button type="submit" className="obi-setup-btn is-main" disabled={busy || !ready}>{busy ? 'Adding…' : 'Add them'}</button>
+                <button type="button" className="obi-setup-btn" disabled={busy} onClick={() => { setOpen(false); setForm(BLANK); setFailed(false); }}>Cancel</button>
+            </div>
+        </form>
+    );
+}
+
 // ---------------------------------------------------------------- one GM's own page
 
 const SORTS = [['jersey', 'By jersey'], ['name', 'By name']];
@@ -201,7 +283,7 @@ function GmPage({ token, ask }) {
                             <JerseyTile rookie={r} />
                             <div className="obi-setup-who">
                                 <div className="obi-setup-name">{fullName(r)}</div>
-                                <div className="obi-setup-meta">{[jerseyName(r) || 'No jersey yet', r.position].filter(Boolean).join(' · ')}</div>
+                                <div className="obi-setup-meta">{[jerseyName(r) || 'No jersey yet', r.position, ageOf(r), r.addedBy && `added by ${r.addedBy}`].filter(Boolean).join(' · ')}</div>
                             </div>
                             <RatingStrip person={{ ...r, key: r.id }} disabled={final || busy} onChange={(rating) => change(r.id, { rating })} />
                         </li>
@@ -209,6 +291,7 @@ function GmPage({ token, ask }) {
                     {present.length === 0 && <li className="obi-setup-row">Nobody to rate yet. The players show up here as soon as they’re added.</li>}
                 </ul>
                 {away.length > 0 && <p><strong>Not here:</strong> {listOf(away.map(fullName))}</p>}
+                <AddSkater token={token} run={run} error={error} />
             </div>
             <div className="obi-setup-bar">
                 <div className={`obi-setup-say ${final || !left.length ? 'is-ready' : ''}`} role="status">

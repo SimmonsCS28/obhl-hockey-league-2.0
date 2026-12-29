@@ -8,6 +8,9 @@ import { TEAM_COLOR_NAMES } from './draftLayout.js';
 /** "White 12" */
 export const jerseyName = (r) => [r.jerseyColor, r.jerseyNumber].filter(Boolean).join(' ');
 
+/** "age 34", or nothing when the registration file had no birth date for them. */
+export const ageOf = (r) => (r.age > 0 ? `age ${r.age}` : '');
+
 /** One colour at a time, lowest number first. Anybody without a jersey yet comes last. */
 export function byJersey(a, b) {
     const color = (r) => (r.jerseyColor ? TEAM_COLOR_NAMES.indexOf(r.jerseyColor) : TEAM_COLOR_NAMES.length);
@@ -41,7 +44,9 @@ export const whyNot = (error) => (error.status ? error.message : 'Check your con
 
 /**
  * Who each rookie is among the people who signed up. An email and a name together settle it first,
- * because a family can share one email. A name alone only counts for somebody new.
+ * because a family can share one email. A name alone only counts for somebody new, or for somebody a
+ * GM added at the skate: they have no email, and often signed up as returning. Their being on the
+ * ice is what makes them new, so their skate rating is used. Two people with that name are left out.
  */
 function pairUp(rookies, people) {
     const pairs = new Map();
@@ -51,7 +56,7 @@ function pairUp(rookies, people) {
     [
         (r, p) => sameEmail(r, p) && sameName(r, p),
         sameEmail,
-        (r, p) => p.isRookie && sameName(r, p)
+        (r, p) => (p.isRookie || !!r.addedBy) && sameName(r, p)
     ].forEach(same => rookies.filter(r => !pairs.has(r.id)).forEach(r => {
         const found = people.filter(p => !taken.has(p.key) && same(r, p));
         if (found.length !== 1) return;
