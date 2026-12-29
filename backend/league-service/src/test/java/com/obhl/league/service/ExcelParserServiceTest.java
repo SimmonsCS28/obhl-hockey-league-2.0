@@ -469,6 +469,68 @@ class ExcelParserServiceTest {
                 .isInstanceOf(java.io.IOException.class).hasMessageContaining("New to the league?");
     }
 
+    @Test
+    void aBirthDateBecomesAnAgeAndTheSignUpDateDoesNot() throws Exception {
+        LocalDate today = Ages.today();
+        String born = today.minusYears(34).toString();
+        List<Map<String, Object>> rows = parse(csv("First Name,Last Name,Email,Date,Birth Date (MM/DD/YYYY)\n"
+                + "Ana,Ruiz,ana@example.com,12/04/2026 01:33pm," + born + "\n"
+                + "Bo,Lee,bo@example.com,12/04/2026 01:40pm,\n"));
+
+        assertThat(rows.get(0)).containsEntry("age", 34);
+        assertThat(rows.get(1)).containsEntry("age", null);
+    }
+
+    @Test
+    void aFileWithNoBirthDateHasNoAges() throws Exception {
+        List<Map<String, Object>> rows = parse(csv("First Name,Last Name,Email,Date\nAna,Ruiz,ana@example.com,12/04/2026 01:33pm\n"));
+        assertThat(rows.getFirst()).containsEntry("age", null);
+    }
+
+    @Test
+    void anExcelDateCellIsReadAsADate() throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet();
+            Row header = sheet.createRow(0);
+            String[] names = { "First Name", "Last Name", "Email", "DOB" };
+            for (int i = 0; i < names.length; i++) {
+                header.createCell(i).setCellValue(names[i]);
+            }
+            Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue("Ana");
+            row.createCell(1).setCellValue("Ruiz");
+            row.createCell(2).setCellValue("ana@example.com");
+            var dated = wb.createCellStyle();
+            dated.setDataFormat(wb.getCreationHelper().createDataFormat().getFormat("m/d/yyyy"));
+            var cell = row.createCell(3);
+            cell.setCellValue(Ages.today().minusYears(41));
+            cell.setCellStyle(dated);
+            wb.write(out);
+
+            List<Map<String, Object>> rows = parse(new MockMultipartFile("file", "r.xlsx", null, out.toByteArray()));
+            assertThat(rows.getFirst()).containsEntry("age", 41);
+        }
+    }
+
+    @Test
+    void birthDatesAreReadTheAmericanWay() {
+        LocalDate today = LocalDate.of(2026, 12, 29);
+        assertThat(Ages.birthDate("03/04/1990", today)).isEqualTo(LocalDate.of(1990, 3, 4));
+        assertThat(Ages.birthDate("3/4/90", today)).isEqualTo(LocalDate.of(1990, 3, 4));
+        assertThat(Ages.birthDate("3/4/05", today)).isEqualTo(LocalDate.of(2005, 3, 4));
+        assertThat(Ages.birthDate("25/12/1990", today)).isEqualTo(LocalDate.of(1990, 12, 25));
+        assertThat(Ages.birthDate("1990-03-04 12:00:00", today)).isEqualTo(LocalDate.of(1990, 3, 4));
+        assertThat(Ages.birthDate("02/30/1990", today)).isNull();
+        assertThat(Ages.birthDate("unknown", today)).isNull();
+
+        // The day before the birthday they are still the younger age.
+        assertThat(Ages.of("12/30/1990", null, today)).isEqualTo(35);
+        assertThat(Ages.of("12/29/1990", null, today)).isEqualTo(36);
+        assertThat(Ages.of("", " 28 ", today)).isEqualTo(28);
+        assertThat(Ages.of("12/29/2025", null, today)).isNull();   // a typo, not a one-year-old
+        assertThat(Ages.of("", "n/a", today)).isNull();
+    }
+
     private static MockMultipartFile csv(String text) {
         return new MockMultipartFile("file", "registration.csv", "text/csv", text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }

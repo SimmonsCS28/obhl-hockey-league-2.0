@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import draftSkateApi from '../../../services/draftSkateApi';
 import { TEAM_COLOR_NAMES } from './draftLayout';
 import { byName, count, fullName, listOf } from './draftSetup';
-import { byJersey, here, jerseyName, savedSay, whyNot, withPending } from './draftSkate';
+import { ageOf, byJersey, here, jerseyName, savedSay, whyNot, withPending } from './draftSkate';
 import DraftModal from './DraftModal';
 import { Answer, Icon, JerseyTile, Notice, RatingStrip } from './DraftSetupParts';
 import { useLiveSheet } from './useLiveSheet';
@@ -283,7 +283,7 @@ function GmPage({ token, ask }) {
                             <JerseyTile rookie={r} />
                             <div className="obi-setup-who">
                                 <div className="obi-setup-name">{fullName(r)}</div>
-                                <div className="obi-setup-meta">{[jerseyName(r) || 'No jersey yet', r.position, r.addedBy && `added by ${r.addedBy}`].filter(Boolean).join(' · ')}</div>
+                                <div className="obi-setup-meta">{[jerseyName(r) || 'No jersey yet', r.position, ageOf(r), r.addedBy && `added by ${r.addedBy}`].filter(Boolean).join(' · ')}</div>
                             </div>
                             <RatingStrip person={{ ...r, key: r.id }} disabled={final || busy} onChange={(rating) => change(r.id, { rating })} />
                         </li>

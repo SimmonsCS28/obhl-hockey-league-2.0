@@ -41,9 +41,11 @@ public class DraftSkateService {
     /**
      * {@code average} is rounded to a whole number, and empty for somebody nobody rated or who was not there.
      * {@code addedBy} is the GM who added them at the rink, and empty for everybody from the file.
+     * {@code age} is from the registration file, and empty when it gave none.
      */
     public record Rookie(Long id, String firstName, String lastName, String email, String position,
-            String jerseyColor, String jerseyNumber, boolean absent, int ratings, Integer average, String addedBy) {}
+            String jerseyColor, String jerseyNumber, boolean absent, int ratings, Integer average, String addedBy,
+            Integer age) {}
 
     public record Gm(Long id, String name, String token, int rated, Instant finalizedAt) {}
 
@@ -57,7 +59,7 @@ public class DraftSkateService {
 
     /** What one GM sees. No email, no other GM and no average. */
     public record SheetRookie(Long id, String firstName, String lastName, String position, String jerseyColor,
-            String jerseyNumber, boolean absent, Integer rating, String addedBy) {}
+            String jerseyNumber, boolean absent, Integer rating, String addedBy, Integer age) {}
 
     /** Somebody a GM saw at the skate who is not on the sheet. Everything is needed to tell them apart on the ice. */
     public record NewSkater(String firstName, String lastName, String position, String jerseyColor, String jerseyNumber) {}
@@ -105,8 +107,9 @@ public class DraftSkateService {
         claim(toAdd, left, (row, r) -> sameName(row, r) && (r.email().isEmpty() || text(row, "email").isEmpty()));
         claim(toAdd, left, DraftSkateService::sameEmail);
         for (Map<String, Object> row : toAdd) {
-            jdbc.update("INSERT INTO draft_skate_rookies(skate_id,first_name,last_name,email,position) VALUES(?,?,?,?,?)",
-                    skateId, text(row, "firstName"), text(row, "lastName"), text(row, "email"), text(row, "position"));
+            jdbc.update("INSERT INTO draft_skate_rookies(skate_id,first_name,last_name,email,position,age) VALUES(?,?,?,?,?,?)",
+                    skateId, text(row, "firstName"), text(row, "lastName"), text(row, "email"), text(row, "position"),
+                    age(row));
         }
         jdbc.update("UPDATE draft_skates SET file_name=? WHERE id=?", fileName, skateId);
         return new Upload(skate(skateId), toAdd.size(), left.size());
@@ -120,8 +123,10 @@ public class DraftSkateService {
                 return false;
             }
             rookies.remove(known);
-            jdbc.update("UPDATE draft_skate_rookies SET first_name=?,last_name=?,email=?,position=? WHERE id=?",
-                    text(row, "firstName"), text(row, "lastName"), text(row, "email"), text(row, "position"), known.id());
+            // A newer file without ages keeps the ones from before.
+            jdbc.update("UPDATE draft_skate_rookies SET first_name=?,last_name=?,email=?,position=?,age=coalesce(?,age) WHERE id=?",
+                    text(row, "firstName"), text(row, "lastName"), text(row, "email"), text(row, "position"),
+                    age(row), known.id());
             return true;
         });
     }
@@ -136,6 +141,10 @@ public class DraftSkateService {
 
     private static String text(Map<String, Object> row, String field) {
         return String.valueOf(row.getOrDefault(field, "")).trim();
+    }
+
+    private static Integer age(Map<String, Object> row) {
+        return row.get("age") instanceof Integer age ? age : null;
     }
 
     @Transactional
@@ -220,12 +229,12 @@ public class DraftSkateService {
     private Skate skate(long id) {
         List<Rookie> rookies = jdbc.query("""
                 SELECT r.id, r.first_name, r.last_name, r.email, r.position, r.jersey_color, r.jersey_number, r.absent,
-                       count(x.rating), round(avg(x.rating))::int, coalesce(r.added_by, '')
+                       count(x.rating), round(avg(x.rating))::int, coalesce(r.added_by, ''), r.age
                   FROM draft_skate_rookies r LEFT JOIN draft_skate_ratings x ON x.rookie_id=r.id AND NOT r.absent
                  WHERE r.skate_id=? GROUP BY r.id ORDER BY lower(r.last_name), lower(r.first_name), r.id
                 """, (rs, n) -> new Rookie(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         rs.getString(5), rs.getString(6), rs.getString(7), rs.getBoolean(8), rs.getInt(9),
-                        (Integer) rs.getObject(10), rs.getString(11)), id);
+                        (Integer) rs.getObject(10), rs.getString(11), (Integer) rs.getObject(12)), id);
         List<Gm> gms = jdbc.query("""
                 SELECT g.id, g.name, g.token, g.finalized_at,
                        (SELECT count(*) FROM draft_skate_ratings x JOIN draft_skate_rookies r ON r.id=x.rookie_id
@@ -383,11 +392,12 @@ public class DraftSkateService {
     private Sheet sheet(Page page) {
         return new Sheet(page.league(), page.name(), page.finalizedAt(), jdbc.query("""
                 SELECT r.id, r.first_name, r.last_name, r.position, r.jersey_color, r.jersey_number, r.absent, x.rating,
-                       coalesce(r.added_by, '')
+                       coalesce(r.added_by, ''), r.age
                   FROM draft_skate_rookies r LEFT JOIN draft_skate_ratings x ON x.rookie_id=r.id AND x.gm_id=?
                  WHERE r.skate_id=? ORDER BY lower(r.last_name), lower(r.first_name), r.id
                 """, (rs, n) -> new SheetRookie(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        rs.getString(5), rs.getString(6), rs.getBoolean(7), (Integer) rs.getObject(8), rs.getString(9)),
+                        rs.getString(5), rs.getString(6), rs.getBoolean(7), (Integer) rs.getObject(8), rs.getString(9),
+                        (Integer) rs.getObject(10)),
                 page.id(), page.skateId()));
     }
 

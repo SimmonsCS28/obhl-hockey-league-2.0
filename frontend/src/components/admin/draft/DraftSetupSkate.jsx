@@ -1,4 +1,4 @@
-import { changeSkateRating, finalizeSkate, jerseyName, reviewSkate, skateRows, skipSkate } from './draftSkate';
+import { ageOf, changeSkateRating, finalizeSkate, jerseyName, reviewSkate, skateRows, skipSkate } from './draftSkate';
 import { count, fullName, listOf } from './draftSetup';
 import { Icon, JerseyTile, Notice, RatingStrip } from './DraftSetupParts';
 
@@ -98,7 +98,7 @@ function SkateReview({ setup, update, skate, onSkip }) {
                             <JerseyTile rookie={rookie} />
                             <div className="obi-setup-who">
                                 <div className="obi-setup-name">{fullName(rookie)}</div>
-                                <div className="obi-setup-meta">{[jerseyName(rookie), rookie.position].filter(Boolean).join(' · ')}</div>
+                                <div className="obi-setup-meta">{[jerseyName(rookie), rookie.position, ageOf({ age: rookie.age ?? row.person.age })].filter(Boolean).join(' · ')}</div>
                                 <div className="obi-setup-meta">{howRated(row)}</div>
                                 {whereFrom(row) && <div className="obi-setup-meta">{whereFrom(row)}</div>}
                             </div>

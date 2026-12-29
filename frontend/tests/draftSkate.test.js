@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    byJersey, changeSkateRating, finalizeSkate, noteSkate, recheckSkate, reviewSkate, sharedJerseys, skateRows, skipSkate, withPending
+    ageOf, byJersey, changeSkateRating, finalizeSkate, noteSkate, recheckSkate, reviewSkate, sharedJerseys, skateRows, skipSkate, withPending
 } from '../src/components/admin/draft/draftSkate.js';
 import { answerMatch, findProblems, importPeople, newSetup, standing, toBoard, withFile } from '../src/components/admin/draft/draftSetup.js';
 
@@ -126,4 +126,12 @@ test('somebody a GM added at the skate is found by name, even signed up as retur
     assert.equal(ray.rating, 7, 'the skate rating replaces the old one');
     assert.equal(ray.beforeSkate.rating, 4, 'and the old one is kept, for when the ratings are taken out again');
     assert.equal(ratingOf(skipSkate(setup), 'Ray'), 4);
+});
+
+test('an age from the file is shown, and nothing when there is none', () => {
+    assert.equal(ageOf({ age: 34 }), 'age 34');
+    assert.equal(ageOf({ age: null }), '');
+    assert.equal(ageOf({}), '');
+    const [person] = importPeople([{ firstName: 'Ana', lastName: 'Ruiz', email: 'ana@example.com', position: 'Forward', skillRating: 0, status: 'Rookie', age: 34 }]);
+    assert.equal(person.age, 34);
 });

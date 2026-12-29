@@ -8,6 +8,9 @@ import { TEAM_COLOR_NAMES } from './draftLayout.js';
 /** "White 12" */
 export const jerseyName = (r) => [r.jerseyColor, r.jerseyNumber].filter(Boolean).join(' ');
 
+/** "age 34", or nothing when the registration file had no birth date for them. */
+export const ageOf = (r) => (r.age > 0 ? `age ${r.age}` : '');
+
 /** One colour at a time, lowest number first. Anybody without a jersey yet comes last. */
 export function byJersey(a, b) {
     const color = (r) => (r.jerseyColor ? TEAM_COLOR_NAMES.indexOf(r.jerseyColor) : TEAM_COLOR_NAMES.length);

@@ -25,7 +25,7 @@ The skate ends by itself when that league's next draft is finalized. Its links s
 
 ## Deploying
 
-Apply `database/migrations/084_draft_skates.sql` before starting the new league-service and api-gateway. It only adds tables. Adding players at the skate needs `085_draft_skate_added_players.sql` as well, which adds one column. The public calls are under `/api/v1/auth/draft-skate`, which the current Nginx and security rules already let through.
+Apply `database/migrations/084_draft_skates.sql` before starting the new league-service and api-gateway. It only adds tables. Adding players at the skate and showing ages needs `085_draft_skate_added_players_and_ages.sql` as well, which adds two columns. The public calls are under `/api/v1/auth/draft-skate`, which the current Nginx and security rules already let through.
 
 ## Checking it locally
 

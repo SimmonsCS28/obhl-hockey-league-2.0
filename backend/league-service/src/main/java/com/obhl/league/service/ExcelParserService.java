@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.http.HttpStatus;
@@ -76,6 +77,9 @@ public class ExcelParserService {
                 "buddyrequest", "buddypicks"));
         m.put("isRef", setOf("ref", "isref", "referee", "reffing", "wanttoref"));
         m.put("isGm", setOf("gm", "isgm", "generalmanager", "captain", "iscaptain"));
+        // Only ever turned into an age (see Ages). "Date" alone is when they signed up, not a birthday.
+        m.put("birthDate", setOf("birthdate", "dateofbirth", "dob", "birthday", "born", "bday"));
+        m.put("age", setOf("age", "playerage", "ageyears", "currentage"));
         return m;
     }
 
@@ -144,6 +148,7 @@ public class ExcelParserService {
         // email is the identity key on the board and the React key in the UI, so a
         // duplicate or blank silently collapses two people into one card.
         Set<String> seenEmails = new HashSet<>();
+        LocalDate today = Ages.today();
 
         for (List<String> currentRow : rows.subList(1, rows.size())) {
             Map<String, Object> player = new HashMap<>();
@@ -181,6 +186,8 @@ public class ExcelParserService {
             player.put("buddyPick", buddyPick == null ? "" : buddyPick);
             player.put("isRef", coerceBoolean(stringAt(currentRow, columns, "isRef")));
             player.put("isGm", coerceBoolean(stringAt(currentRow, columns, "isGm")));
+            player.put("age", Ages.of(stringAt(currentRow, columns, "birthDate"),
+                    stringAt(currentRow, columns, "age"), today));
 
             // Diagnostics rather than rejections: the row is still imported so nobody
             // silently disappears from the pool, but the problem is carried forward.
@@ -209,6 +216,12 @@ public class ExcelParserService {
         for (int i = 0; i < headerRow.size(); i++) {
             String normalized = normalizeHeader(headerRow.get(i));
             if (normalized.isEmpty()) {
+                continue;
+            }
+            // A form can spell the format out, as in "Birth Date (MM/DD/YYYY)".
+            if ((normalized.startsWith("birthdate") || normalized.startsWith("dateofbirth"))
+                    && !resolved.containsKey("birthDate")) {
+                resolved.put("birthDate", i);
                 continue;
             }
             for (Map.Entry<String, Set<String>> entry : FIELD_ALIASES.entrySet()) {
@@ -472,6 +485,10 @@ public class ExcelParserService {
             case STRING:
                 return cell.getStringCellValue();
             case NUMERIC:
+                // A date cell holds a day count, which would read as a number.
+                if (DateUtil.isCellDateFormatted(cell)) {
+                    return cell.getLocalDateTimeCellValue().toLocalDate().toString();
+                }
                 return String.valueOf((int) cell.getNumericCellValue());
             case BOOLEAN:
                 return String.valueOf(cell.getBooleanCellValue());
