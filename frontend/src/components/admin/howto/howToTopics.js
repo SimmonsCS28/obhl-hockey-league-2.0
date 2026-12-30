@@ -3,7 +3,8 @@
  *
  * The video, its cover and the time each step starts live in src/assets/how-to under the topic's id, written
  * there by scripts/how-to-videos/build.cjs. Step names must match the video's (tests/howTo.test.js checks).
- * `tool` is the admin tool the topic is about, by the same name canOpenAdminTool uses.
+ * `tool` is the admin tool the topic is about, by the same name canOpenAdminTool uses. Topics for GMs have none:
+ * GMs can't open Admin, so those are on a page of their own (GmHowToPage).
  */
 export const HOW_TO_TOPICS = [
     {
@@ -22,8 +23,10 @@ export const HOW_TO_TOPICS = [
             { name: 'Add the players', text: ['Drop in the registration file. Only the players who said they’re new to the league go on the list.', 'If more people sign up later, add a newer file. Jerseys and ratings are kept.'] },
             { name: 'Give out jerseys', text: ['Give each player a jersey color and number, so your GMs can tell who is who. You’ll see a warning if two players have the same jersey.', 'If someone doesn’t show up, tick “Absent”. The GMs won’t be asked to rate them.'] },
             { name: 'Send the link', text: ['Press “Copy the link” and send it to your GMs. They all get the same one, and nobody needs an account.'] },
-            { name: 'GMs rate', text: ['Each GM types their name, then taps a number from 1 to 10 for each player. 10 is the best.', 'Ratings save by themselves, and other GMs can’t see them. When they’re done, they press “Finalize my ratings”.'] },
-            { name: 'Check progress', text: ['Your page shows how many players each GM has rated, and who has finalized.', 'If a GM needs to change something, press “Reopen” next to their name. If they lost their page, press “Copy their link” and send it to them.'] },
+            { name: 'GMs rate', text: ['Each GM types their name, then taps a number from 1 to 10 for each player. 10 is the best.', 'Ratings save by themselves, and other GMs can’t see them.'] },
+            { name: 'Add a missing player', text: ['If a new player is on the ice but not on the list, any GM can add them. They press “Add a player who isn’t on the list” under their ratings, and fill in the name, position and jersey. The player shows up for every GM.', 'This often happens when someone signed up as a returning player. Use the name they registered with. That’s how their rating finds them in your draft.'] },
+            { name: 'GMs finalize', text: ['When a GM is done, they press “Finalize my ratings”. After that they can’t change them, unless you reopen their page.'] },
+            { name: 'Check progress', text: ['Your page shows how many players each GM has rated, who has finalized, and who added a player.', 'If a GM finalized too soon, press “Reopen” next to their name. If they lost their page, press “Copy their link” and send it to them.'] },
             { name: 'Use the ratings', text: ['When you set up your draft, add your file at the Registration step and press “Import the ratings”. Each rating is the average from your GMs, and you can change any of them.', 'Press “Finalize ratings” to put them in your draft. Do this before you create the board. After that, you rate players on the board itself.'] },
         ],
     },
@@ -92,16 +95,38 @@ export const HOW_TO_TOPICS = [
             { name: 'Save it', text: ['Press “Save Schedule”, confirm, and wait until it says “Saved”. Your games are on the public Schedule page right away.', 'Once it’s saved you can’t generate it again. You can still change single games or add weeks, then press “Save Changes”.'] },
         ],
     },
+    {
+        id: 'gm-dashboard',
+        audience: 'gm',
+        title: 'Use your GM dashboard',
+        summary: 'Name your team, set jersey numbers and ratings, reach your players, and scout your next game.',
+        path: '/dashboard#team',
+        open: 'Open your dashboard',
+        before: [
+            'Your GM tools show up once your league’s draft is final, and stay until the season ends.',
+            'Sign in with the email address you used to register. If you still don’t see “Team Management”, ask your commissioner.',
+        ],
+        steps: [
+            { name: 'Find your tools', text: ['You land on your dashboard when you sign in. “Team Management” and “Goalie Stats” are just for GMs.', 'If you play in more than one league, pick the one where you’re a GM.'] },
+            { name: 'Name your team', text: ['Press “Rename”, type the new name, and save. It can be up to 32 characters, and two teams in your league can’t share a name.'] },
+            { name: 'Set jersey numbers', text: ['Click a player’s number box and type a number from 1 to 99.'] },
+            { name: 'Rate your players', text: ['Use the plus and minus buttons to rate each player. 10 is the best.', 'Keep ratings fair. A 9 or 10 limits that player to two goals a game, and the next draft starts from these ratings.'] },
+            { name: 'Save your changes', text: ['Numbers and ratings aren’t saved until you press “Save Changes”.'] },
+            { name: 'Email your team', text: ['Press “Copy Emails”, then paste them into a new email. You get everyone on your roster except yourself.'] },
+            { name: 'Sort your stats', text: ['Click a heading to sort your team by it. Click it again to flip the order.', 'Goals, assists and penalty minutes come from the scoresheets, so you can’t change them here.'] },
+            { name: 'Look at the goalies', text: ['“Goalie Stats” has every goalie’s goals-against average, rating and recent results. Click a goalie to see more.', 'Only the Goalie Coordinator can change a goalie’s rating.'] },
+            { name: 'Preview a game', text: ['Under “Your Next Game”, press “View Preview” to see both teams’ rosters, and their goalies once they’re set.', '“2GL” marks a player with a two-goal limit.'] },
+        ],
+    },
 ];
 
-/** Admins see every topic. Commissioners see theirs whichever season is picked at the top, even before they have one. */
+/** Admins and commissioners see every topic, so they can send GMs theirs. It doesn't matter which season is picked at the top. */
 export function howToTopicsFor(user) {
-    if (user?.roles?.includes('ADMIN')) return HOW_TO_TOPICS;
-    const commissioner = user?.roles?.includes('LEAGUE_ADMIN') || user?.commissions?.length > 0;
-    return commissioner ? HOW_TO_TOPICS.filter(t => t.audience === 'commissioner') : [];
+    const runsLeague = ['ADMIN', 'LEAGUE_ADMIN'].some(role => user?.roles?.includes(role)) || user?.commissions?.length > 0;
+    return runsLeague ? HOW_TO_TOPICS : [];
 }
 
-export const howToPath = (id) => `/admin?tab=how-to&topic=${id}`;
+export const howToPath = (id) => HOW_TO_TOPICS.find(t => t.id === id)?.audience === 'gm' ? `/how-to/${id}` : `/admin?tab=how-to&topic=${id}`;
 
 /** 88 -> "1:28" */
 export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { profileGames } from '../src/utils/profileGames.js';
+import { profileGames, withTeamName } from '../src/utils/profileGames.js';
 
 test('My Week combines team schedules and completed scores and filters both by league', () => {
     const game = (id, day, status) => ({ id, gameDate: `2026-12-${day}T19:00:00`, status });
@@ -14,4 +14,18 @@ test('My Week combines team schedules and completed scores and filters both by l
     const d = profileGames(data,2,now);
     assert.deepEqual(d.upcoming.map(g => g.id),[3]);
     assert.deepEqual(d.scores.map(g => g.league),['D League']);
+});
+
+test('a renamed team has its new name everywhere, and nothing else changes', () => {
+    const other = { id: 9, name: 'Team 4' };
+    const before = [
+        { season: { id: 1 }, dashboard: { team: { id: 4, name: 'Team 4', teamColor: 'Red' }, jersey: 17 }, teams: [{ id: 4, name: 'Team 4' }, other] },
+        { season: { id: 2 }, dashboard: { team: null }, teams: [other] },
+        { season: { id: 3 }, failed: true },
+    ];
+    const after = withTeamName(before, 4, 'Red Foxes');
+    assert.deepEqual(after[0].dashboard, { team: { id: 4, name: 'Red Foxes', teamColor: 'Red' }, jersey: 17 });
+    assert.deepEqual(after[0].teams, [{ id: 4, name: 'Red Foxes' }, other]);
+    assert.deepEqual(after.slice(1), before.slice(1));
+    assert.equal(before[0].dashboard.team.name, 'Team 4');
 });

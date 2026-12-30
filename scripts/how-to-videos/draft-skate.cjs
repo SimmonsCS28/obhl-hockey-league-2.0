@@ -7,9 +7,11 @@ const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const OUT = path.resolve(args[0] || 'build/howto/rec/draft-skate');
 const FILE = path.resolve(args[1] || 'build/howto/skate/CustomRegistrationReport.csv');
 
-const STEPS = ['', 'Add the players', 'Give out jerseys', 'Send the link', 'GMs rate', 'Check progress', 'Use the ratings'];
+const STEPS = ['', 'Add the players', 'Give out jerseys', 'Send the link', 'GMs rate', 'Add a missing player', 'GMs finalize', 'Check progress', 'Use the ratings'];
 const near = (x, y, w) => ({ x, y, w, h: w * 948 / 1920 });
-const PANEL = near(262, 134, 1168), LIST = near(280, 142, 1060), PHONE_TOP = near(370, 4, 700), PHONE_END = near(370, 361, 700);
+const PANEL = near(262, 134, 1168), LIST = near(280, 142, 1060), PHONE_TOP = near(370, 4, 700), PHONE_FORM = near(370, 212, 700), PHONE_END = near(370, 361, 700);
+/** Signed up as a returning player, so the file doesn't put them on the list. A GM adds them at the rink. */
+const EXTRA = { first: 'Matthew', last: 'Applegarth', position: 'Forward', color: 'Black', number: '33', rating: 6 };
 
 /** The GMs rate on a phone, so their page is shown on one: a phone-sized frame around the real page. */
 const phoneWith = (link) => `<!doctype html><style>
@@ -92,9 +94,10 @@ const call = async (where, method, body, token) => {
                 const { token } = await call('/auth/draft-skate/join', 'POST', { token: join, name });
                 await call('/auth/draft-skate/sheet', 'PUT', { token, ratings: Object.fromEntries(skate.rookies.slice(0, ratings.length).map((r, i) => [r.id, ratings[i]])) });
                 if (finalize) await call('/auth/draft-skate/sheet/finalize', 'POST', { token });
+                return token;
             };
             await rate('Gabriel Greystoke', [6, 4, 7, 5, 3], true);
-            await rate('Isabel Donmere', [5, 4, 8], false);
+            const isabel = await rate('Isabel Donmere', [5, 4, 8], false);
 
             await page.route('**/howto-phone', r => r.fulfill({ contentType: 'text/html', body: phoneWith(link) }));
             finish();
@@ -119,12 +122,41 @@ const call = async (where, method, body, token) => {
             await say('Ratings save by themselves. Other GMs can’t see them.', { lead: 0.5 });
             await scrollInside(screen, rates.nth(2), 14);
             await tap(3, 4);
-            await tap(4, 6);
-            await scrollInside(screen, rates.nth(4), 60);
-            await tap(5, 8);
+            await tap(4, 3);
+            await scrollInside(screen, rates.nth(4), 14);
+            await tap(5, 5);
             await phone.getByText('5 of 5 rated').waitFor();
             await phone.getByText('All changes saved').waitFor();
-            await say('When they’re done, they press “Finalize my ratings”.', { lead: 0.3 });
+
+            await say('Is a new player on the ice, but not on the list? Any GM can add them.', { step: 5, lead: 0.4 });
+            const add = phone.getByRole('button', { name: 'Add a player who isn’t on the list' }), form = phone.locator('form.obi-skate-add');
+            await scrollInside(screen, add, 440);
+            zoom(PHONE_END, 0.7);
+            await click(add, { after: () => form.waitFor() });
+            zoom(PHONE_TOP, 0.7);
+            await scrollInside(screen, form, 10);
+            await say('They fill in the name, the position, and the jersey the player is wearing.', { lead: 0.3 });
+            await click(form.getByLabel('First name'), { ready: 0 });
+            await type(EXTRA.first, { every: 0.06 });
+            await click(form.getByLabel('Last name'), { ready: 0 });
+            await type(EXTRA.last, { every: 0.06 });
+            zoom(PHONE_FORM, 0.6);
+            await scrollInside(screen, form.getByLabel('Jersey color'), 60);
+            await click(form.getByRole('button', { name: EXTRA.position, exact: true }), { ready: 0 });
+            await click(form.getByLabel('Jersey color'), { ready: 0, act: () => form.getByLabel('Jersey color').selectOption(EXTRA.color) });
+            await click(form.getByLabel('Jersey number'), { ready: 0 });
+            await type(EXTRA.number, { every: 0.12 });
+            await click(form.getByRole('button', { name: 'Add them', exact: true }), { ready: 0.8, after: () => rates.nth(5).waitFor() });
+            await say('Now the player is on the list for every GM, so they can all rate them.', { lead: 0.2 });
+            zoom(PHONE_TOP, 0.7);
+            await scrollInside(screen, rates.nth(5), 60);
+            await tap(6, EXTRA.rating);
+            await phone.getByText('6 of 6 rated').waitFor();
+            await phone.getByText('All changes saved').waitFor();
+            const added = (await call('/auth/draft-skate/sheet?t=' + isabel, 'GET')).rookies.find(r => r.addedBy);
+            await call('/auth/draft-skate/sheet', 'PUT', { token: isabel, ratings: { [added.id]: 5 } });
+
+            await say('When they’re done, they press “Finalize my ratings”.', { step: 6, lead: 0.3 });
             zoom(PHONE_END);
             await click(phone.getByRole('button', { name: 'Finalize my ratings' }), { after: () => phone.getByRole('button', { name: 'Finalize', exact: true }).waitFor() });
             zoom(near(370, 180, 700), 0.6);
@@ -139,11 +171,15 @@ const call = async (where, method, body, token) => {
             zoom(PANEL, 0);
             await settle();
             const gms = page.locator('[aria-label="GMs"] li');
-            await say('Back on your page, you can see how far each GM is.', { step: 5 });
+            await say('Back on your page, you can see how far each GM is.', { step: 7 });
             await scrollTo(gms.first(), 330);
             await show(page.locator('[aria-label="GMs"] h3'), 1.6, { hover: false });
-            await say('If a GM needs to change something, press “Reopen” next to their name.');
-            await show(page.getByRole('button', { name: /^Reopen/ }).last(), 2);
+            await say('If a GM finalized too soon, press “Reopen” next to their name.');
+            await show(page.getByRole('button', { name: 'Reopen Gabriel Greystoke’s page' }), 1.6);
+            await say('Your list shows any player a GM added, and who added them.', { lead: 0.3 });
+            const extra = rows.filter({ hasText: EXTRA.last });
+            await scrollTo(extra, 330);
+            await show(extra.locator('.obi-setup-who'), 1.8, { hover: false, spot: [1.08, 0.7] });
 
             // The first two setup steps have their own video, so they are done between two pictures.
             finish();
@@ -160,7 +196,7 @@ const call = async (where, method, body, token) => {
             await page.locator('.obi-setup-drop').waitFor();
             zoom(FULL, 0);
             await settle();
-            await say('After the skate, set up your draft in “Draft Tool”.', { step: 6 });
+            await say('After the skate, set up your draft in “Draft Tool”.', { step: 8 });
             await show(page.locator('.obi-side-item', { hasText: 'Draft Tool' }), 1);
             await say('At the Registration step, add your file. Then press “Import the ratings”.', { lead: 0.3 });
             zoom(PANEL);

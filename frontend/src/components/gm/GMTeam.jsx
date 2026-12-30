@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import SectionTip from '../common/SectionTip';
+import HowToLink from '../admin/howto/HowToLink';
 import GameDay from '../attendance/GameDay';
 import './GMTeam.css';
 
@@ -52,8 +53,11 @@ const shortPos = (pos) => {
     return 'F';
 };
 
-/** `playerAnswers`, `onAnswered` and `onGameDay` keep the dashboard and the Game day list in step. */
-function GMTeam({ playerAnswers, onAnswered, onGameDay }) {
+/**
+ * `playerAnswers`, `onAnswered` and `onGameDay` keep the dashboard and the Game day list in step.
+ * `onRenamed(teamId, name)` tells it the team has a new name.
+ */
+function GMTeam({ playerAnswers, onAnswered, onGameDay, onRenamed }) {
     const { user } = useAuth();
     const [roster, setRoster] = useState([]);
     const [teamInfo, setTeamInfo] = useState(null);
@@ -282,6 +286,7 @@ function GMTeam({ playerAnswers, onAnswered, onGameDay }) {
                 { headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' } }
             );
             setTeamInfo(prev => ({ ...prev, name: trimmed }));
+            onRenamed?.(teamInfo.id, trimmed);
             setIsEditingName(false);
             setSavedFlash(true);
             setTimeout(() => setSavedFlash(false), 2600);
@@ -347,6 +352,7 @@ function GMTeam({ playerAnswers, onAnswered, onGameDay }) {
                     <div className="obi-sectiontip-row">
                         <h2 className="gm-team-title">Team Management</h2>
                         <SectionTip id="team-management" section="Team Management" {...(hasGameDay ? GAME_DAY_TIP : TEAM_TIP)} />
+                        <HowToLink topic="gm-dashboard" />
                     </div>
 
                     {/* The team name is a captioned field, not styled-down text: the caption names
