@@ -11,7 +11,8 @@ const mediaFor = (id) => {
     return { video: file('mp4'), cover: file('jpg'), ...file('json') };
 };
 
-function HowToTopic({ topic, canOpen }) {
+/** `back` is where the list of how-tos is, for whoever can open it. */
+export function HowToTopic({ topic, canOpen, back }) {
     const player = useRef(null);
     const { video, cover, seconds, steps } = mediaFor(topic.id);
 
@@ -27,7 +28,7 @@ function HowToTopic({ topic, canOpen }) {
 
     return (
         <article className="obi-howto-topic">
-            <Link className="obi-howto-back" to="/admin?tab=how-to">← All how-tos</Link>
+            {back && <Link className="obi-howto-back" to={back}>← All how-tos</Link>}
             <header className="obi-howto-head">
                 <div>
                     <h2>{topic.title}</h2>
@@ -67,32 +68,41 @@ function HowToTopic({ topic, canOpen }) {
     );
 }
 
+const GROUPS = [
+    { audience: 'commissioner', title: 'For commissioners', intro: 'Pick what you want to do. Each one has a short video and the same steps in writing.' },
+    { audience: 'gm', title: 'For GMs', intro: 'Open it, then send your GMs its link. They don’t need to sign in to watch.' },
+];
+
 /** Admin → How To: short videos and written steps. One topic at a time, each with its own address so tools can link to it. */
 export default function HowToPage() {
     const { user } = useAuth();
     const [params] = useSearchParams();
     const topics = howToTopicsFor(user);
-    const topic = topics.find(t => t.id === params.get('topic'));
+    const topic = topics.find(t => t.tool && t.id === params.get('topic'));
 
-    if (topic) return <HowToTopic key={topic.id} topic={topic} canOpen={canOpenAdminTool(user, topic.tool)} />;
+    if (topic) return <HowToTopic key={topic.id} topic={topic} canOpen={canOpenAdminTool(user, topic.tool)} back="/admin?tab=how-to" />;
     return (
         <div className="obi-howto">
-            <h2>For commissioners</h2>
-            <p className="obi-howto-intro">Pick what you want to do. Each one has a short video and the same steps in writing.</p>
-            <ul className="obi-howto-list">
-                {topics.map(t => {
-                    const { cover, seconds } = mediaFor(t.id);
-                    return (
-                        <li key={t.id}>
-                            <Link className="obi-howto-card" to={howToPath(t.id)}>
-                                <span className="obi-howto-cover"><img src={cover} alt="" loading="lazy" /><span>{clock(seconds)}</span></span>
-                                <strong>{t.title}</strong>
-                                <span className="obi-howto-about">{t.summary}</span>
-                            </Link>
-                        </li>
-                    );
-                })}
-            </ul>
+            {GROUPS.map(group => (
+                <section key={group.audience}>
+                    <h2>{group.title}</h2>
+                    <p className="obi-howto-intro">{group.intro}</p>
+                    <ul className="obi-howto-list">
+                        {topics.filter(t => t.audience === group.audience).map(t => {
+                            const { cover, seconds } = mediaFor(t.id);
+                            return (
+                                <li key={t.id}>
+                                    <Link className="obi-howto-card" to={howToPath(t.id)}>
+                                        <span className="obi-howto-cover"><img src={cover} alt="" loading="lazy" /><span>{clock(seconds)}</span></span>
+                                        <strong>{t.title}</strong>
+                                        <span className="obi-howto-about">{t.summary}</span>
+                                    </Link>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </section>
+            ))}
         </div>
     );
 }

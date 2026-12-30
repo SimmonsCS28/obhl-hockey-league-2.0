@@ -1,5 +1,5 @@
 {
-  "seconds": 113,
+  "seconds": 139,
   "steps": [
     {
       "name": "Add the players",
@@ -18,12 +18,20 @@
       "at": 49.8
     },
     {
+      "name": "Add a missing player",
+      "at": 67.4
+    },
+    {
+      "name": "GMs finalize",
+      "at": 89.5
+    },
+    {
       "name": "Check progress",
-      "at": 74.2
+      "at": 96.4
     },
     {
       "name": "Use the ratings",
-      "at": 83.4
+      "at": 109.4
     }
   ]
 }

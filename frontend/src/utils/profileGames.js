@@ -12,3 +12,13 @@ export function profileGames(entries, seasonId, now, keep = new Set()) {
     const scores = games.filter(game => game.status === 'completed').reverse();
     return { upcoming, scores };
 }
+
+/** The same leagues with one team under its new name, so a rename shows everywhere without loading them again. */
+export function withTeamName(entries, teamId, name) {
+    const rename = team => (team?.id === teamId ? { ...team, name } : team);
+    return entries.map(entry => ({
+        ...entry,
+        ...(entry.teams && { teams: entry.teams.map(rename) }),
+        ...(entry.dashboard && { dashboard: { ...entry.dashboard, team: rename(entry.dashboard.team) } }),
+    }));
+}

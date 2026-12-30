@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { HOW_TO_TOPICS, clock, howToTopicsFor } from '../src/components/admin/howto/howToTopics.js';
+import { HOW_TO_TOPICS, clock, howToPath, howToTopicsFor } from '../src/components/admin/howto/howToTopics.js';
 import { canOpenAdminTool } from '../src/utils/leagueSelection.js';
 
 const file = (id, type) => new URL(`../src/assets/how-to/${id}.${type}`, import.meta.url);
@@ -20,16 +20,20 @@ test('every how-to has its video and cover, and the written steps match the vide
 test('admins and commissioners get the how-tos, whichever season is picked; nobody else does', () => {
     const inLeague = { roles: ['USER', 'LEAGUE_ADMIN'], commissions: ['D'] };
     const elsewhere = { roles: ['USER'], commissions: ['D'] };
-    const forCommissioners = HOW_TO_TOPICS.filter(t => t.audience === 'commissioner');
-    for (const user of [inLeague, elsewhere]) {
+    for (const user of [inLeague, elsewhere, { roles: ['ADMIN'] }]) {
         assert.equal(canOpenAdminTool(user, 'how-to'), true);
-        assert.deepEqual(howToTopicsFor(user), forCommissioners);
+        assert.deepEqual(howToTopicsFor(user), HOW_TO_TOPICS);
     }
-    assert.equal(canOpenAdminTool({ roles: ['ADMIN'] }, 'how-to'), true);
-    assert.deepEqual(howToTopicsFor({ roles: ['ADMIN'] }), HOW_TO_TOPICS);
     for (const user of [{ roles: ['USER', 'GM', 'PLAYER'], commissions: [] }, null]) {
         assert.equal(canOpenAdminTool(user, 'how-to'), false);
         assert.deepEqual(howToTopicsFor(user), []);
+    }
+});
+
+test('links to a GM’s how-to stay out of Admin, which GMs can’t open', () => {
+    for (const { id, audience, tool } of HOW_TO_TOPICS) {
+        assert.equal(howToPath(id), audience === 'gm' ? `/how-to/${id}` : `/admin?tab=how-to&topic=${id}`);
+        assert.equal(!tool, audience === 'gm', id);
     }
 });
 

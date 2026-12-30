@@ -1,0 +1,41 @@
+{
+  "seconds": 97,
+  "steps": [
+    {
+      "name": "Find your tools",
+      "at": 11.1
+    },
+    {
+      "name": "Name your team",
+      "at": 16.3
+    },
+    {
+      "name": "Set jersey numbers",
+      "at": 26.8
+    },
+    {
+      "name": "Rate your players",
+      "at": 32.3
+    },
+    {
+      "name": "Save your changes",
+      "at": 43.5
+    },
+    {
+      "name": "Email your team",
+      "at": 48.5
+    },
+    {
+      "name": "Sort your stats",
+      "at": 53.9
+    },
+    {
+      "name": "Look at the goalies",
+      "at": 63.1
+    },
+    {
+      "name": "Preview a game",
+      "at": 73.8
+    }
+  ]
+}

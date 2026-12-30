@@ -22,6 +22,9 @@
     margin: 6px 0 22px;
 }
 
+/* The same space under it as the title, so they line up side by side and stacked. */
+.gm-team-headings .obi-howto-link { margin-bottom: 14px; }
+
 /* Fixed section title now -- the team name moved out of the heading and into its own field, so
    there is a clean seam between the label and the editable value. */
 .gm-team-title {

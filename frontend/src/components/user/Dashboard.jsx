@@ -1,5 +1,5 @@
 import { preferredSeason } from '../../utils/leagueSelection';
-import { profileGames } from '../../utils/profileGames';
+import { profileGames, withTeamName } from '../../utils/profileGames';
 import SeasonSelector from '../common/SeasonSelector';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -176,6 +176,12 @@ function MemberDashboard() {
         })).then(results => { if (current) setData({ scopes, results }); });
         return () => { current = false; };
     }, [scopes, attempt]);
+
+    // Team Management saves the new name itself. This puts it on the rest of the page.
+    const teamRenamed = (id, name) => {
+        setData(d => d && { ...d, results: withTeamName(d.results, id, name) });
+        loadChickenLicks();
+    };
 
     const load = useCallback(() => Promise.all([
         api.getPendingShifts().then(setPending).catch(() => setPending([])),
@@ -919,7 +925,7 @@ function MemberDashboard() {
                 <section id="team" className="dash-zone">
                     <div className="obi-container">
                         <div className="dash-team-editor">
-                            <GMTeam key={selectedSeasonId} onGameDay={setHasGameDay}
+                            <GMTeam key={selectedSeasonId} onGameDay={setHasGameDay} onRenamed={teamRenamed}
                                 playerAnswers={attendance.saves} onAnswered={attendance.reload} />
                         </div>
                     </div>
