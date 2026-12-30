@@ -28,6 +28,21 @@ public class GoalieImportPreviewDTO {
     /** Nothing to do, with the reason why. */
     private List<SkippedGoalie> alreadyInLeague;
 
+    /** New by their email, but somebody with the same name is already here. Asked before the import. */
+    private List<MaybeSame> maybeSame;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class MaybeSame {
+        /** The goalie in the file this is about. */
+        private String fileEmail;
+        private Long personId;
+        private String knownEmail;
+        private Integer skillRating;
+        private String lastSeason;
+    }
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

@@ -815,6 +815,23 @@ const api = {
         return request('/users/generate', { method: 'POST' });
     },
 
+    // One record per person: who may be here twice, and the answers.
+    async getPossiblySamePeople() {
+        return request('/people/possibly-same');
+    },
+
+    async joinPeople(keep, join) {
+        return request('/people/join', { method: 'POST', body: JSON.stringify({ keep, join }) });
+    },
+
+    async peopleNotSame(one, other) {
+        return request('/people/not-same', { method: 'POST', body: JSON.stringify({ one, other }) });
+    },
+
+    async personAlsoUses(personId, email) {
+        return request(`/people/${personId}/emails`, { method: 'POST', body: JSON.stringify({ email }) });
+    },
+
     async syncGoalieRoster(seasonId) {
         const q = seasonId ? `?seasonId=${seasonId}` : '';
         return request(`/users/goalie-roster/sync${q}`, { method: 'POST' });
@@ -1236,6 +1253,10 @@ export const {
     deleteUser,
     generatePreview,
     generateUsers,
+    getPossiblySamePeople,
+    joinPeople,
+    peopleNotSame,
+    personAlsoUses,
     syncGoalieRoster,
     previewGoalieImport,
     importGoalies,

@@ -1,15 +1,15 @@
 import { useRef, useState } from 'react';
-import { generatePreview, generateUsers, importGoalies, previewGoalieImport, syncGoalieRoster, updateUser } from '../services/api';
+import { generatePreview, generateUsers, importGoalies, personAlsoUses, previewGoalieImport, syncGoalieRoster } from '../services/api';
+import { SamePersonCard } from './SamePerson';
 import './UserGenerationTab.css';
 
 const UserGenerationTab = ({ onUserGenerated }) => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
-    // 'idle' -> 'reviewing' (flagged name-collisions need a decision) -> 'done'
+    // 'idle' -> 'reviewing' -> 'done'. Nothing is created before the list has been seen.
     const [phase, setPhase] = useState('idle');
-    const [preview, setPreview] = useState(null); // { toCreate, potentialDuplicates }
-    const [resolutions, setResolutions] = useState({}); // index -> 'update' | 'create'
+    const [preview, setPreview] = useState(null); // { toCreate, maybeSame }
     const [resolving, setResolving] = useState(false);
     const [createdUsers, setCreatedUsers] = useState([]);
     const [ranEmpty, setRanEmpty] = useState(false);
@@ -23,59 +23,46 @@ const UserGenerationTab = ({ onUserGenerated }) => {
     // Rows there is nothing to do for, kept so the modal can say who was left out rather
     // than silently shortening the list.
     const [goalieSkipped, setGoalieSkipped] = useState([]);
+    // New by their email, but the name is already here. The import waits for an answer on each.
+    const [goalieSame, setGoalieSame] = useState([]);
+    const [goalieFile, setGoalieFile] = useState([]);
     const [importLoading, setImportLoading] = useState(false);
     const [importError, setImportError] = useState(null);
     const [importSuccess, setImportSuccess] = useState('');
     const fileInputRef = useRef(null);
 
+    const loadPreview = async () => {
+        const data = await generatePreview();
+        const empty = data.toCreate.length === 0 && data.maybeSame.length === 0;
+        setPreview(data);
+        setRanEmpty(empty);
+        setPhase(empty ? 'done' : 'reviewing');
+    };
+
     const handleGenerate = async () => {
         setLoading(true);
         setError(null);
         setCreatedUsers([]);
-        setRanEmpty(false);
-
         try {
-            const data = await generatePreview();
-            const dups = data.potentialDuplicates || [];
-            const toCreate = data.toCreate || [];
-
-            if (dups.length > 0) {
-                const defaults = {};
-                dups.forEach((_, i) => { defaults[i] = 'update'; });
-                setResolutions(defaults);
-                setPreview(data);
-                setPhase('reviewing');
-                setLoading(false);
-            } else if (toCreate.length > 0) {
-                await runCreate(data, {});
-            } else {
-                setRanEmpty(true);
-                setPhase('done');
-                setLoading(false);
-            }
+            await loadPreview();
         } catch (err) {
             console.error('Error previewing users:', err);
             setError(err.message || 'Failed to preview user generation.');
+        } finally {
             setLoading(false);
         }
     };
 
-    // Applies chosen resolutions for flagged duplicates, then generates.
-    // A flagged player's account isn't safe to auto-create as-is: the backend only
-    // skips players whose email already matches a user, so a name-only collision
-    // would otherwise become a duplicate account. "Update Existing" repoints the
-    // existing account's email to the player's current one first so generate skips it.
-    const runCreate = async (previewData, res) => {
+    // The answer is saved already, so the list only has to catch up.
+    const handleAnswered = async () => {
+        await loadPreview();
+        if (onUserGenerated) onUserGenerated();
+    };
+
+    const handleConfirmGenerate = async () => {
         setResolving(true);
         setError(null);
         try {
-            const dups = previewData.potentialDuplicates || [];
-            for (let i = 0; i < dups.length; i++) {
-                if (res[i] === 'update') {
-                    const { player, existingUser } = dups[i];
-                    await updateUser(existingUser.id, { email: player.email, username: player.email });
-                }
-            }
             const users = await generateUsers();
             setCreatedUsers(users);
             setPhase('done');
@@ -85,14 +72,7 @@ const UserGenerationTab = ({ onUserGenerated }) => {
             setError(err.message || 'Failed to generate users.');
         } finally {
             setResolving(false);
-            setLoading(false);
         }
-    };
-
-    const handleConfirmGenerate = () => runCreate(preview, resolutions);
-
-    const handleResolutionChange = (index, value) => {
-        setResolutions(prev => ({ ...prev, [index]: value }));
     };
 
     const handleCancelReview = () => {
@@ -150,37 +130,66 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                 return;
             }
 
-            // The CSV carries no rating, so every row arrives at the default — which is only
-            // the right rating for someone nobody has rated yet. The backend splits the file
-            // on that basis: new goalies come back for the admin to rate, returning goalies
-            // come back with the rating they already have, to be carried forward untouched.
-            setImportLoading(true);
-            let preview;
-            try {
-                preview = await previewGoalieImport(candidates);
-            } finally {
-                setImportLoading(false);
-            }
-
-            const toImport = preview.toImport || [];
-            const carried = preview.toCarryForward || [];
-            const skipped = preview.alreadyInLeague || [];
-
-            if (toImport.length === 0 && carried.length === 0) {
-                setImportError(
-                    `Every goalie in that file is already on this season's roster (${skipped.length} row${skipped.length === 1 ? '' : 's'}) — nothing to import.`
-                );
-                return;
-            }
-
-            setGoalieCandidates(toImport.map(g => ({ ...g, skillRating: g.skillRating ?? 5 })));
-            setGoalieCarried(carried);
-            setGoalieSkipped(skipped);
-            setShowGoalieModal(true);
+            setGoalieFile(candidates);
+            await reviewGoalies(candidates);
         } catch (err) {
             console.error(err);
             setImportError(err.message || 'Failed to read that CSV file.');
         }
+    };
+
+    // The CSV carries no rating, so every row arrives at the default — which is only the right
+    // rating for someone nobody has rated yet. The backend splits the file on that basis: new
+    // goalies come back for the admin to rate, returning goalies come back with the rating they
+    // already have, to be carried forward untouched. Runs again after "Same person", which can
+    // turn a new goalie into a returning one; ratings already typed in are kept.
+    const reviewGoalies = async (candidates, typed = []) => {
+        setImportLoading(true);
+        let result;
+        try {
+            result = await previewGoalieImport(candidates);
+        } finally {
+            setImportLoading(false);
+        }
+        const toImport = result.toImport || [];
+        const carried = result.toCarryForward || [];
+        const skipped = result.alreadyInLeague || [];
+
+        if (toImport.length === 0 && carried.length === 0) {
+            closeGoalieModal();
+            setImportError(
+                `Every goalie in that file is already on this season's roster (${skipped.length} row${skipped.length === 1 ? '' : 's'}) — nothing to import.`
+            );
+            return;
+        }
+
+        const rated = new Map(typed.map(g => [g.email, g.skillRating]));
+        setGoalieCandidates(toImport.map(g => ({ ...g, skillRating: rated.get(g.email) ?? g.skillRating ?? 5 })));
+        setGoalieCarried(carried);
+        setGoalieSkipped(skipped);
+        setGoalieSame(before => (result.maybeSame || []).map(m => ({
+            ...m, someoneElse: before.some(b => b.fileEmail === m.fileEmail && b.personId === m.personId && b.someoneElse)
+        })));
+        setShowGoalieModal(true);
+    };
+
+    const goalieIsSame = async (row) => {
+        setImportError(null);
+        try {
+            await personAlsoUses(row.personId, row.fileEmail);
+            await reviewGoalies(goalieFile, goalieCandidates);
+        } catch (err) {
+            setImportError(err.message || 'That could not be saved.');
+        }
+    };
+
+    const goalieIsNew = (row) =>
+        setGoalieSame(rows => rows.map(r => (r.fileEmail === row.fileEmail ? { ...r, someoneElse: true } : r)));
+
+    const goalieQuestions = goalieSame.filter(row => !row.someoneElse);
+    const goalieName = (email) => {
+        const g = goalieCandidates.find(c => c.email === email);
+        return g ? `${g.firstName} ${g.lastName}` : email;
     };
 
     // The import settles the roster itself, so this is for a season imported before that
@@ -214,6 +223,8 @@ const UserGenerationTab = ({ onUserGenerated }) => {
         setGoalieCandidates([]);
         setGoalieCarried([]);
         setGoalieSkipped([]);
+        setGoalieSame([]);
+        setGoalieFile([]);
     };
 
     const handleSkillChange = (index, value) => {
@@ -263,8 +274,9 @@ const UserGenerationTab = ({ onUserGenerated }) => {
             <div className="gen-card">
                 <h3 className="gen-title">Auto-Generate Users</h3>
                 <p className="gen-desc">
-                    This tool checks for players who don't yet have a user account. It matches by email,
-                    and will flag any player who shares a name with an existing user so you can decide what to do.
+                    This tool checks the current and upcoming seasons for players who don&rsquo;t have a user account yet.
+                    Finished seasons are left alone. If somebody with the same name is already here, you are asked
+                    whether they are the same person first.
                 </p>
                 <div className="gen-list-label">New users will be created with:</div>
                 <ul className="gen-list">
@@ -315,41 +327,30 @@ const UserGenerationTab = ({ onUserGenerated }) => {
             {importError && <div className="gen-alert gen-alert--error">{importError}</div>}
             {importSuccess && <div className="gen-alert gen-alert--success">{importSuccess}</div>}
 
+            {phase === 'reviewing' && preview?.maybeSame.length > 0 && (
+                <div className="gen-ask">
+                    <span className="gen-result-title">{preview.maybeSame.length === 1 ? 'Is this the same person?' : 'Are these the same people?'}</span>
+                    <p className="gen-desc">No account is made for anybody here until you answer.</p>
+                    {preview.maybeSame.map(pair => (
+                        <SamePersonCard key={`${pair.a.personId}-${pair.b.personId}`} pair={pair} onAnswered={handleAnswered} />
+                    ))}
+                </div>
+            )}
+
             {phase === 'reviewing' && preview && (
                 <div className="gen-card">
                     <div className="gen-result-head">
                         <span className="gen-result-title">Accounts to Create</span>
                         <span className="gen-result-summary">
-                            {preview.toCreate.length} new · {preview.potentialDuplicates.length} flagged — review before confirming
+                            {preview.toCreate.length} new{preview.toCreate.length > 0 && ' — review before confirming'}
                         </span>
                     </div>
                     <div className="gen-result-list">
-                        {preview.toCreate.map((p, i) => (
-                            <div className="gen-result-row" key={`create-${i}`}>
+                        {preview.toCreate.map(p => (
+                            <div className="gen-result-row" key={p.personId}>
                                 <span className="gen-result-name">{p.firstName} {p.lastName}</span>
-                                <span className="gen-result-email">{p.email}</span>
+                                <span className="gen-result-email">{p.email} · {p.season}</span>
                                 <span className="gen-result-tag gen-result-tag--create">Will Create</span>
-                            </div>
-                        ))}
-                        {preview.potentialDuplicates.map((dup, i) => (
-                            <div className="gen-result-row" key={`dup-${i}`}>
-                                <span className="gen-result-name">{dup.player.firstName} {dup.player.lastName}</span>
-                                <span className="gen-result-email">
-                                    {dup.player.email} — name matches existing user &ldquo;{dup.existingUser.username}&rdquo;
-                                </span>
-                                <span className="gen-result-tag gen-result-tag--flag">⚠ Review</span>
-                                <div className="gen-resolve">
-                                    <button
-                                        type="button"
-                                        className={`gen-resolve-btn${resolutions[i] === 'update' ? ' is-active' : ''}`}
-                                        onClick={() => handleResolutionChange(i, 'update')}
-                                    >Update Existing</button>
-                                    <button
-                                        type="button"
-                                        className={`gen-resolve-btn${resolutions[i] === 'create' ? ' is-active' : ''}`}
-                                        onClick={() => handleResolutionChange(i, 'create')}
-                                    >Create New</button>
-                                </div>
                             </div>
                         ))}
                     </div>
@@ -357,8 +358,9 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                         <button type="button" className="gen-btn gen-btn--cancel" onClick={handleCancelReview} disabled={resolving}>
                             Cancel
                         </button>
-                        <button type="button" className="gen-btn gen-btn--generate" onClick={handleConfirmGenerate} disabled={resolving}>
-                            {resolving ? 'Creating...' : 'Confirm & Generate'}
+                        <button type="button" className="gen-btn gen-btn--generate" onClick={handleConfirmGenerate}
+                            disabled={resolving || preview.toCreate.length === 0}>
+                            {resolving ? 'Creating...' : `Create ${preview.toCreate.length} account${preview.toCreate.length === 1 ? '' : 's'}`}
                         </button>
                     </div>
                 </div>
@@ -383,7 +385,7 @@ const UserGenerationTab = ({ onUserGenerated }) => {
             )}
 
             {phase === 'done' && ranEmpty && (
-                <div className="gen-empty">Every drafted player already has a user account — nothing to generate.</div>
+                <div className="gen-empty">Every player in a current season already has a user account — nothing to generate.</div>
             )}
 
             {/* Goalie Import Modal.
@@ -412,6 +414,28 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                                     </>
                                 )}
                             </p>
+
+                            {/* The one on the page is behind this window. */}
+                            {importError && <div className="gen-alert gen-alert--error">{importError}</div>}
+
+                            {goalieQuestions.length > 0 && (
+                                <div className="gen-modal-section">
+                                    <div className="gen-modal-section-head">Same name as somebody here — is it them?</div>
+                                    {goalieQuestions.map(row => (
+                                        <div className="gen-result-row gen-same-goalie" key={row.fileEmail}>
+                                            <span className="gen-result-name">{goalieName(row.fileEmail)}</span>
+                                            <span className="gen-result-email">
+                                                Signed up as {row.fileEmail}. Here before as {row.knownEmail}
+                                                {row.lastSeason && `, ${row.lastSeason}`}{row.skillRating != null && `, rated ${row.skillRating}`}.
+                                            </span>
+                                            <span className="gen-same-answers">
+                                                <button type="button" className="gen-btn gen-btn--cancel" disabled={importLoading} onClick={() => goalieIsNew(row)}>Someone else</button>
+                                                <button type="button" className="gen-btn gen-btn--generate" disabled={importLoading} onClick={() => goalieIsSame(row)}>Same person</button>
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
 
                             {goalieCandidates.length > 0 && (
                                 <div className="gen-modal-section">
@@ -510,7 +534,8 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                                 <button className="gen-btn gen-btn--cancel" onClick={closeGoalieModal} disabled={importLoading}>
                                     Cancel
                                 </button>
-                                <button className="gen-btn gen-btn--import" onClick={handleConfirmImport} disabled={importLoading}>
+                                <button className="gen-btn gen-btn--import" onClick={handleConfirmImport}
+                                    disabled={importLoading || goalieQuestions.length > 0}>
                                     {importLoading ? 'Importing...' : 'Confirm Import'}
                                 </button>
                             </div>

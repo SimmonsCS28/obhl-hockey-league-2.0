@@ -46,6 +46,7 @@ class UserManagementServiceRolesTest {
     @Mock private RoleRepository roleRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private MembershipService memberships;
+    @Mock private PersonService people;
     @InjectMocks private UserManagementService service;
 
     @BeforeEach
@@ -129,7 +130,7 @@ class UserManagementServiceRolesTest {
         request.setFirstName("Pat");
         request.setRoles(Set.of("USER", "REF", "GOALIE"));
 
-        service.updateUser(7L, request);
+        service.updateUser(7L, request, "admin");
 
         assertEquals("Pat", user.getFirstName());
         assertEquals(Set.of("USER", "REF", "GOALIE"), names(user));
@@ -143,7 +144,7 @@ class UserManagementServiceRolesTest {
         request.setFirstName("Pat");
         request.setRole("REF");
 
-        service.updateUser(7L, request);
+        service.updateUser(7L, request, "admin");
 
         assertEquals("Pat", user.getFirstName());
         assertEquals(Set.of("USER", "REF", "GOALIE"), names(user));
@@ -158,8 +159,8 @@ class UserManagementServiceRolesTest {
         UpdateUserRequest single = new UpdateUserRequest();
         single.setRole("REF");
 
-        assertRefused(() -> service.updateUser(7L, list));
-        assertRefused(() -> service.updateUser(7L, single));
+        assertRefused(() -> service.updateUser(7L, list, "admin"));
+        assertRefused(() -> service.updateUser(7L, single, "admin"));
 
         verify(userRepository, never()).save(any());
     }
@@ -207,7 +208,7 @@ class UserManagementServiceRolesTest {
 
         UpdateUserRequest request = new UpdateUserRequest();
         request.setRoles(Set.of("USER", "REF", "GM"));
-        service.updateUser(7L, request);
+        service.updateUser(7L, request, "admin");
         assertEquals(Set.of("USER", "REF"), names(user));
     }
 

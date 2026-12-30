@@ -90,6 +90,8 @@ const UserModal = ({ user, isCreating, onClose }) => {
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    // The email belongs to an older player record that looks like this same person.
+    const [askSame, setAskSame] = useState('');
     const [savedFlash, setSavedFlash] = useState('');
 
     useEffect(() => {
@@ -126,7 +128,7 @@ const UserModal = ({ user, isCreating, onClose }) => {
         }
     }, [user, isCreating]);
 
-    const clearBanners = () => { setError(''); setSavedFlash(''); };
+    const clearBanners = () => { setError(''); setSavedFlash(''); setAskSame(''); };
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -187,8 +189,12 @@ const UserModal = ({ user, isCreating, onClose }) => {
         else el.scrollTop = 0;
     };
 
-    const handleSubmit = async (e) => {
+    const handleSubmit = (e) => {
         e.preventDefault();
+        return save(false);
+    };
+
+    const save = async (samePerson) => {
 
         // Explicit because the read-only NoAutofillInputs are skipped by the browser's
         // own `required` check until the admin has clicked into them.
@@ -243,7 +249,7 @@ const UserModal = ({ user, isCreating, onClose }) => {
         }
 
         setLoading(true);
-        setError('');
+        clearBanners();
 
         const buildPlayerPayload = (email) => ({
             firstName: playerData.firstName,
@@ -296,6 +302,7 @@ const UserModal = ({ user, isCreating, onClose }) => {
                 if (formData.resetOpen && formData.newPassword) {
                     updateData.newPassword = formData.newPassword;
                 }
+                if (samePerson) updateData.samePerson = true;
                 await api.updateUser(user.id, updateData);
                 await api.updateUserRoles(user.id, formData.roles);
                 await membershipRef.current?.save();
@@ -311,7 +318,8 @@ const UserModal = ({ user, isCreating, onClose }) => {
             setTimeout(() => onClose(true), 900);
         } catch (err) {
             const message = err.response?.data?.error || err.response?.data?.message || err.message || 'Failed to save user';
-            setError(message);
+            if (err.body?.samePerson) setAskSame(message);
+            else setError(message);
             scrollToTop();
         } finally {
             setLoading(false);
@@ -338,6 +346,15 @@ const UserModal = ({ user, isCreating, onClose }) => {
                     {error && (
                         <div className="um-banner um-banner--error">
                             <span style={{ fontWeight: 800, flex: 'none' }}>!</span><span>{error}</span>
+                        </div>
+                    )}
+                    {askSame && (
+                        <div className="um-banner um-banner--error um-same" role="alert">
+                            <span>{askSame} If it is, their seasons and stats are joined to this account. This can&rsquo;t be undone here.</span>
+                            <span className="um-same-answers">
+                                <button type="button" disabled={loading} onClick={() => setAskSame('')}>Someone else</button>
+                                <button type="button" disabled={loading} onClick={() => save(true)}>Same person, join and save</button>
+                            </span>
                         </div>
                     )}
                     {savedFlash && <div className="um-banner um-banner--success">{savedFlash}</div>}

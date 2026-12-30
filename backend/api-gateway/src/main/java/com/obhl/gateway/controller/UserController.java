@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -96,7 +97,7 @@ public class UserController {
         try {
             UserDTO createdUser = userManagementService.createUser(request);
             return ResponseEntity.status(HttpStatus.CREATED).body(createdUser);
-        } catch (ResponseStatusException e) {
+        } catch (ResponseStatusException | DataAccessException e) {
             throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -109,12 +110,16 @@ public class UserController {
      */
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> updateUser(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest request) {
+    public ResponseEntity<?> updateUser(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest request,
+            org.springframework.security.core.Authentication auth) {
         try {
-            UserDTO updatedUser = userManagementService.updateUser(id, request);
+            UserDTO updatedUser = userManagementService.updateUser(id, request, auth.getName());
             return ResponseEntity.ok(updatedUser);
-        } catch (ResponseStatusException e) {
+        } catch (ResponseStatusException | DataAccessException e) {
             throw e;
+        } catch (UserManagementService.SamePersonQuestion e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", e.getMessage(), "samePerson", true));
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of("error", e.getMessage()));
@@ -142,7 +147,7 @@ public class UserController {
     }
 
     /**
-     * Preview which players would get new users vs potential name-based duplicates
+     * Who would get an account, and who may already be here under another email
      */
     @GetMapping("/generate-preview")
     @PreAuthorize("hasRole('ADMIN')")
@@ -152,7 +157,7 @@ public class UserController {
     }
 
     /**
-     * Generate users from players
+     * Make the accounts the preview lists as ready
      */
     @PostMapping("/generate")
     @PreAuthorize("hasRole('ADMIN')")
@@ -188,7 +193,8 @@ public class UserController {
      */
     @PostMapping("/import-goalies")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<GoalieImportResultDTO> importGoalies(@RequestParam Long seasonId, @RequestBody List<GoalieImportDTO> goalieDtos) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(userManagementService.importGoalies(goalieDtos,seasonId));
+    public ResponseEntity<GoalieImportResultDTO> importGoalies(@RequestParam Long seasonId, @RequestBody List<GoalieImportDTO> goalieDtos,
+            org.springframework.security.core.Authentication auth) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(userManagementService.importGoalies(goalieDtos,seasonId,auth.getName()));
     }
 }

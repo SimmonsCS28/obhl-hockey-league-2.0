@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../services/api';
 import { useSeason } from '../contexts/SeasonContext';
 import RoleManagement from './RoleManagement';
+import SamePersonTab from './SamePerson';
 import UserGenerationTab from './UserGenerationTab';
 import './UserManagement.css';
 import UserModal from './UserModal';
@@ -54,6 +55,20 @@ const UserManagement = () => {
         loadRoles();
     }, []);
 
+    // Loaded with the page, so the tab can say that somebody is waiting for an answer.
+    const [samePairs, setSamePairs] = useState(null);
+    const [sameError, setSameError] = useState('');
+    const loadSamePairs = useCallback(async () => {
+        try {
+            setSamePairs(await api.getPossiblySamePeople());
+            setSameError('');
+        } catch (err) {
+            setSameError(err.message || 'Could not check for people who are here twice.');
+        }
+    }, []);
+    useEffect(() => { loadSamePairs(); }, [loadSamePairs]);
+    const reloadPeople = () => Promise.all([loadUsers(), loadSamePairs()]);
+
     const loadRoles = async () => {
         try {
             const data = await api.getRoles();
@@ -93,7 +108,7 @@ const UserManagement = () => {
         setSelectedUser(null);
         setIsCreating(false);
         if (userSaved) {
-            loadUsers();
+            reloadPeople();
         }
     };
 
@@ -202,6 +217,12 @@ const UserManagement = () => {
                     onClick={() => setActiveTab('generate')}
                 >
                     Generate Users
+                </button>
+                <button
+                    className={`tab-button ${activeTab === 'same' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('same')}
+                >
+                    Same Person?{samePairs?.length > 0 && ` (${samePairs.length})`}
                 </button>
                 <button
                     className={`tab-button ${activeTab === 'roles' ? 'active' : ''}`}
@@ -413,8 +434,10 @@ const UserManagement = () => {
             )}
 
             {activeTab === 'generate' && (
-                <UserGenerationTab onUserGenerated={loadUsers} />
+                <UserGenerationTab onUserGenerated={reloadPeople} />
             )}
+
+            {activeTab === 'same' && <SamePersonTab pairs={samePairs} error={sameError} onAnswered={reloadPeople} />}
 
             {activeTab === 'roles' && <RoleManagement />}
         </div>
