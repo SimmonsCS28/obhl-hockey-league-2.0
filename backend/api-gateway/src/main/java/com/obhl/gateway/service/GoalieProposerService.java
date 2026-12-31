@@ -62,6 +62,7 @@ public class GoalieProposerService {
     private static final int W_BUCKET = 8;      // per game of over-representation in a time bucket
     private static final int W_TEAM = 5;        // faces a team they played last week
     private static final int W_OUT = 1_000_000; // placed on a night they marked unavailable (never wanted)
+    private static final int W_TIER = 100_000;  // too far apart in rating: only when no other spot is left
 
     private static final String EARLY = "EARLY";
     private static final String MID = "MID";
@@ -275,6 +276,39 @@ public class GoalieProposerService {
             }
         }
 
+        // --- 3) Whoever is still unseated takes a spot that is still open. With an odd number of
+        // goalies the last one has no partner, but they can still play: leaving them out while a spot
+        // sat open also told them, by email, that they weren't needed that week. ---
+        for (Long uid : new ArrayList<>(playing)) {
+            int mine = skill.getOrDefault(uid, 0);
+            GameResponseDTO bestGame = null;
+            int bestCost = Integer.MAX_VALUE;
+            for (GameResponseDTO g : weekGames) {
+                int slot = openSlot(g, bySlot);
+                if (slot == 0 || !canPlay(outNights, uid, g)) {
+                    continue;
+                }
+                int c = rotationCostFor(uid, g, bucketByGame, hist);
+                ShiftAssignment partner = bySlot.get(g.getId() + ":" + (3 - slot));
+                Integer theirs = partner == null ? null : skill.get(partner.getUserId());
+                if (theirs != null) {
+                    c += pairSkillCost(mine, theirs) + (tierCompatible(mine, theirs) ? 0 : W_TIER);
+                }
+                if (c < bestCost) {
+                    bestCost = c;
+                    bestGame = g;
+                }
+            }
+            if (bestGame == null) {
+                continue;   // nothing open on a night they can play
+            }
+            rotationCost += rotationCostFor(uid, bestGame, bucketByGame, hist);
+            persist(seasonId, bestGame.getId(), openSlot(bestGame, bySlot), uid, coordinatorUserId, bySlot);
+            placements.add(placementFor(uid, usersById, skill, unresolvedRating, bestGame, bucketByGame, hist));
+            playing.remove(uid);
+            filled++;
+        }
+
         // --- Report ---
         List<CoordinatorDto.SittingGoalie> sitting = sittingOut.stream()
                 .map(uid -> new CoordinatorDto.SittingGoalie(uid, userName(usersById.get(uid), uid),
@@ -387,6 +421,25 @@ public class GoalieProposerService {
                 }
                 persist(seasonId, g.getId(), k + 1, pair[k], coordinatorUserId, bySlot);
                 placements.add(playoffPlacement(pair[k], usersById, skill, unresolvedRating, g, true));
+                filled++;
+            }
+        }
+
+        // --- Bracket spots still open: an odd goalie has no partner, but can still play. Anyone who
+        // wasn't paired goes first, then the best of the rest. ---
+        Set<Long> placed = placements.stream()
+                .map(CoordinatorDto.GoaliePlacement::getUserId).collect(Collectors.toSet());
+        pool.addAll(0, bracketGoalies.stream()
+                .filter(uid -> !placed.contains(uid) && !pool.contains(uid)).collect(Collectors.toList()));
+        for (GameResponseDTO g : bracketGames) {
+            for (int slot = openSlot(g, bySlot); slot != 0; slot = openSlot(g, bySlot)) {
+                Long uid = pool.stream().filter(u -> canPlay(outNights, u, g)).findFirst().orElse(null);
+                if (uid == null) {
+                    break;
+                }
+                pool.remove(uid);
+                persist(seasonId, g.getId(), slot, uid, coordinatorUserId, bySlot);
+                placements.add(playoffPlacement(uid, usersById, skill, unresolvedRating, g, true));
                 filled++;
             }
         }
@@ -598,6 +651,16 @@ public class GoalieProposerService {
     private static boolean canPlay(Map<Long, Set<LocalDate>> outNights, Long uid, GameResponseDTO g) {
         Set<LocalDate> out = outNights.get(uid);
         return out == null || !out.contains(GoalieAvailabilityService.leagueNight(g.getGameDate()));
+    }
+
+    /** The first of the game's two spots with nobody in it, or 0 when both are taken. */
+    private static int openSlot(GameResponseDTO g, Map<String, ShiftAssignment> bySlot) {
+        for (int slot = 1; slot <= GOALIE_SLOTS_PER_GAME; slot++) {
+            if (!bySlot.containsKey(g.getId() + ":" + slot)) {
+                return slot;
+            }
+        }
+        return 0;
     }
 
     // ---- rotation ----

@@ -87,6 +87,11 @@
 
 /* Coordinator placeholder note */
 .obi-asgn-placeholder-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 20px;
     font-family: var(--obi-font-body);
     font-size: 12px;
     color: var(--obi-text-muted);

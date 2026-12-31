@@ -70,6 +70,7 @@ public class LeagueScopeResolver {
                     "/api/v1/coordinator/assignments",
                     "/api/v1/coordinator/staff-teams",
                     "/api/v1/coordinator/goalie-availability",
+                    "/api/v1/coordinator/goalie-nights-out",
                     "/api/v1/coordinator/goalie/auto-propose",
                     "/api/v1/coordinator/goalie/season-roster",
                     "/api/v1/coordinator/goalie/send-confirmations",

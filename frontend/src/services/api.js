@@ -607,6 +607,11 @@ const api = {
     },
 
     // v3 goalie pool: each goalie's positive availability for a week
+    // Every night this season a goalie is out: [{ userId, date }], like getCoordinatorAvailability gives for the others.
+    async getGoalieNightsOut(seasonId) {
+        return request(`/coordinator/goalie-nights-out?seasonId=${seasonId}`);
+    },
+
     async getCoordinatorGoalieAvailability(seasonId, week) {
         return request(`/coordinator/goalie-availability?seasonId=${seasonId}&week=${week}`);
     },
@@ -1277,6 +1282,7 @@ export const {
     getAllGoalieUnavailability,
     getCoordinatorAssignments,
     getCoordinatorAvailability,
+    getGoalieNightsOut,
     getCoordinatorGoalieAvailability,
     proposeShift,
     withdrawShift,

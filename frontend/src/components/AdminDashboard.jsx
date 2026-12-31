@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { VolunteerRequests } from './VolunteerRequests';
 import { useSeason } from '../contexts/SeasonContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -30,6 +31,7 @@ function AdminDashboard() {
     const { user } = useAuth();
     const { selectedSeason } = useSeason();
     const [searchParams] = useSearchParams();
+    const [staffChanges, setStaffChanges] = useState(0);
     const tabFromUrl = searchParams.get('tab');
     // Map legacy tab id to new equivalent; derive directly from URL (no intermediate state)
     const requested = tabFromUrl === 'gameManagement' ? 'livescore' : (tabFromUrl || 'overview');
@@ -40,7 +42,7 @@ function AdminDashboard() {
             {activeTab === 'overview' && <AdminOverview />}
             {activeTab === 'livescore' && <ScorekeeperContent />}
             {activeTab === 'gamemgmt' && <GameManagementAdmin />}
-            {activeTab === 'assignments' && <>{selectedSeason?.leagueCode && <VolunteerRequests key={selectedSeason.leagueCode} league={selectedSeason.leagueCode} review />}<AdminAssignments /></>}
+            {activeTab === 'assignments' && <>{selectedSeason?.leagueCode && <VolunteerRequests key={selectedSeason.leagueCode} league={selectedSeason.leagueCode} review onApproved={() => setStaffChanges(n => n + 1)} />}<AdminAssignments staffChanges={staffChanges} /></>}
             {activeTab === 'attendance' && <AttendanceAdmin />}
             {activeTab === 'standings' && <AdminStandings />}
             {activeTab === 'teams' && <TeamManagement />}

@@ -3,10 +3,12 @@ import { request } from '../services/api';
 
 const volunteerRoles = { GOALIE: 'Goalie', REF: 'Referee', SCOREKEEPER: 'Scorekeeper' };
 
-export function VolunteerRequests({ league, review = false }) {
+/** `onApproved` runs once somebody has their new role, so the page around this can show them. */
+export function VolunteerRequests({ league, review = false, onApproved }) {
     const [rows, setRows] = useState([]);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(true);
+    const [done, setDone] = useState('');
     const path = review ? `/leagues/${league}/volunteer-requests` : '/me/volunteer-requests';
     const refresh = useCallback(() => request(path).then(setRows), [path]);
     useEffect(() => {
@@ -20,19 +22,30 @@ export function VolunteerRequests({ league, review = false }) {
     async function act(url, options) {
         setBusy(true);
         setError('');
-        try { await request(url, options); await refresh(); }
-        catch (e) { setError(e.message); }
+        setDone('');
+        try { const result = await request(url, options); await refresh(); return result || {}; }
+        catch (e) { setError(e.message); return null; }
         finally { setBusy(false); }
+    }
+
+    async function answer(row, approve) {
+        const result = await act(`${path}/${row.personId}/${row.role}`, { method: 'PUT', body: JSON.stringify({ approve }) });
+        if (!result) return;
+        const job = volunteerRoles[row.role].toLowerCase();
+        if (!approve) setDone(`${row.name} was declined. They don’t get an email about it.`);
+        else setDone(`${row.name} is now a ${job}. ${result.emailed ? 'We let them know by email.' : 'The email didn’t go out, so tell them yourself.'}`);
+        if (approve) onApproved?.();
     }
     return <section aria-label="Volunteer requests">
         {error && <p role="alert">{error}</p>}
         {review ? <>
             <h2>{league} League volunteer requests</h2>
+            {done && <p role="status">{done}</p>}
             {!rows.length && !busy && !error && <p>No requests awaiting approval.</p>}
             {rows.map(row => <div key={row.personId + row.role}>
                 <strong>{row.name}</strong> · {volunteerRoles[row.role]}{' '}
                 {[true,false].map(approve => <button type="button" key={String(approve)} disabled={busy}
-                    onClick={() => act(`${path}/${row.personId}/${row.role}`, {method:'PUT', body:JSON.stringify({approve})})}>
+                    onClick={() => answer(row, approve)}>
                     {approve ? 'Approve' : 'Decline'}
                 </button>)}
             </div>)}

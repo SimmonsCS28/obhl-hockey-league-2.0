@@ -4,6 +4,7 @@ import { useSeason } from '../../contexts/SeasonContext';
 import { resolveTeamColor } from '../../constants/teamColors';
 import GoalieProposerBar from '../coordinator/GoalieProposerBar';
 import PublishPreview from '../coordinator/PublishPreview';
+import HowToLink from './howto/HowToLink';
 import {
     GOALIE_SELECT_STYLE,
     goalieCounts,
@@ -11,7 +12,7 @@ import {
 } from '../coordinator/goalieProposerStatus';
 import api from '../../services/api';
 import { rankTeams, goaliePickTeamId } from '../../utils/goaliePick';
-import { fmtGameDate, fmtGameTime } from '../../utils/gameTime';
+import { fmtGameDate, fmtGameTime, gameDateKey } from '../../utils/gameTime';
 import './AdminAssignments.css';
 
 function displayName(user) {
@@ -82,7 +83,46 @@ const GOALIE_SELECT_TITLE = {
     DECLINED: 'Declined — needs a replacement.',
 };
 
-function AdminAssignments() {
+/**
+ * The names in one of the lists. Somebody who said they're out that night can't be picked, the same as in the
+ * Coordinator Console. If they're already on the game they stay picked, and the list says they're out.
+ */
+function StaffOptions({ people, picked, isOut }) {
+    return (
+        <>
+            <option value="">— unassigned —</option>
+            {people.map(u => {
+                const out = isOut(u.id);
+                return (
+                    <option key={u.id} value={u.id} disabled={out && u.id !== picked}>
+                        {displayName(u)}{out ? ' — out that night' : ''}
+                    </option>
+                );
+            })}
+        </>
+    );
+}
+
+const loadStaff = async () => {
+    const [goalies, refs, scorers] = await Promise.all(['GOALIE', 'REF', 'SCOREKEEPER'].map(role => api.getUsers({ role })));
+    return { goalies: sortByName(goalies), refs: sortByName(refs), scorers: sortByName(scorers) };
+};
+
+/** Who is out when, as "role|user|night". Null when it couldn't be loaded, so the page can say so. */
+const loadNightsOut = async (seasonId) => {
+    try {
+        const lists = await Promise.all([
+            api.getGoalieNightsOut(seasonId), api.getCoordinatorAvailability('REF'), api.getCoordinatorAvailability('SCOREKEEPER'),
+        ]);
+        return new Set(lists.flatMap((list, i) => (list || []).map(o => `${['GOALIE', 'REF', 'SCOREKEEPER'][i]}|${o.userId}|${o.date}`)));
+    } catch (err) {
+        console.error('Could not load who is out:', err);
+        return null;
+    }
+};
+
+/** `staffChanges` goes up when somebody is given a role on this page, so the lists pick them up. */
+function AdminAssignments({ staffChanges = 0 }) {
     const { selectedSeasonId } = useSeason();
 
     const [games, setGames] = useState([]);
@@ -90,6 +130,7 @@ function AdminAssignments() {
     const [goaliePool, setGoaliePool] = useState([]);
     const [refPool, setRefPool] = useState([]);
     const [scorerPool, setScorerPool] = useState([]);
+    const [nightsOut, setNightsOut] = useState(new Set());
     const [loading, setLoading] = useState(true);
     const [selectedWeek, setSelectedWeek] = useState('all');
     // Per-row pending saves: gameId → { field: value }
@@ -111,12 +152,11 @@ function AdminAssignments() {
         const load = async () => {
             setLoading(true);
             try {
-                const [gamesData, teamsData, goalies, refs, scorers, goalieAsgn, standingsData] = await Promise.all([
+                const [gamesData, teamsData, staff, out, goalieAsgn, standingsData] = await Promise.all([
                     api.getGames(selectedSeasonId),
                     api.getTeams(),
-                    api.getUsers({ role: 'GOALIE' }),
-                    api.getUsers({ role: 'REF' }),
-                    api.getUsers({ role: 'SCOREKEEPER' }),
+                    loadStaff(),
+                    loadNightsOut(selectedSeasonId),
                     api.getCoordinatorAssignments(selectedSeasonId, 'GOALIE'),
                     api.getStandings(selectedSeasonId).catch(() => null),
                 ]);
@@ -132,9 +172,10 @@ function AdminAssignments() {
                     awayTeamColor: resolveTeamColor(teamMap[String(g.awayTeamId)]?.teamColor),
                 }));
                 setGames(enriched);
-                setGoaliePool(sortByName(goalies));
-                setRefPool(sortByName(refs));
-                setScorerPool(sortByName(scorers));
+                setGoaliePool(staff.goalies);
+                setRefPool(staff.refs);
+                setScorerPool(staff.scorers);
+                setNightsOut(out);
             } catch (err) {
                 if (!cancelled) console.error('AdminAssignments load error:', err);
             } finally {
@@ -144,6 +185,21 @@ function AdminAssignments() {
         load();
         return () => { cancelled = true; };
     }, [selectedSeasonId]);
+
+    // Just the lists, so the picked week and everything else on the page stays as it is.
+    useEffect(() => {
+        if (!staffChanges) return;
+        let cancelled = false;
+        loadStaff().then(staff => {
+            if (cancelled) return;
+            setGoaliePool(staff.goalies);
+            setRefPool(staff.refs);
+            setScorerPool(staff.scorers);
+        }).catch(err => console.error('Could not refresh the lists:', err));
+        return () => { cancelled = true; };
+    }, [staffChanges]);
+
+    const isOutFor = (role, game) => (userId) => Boolean(nightsOut?.has(`${role}|${userId}|${gameDateKey(game.gameDate)}`));
 
     const availableWeeks = useMemo(() => {
         const weeks = [...new Set(games.map(g => g.week).filter(w => w != null))].sort((a, b) => a - b);
@@ -166,6 +222,7 @@ function AdminAssignments() {
             // Routed through the coordinator service so the assignment is immediately
             // CONFIRMED + published — visible on the Coordinator Console and the
             // assigned user's dashboard without a separate confirm/publish step.
+            // Nobody is emailed; the note at the top of the page says so.
             await api.adminAssignShift({ gameId, role, slot, userId: numVal });
         } catch (err) {
             console.error('Assignment save error:', err);
@@ -389,12 +446,21 @@ function AdminAssignments() {
                 )}
             </div>
 
-            {/* This grid is the admin direct-assign override; the sign-up → confirm → publish
-                workflow lives in the Coordinator Console. */}
             <div className="obi-asgn-placeholder-note">
-                Direct admin override — changes save straight to each game. For the self sign-up →
-                confirm → publish workflow, use the <Link to="/coordinator">Coordinator Console</Link>.
+                <span>
+                    <strong>Goalies:</strong> a pick is only a draft until you send the confirmation emails. It goes on
+                    the game when you publish the week.<br />
+                    <strong>Referees and scorekeepers:</strong> a pick goes on the game right away, and they don’t get
+                    an email. Tell them yourself, or ask them by email in
+                    the <Link to="/coordinator">Coordinator Console</Link>.
+                </span>
+                <HowToLink topic="assignments" />
             </div>
+            {!nightsOut && (
+                <p className="obi-asgn-error" role="alert">
+                    We couldn’t check who is out, so the lists don’t show it. Refresh the page to try again.
+                </p>
+            )}
 
             {/* The proposer bar renders its own banner, so this covers the weeks where the bar is
                 hidden — including right after a publish, which is exactly when the result matters. */}
@@ -513,10 +579,7 @@ function AdminAssignments() {
                                                 value={value}
                                                 onChange={e => handleGoalieChange(game.id, slot, e.target.value)}
                                             >
-                                                <option value="">— unassigned —</option>
-                                                {goaliePool.map(u => (
-                                                    <option key={u.id} value={u.id}>{displayName(u)}</option>
-                                                ))}
+                                                <StaffOptions people={goaliePool} picked={value} isOut={isOutFor('GOALIE', game)} />
                                             </select>
                                             {/* Dev-only: stand in for the goalie's real email confirm/decline. */}
                                             {import.meta.env.DEV && awaitingReply && (
@@ -557,20 +620,14 @@ function AdminAssignments() {
                                     value={game.referee1Id ?? ''}
                                     onChange={e => handleAssign(game.id, 'referee1Id', e.target.value)}
                                 >
-                                    <option value="">— unassigned —</option>
-                                    {refPool.map(u => (
-                                        <option key={u.id} value={u.id}>{displayName(u)}</option>
-                                    ))}
+                                    <StaffOptions people={refPool} picked={game.referee1Id} isOut={isOutFor('REF', game)} />
                                 </select>
                                 <select
                                     className={`obi-asgn-select${game.referee2Id ? '' : ' is-unset'}`}
                                     value={game.referee2Id ?? ''}
                                     onChange={e => handleAssign(game.id, 'referee2Id', e.target.value)}
                                 >
-                                    <option value="">— unassigned —</option>
-                                    {refPool.map(u => (
-                                        <option key={u.id} value={u.id}>{displayName(u)}</option>
-                                    ))}
+                                    <StaffOptions people={refPool} picked={game.referee2Id} isOut={isOutFor('REF', game)} />
                                 </select>
                             </div>
 
@@ -581,10 +638,7 @@ function AdminAssignments() {
                                     value={game.scorekeeperId ?? ''}
                                     onChange={e => handleAssign(game.id, 'scorekeeperId', e.target.value)}
                                 >
-                                    <option value="">— unassigned —</option>
-                                    {scorerPool.map(u => (
-                                        <option key={u.id} value={u.id}>{displayName(u)}</option>
-                                    ))}
+                                    <StaffOptions people={scorerPool} picked={game.scorekeeperId} isOut={isOutFor('SCOREKEEPER', game)} />
                                 </select>
                             </div>
                         </div>
