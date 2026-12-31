@@ -364,3 +364,16 @@ test('the recap is saved with the board, and an auto-draft can be taken back aft
 test('a board that was never auto-drafted is saved exactly as before', () => {
     assert.ok(!('autoDraft' in toDraftPayload(initialUndoableState(4).present)));
 });
+
+test('changing a status on the board changes what finalizing saves', () => {
+    const teams = buildTeams(1).map(t => ({ ...t, players: [player(1, { isVeteran: false, status: 'Rookie' })] }));
+    const board = fromDraftPayload({ teamCount: 1, teams, playerPool: [player(2)] });
+    const change = (doc, email, value) => documentReducer(doc, { type: ACTIONS.UPDATE_PLAYER, email, field: 'status', value });
+    const saved = toDraftPayload(change(change(board, 'p1@example.test', 'Veteran'), 'p2@example.test', 'Rookie'));
+    const [onTeam] = saved.teams[0].players;
+    assert.deepEqual([onTeam.status, onTeam.isVeteran], ['Veteran', true]);
+    assert.deepEqual([saved.playerPool[0].status, saved.playerPool[0].isVeteran], ['Rookie', false]);
+    // Any other change leaves the status alone.
+    const moved = documentReducer(board, { type: ACTIONS.UPDATE_PLAYER, email: 'p2@example.test', field: 'position', value: 'Defense' });
+    assert.equal(toDraftPayload(moved).playerPool[0].isVeteran, true);
+});
