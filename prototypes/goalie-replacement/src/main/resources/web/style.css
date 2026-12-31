@@ -1,0 +1,20 @@
+/* Shared dashboard and board classes are packaged directly from frontend/src. */
+[hidden]{display:none!important}
+.demo-account{gap:8px;padding:4px 12px 4px 5px}
+.demo-account .obi-pill-avatar{background:var(--obi-accent);color:var(--obi-bg)}
+.demo-account-label{color:var(--obi-icy);font:600 12px var(--obi-font-display);text-transform:uppercase}
+.demo-account select{font:700 14px var(--obi-font-body);color:var(--obi-text);background:var(--obi-bg);border:0;max-width:230px;cursor:pointer}
+.desk-heading{font-size:clamp(28px,4vw,40px);margin:6px 0 8px}
+.desk-lede{margin:0 0 20px;max-width:700px}.desk-note{margin:0 0 12px;font:400 13px var(--obi-font-body);color:var(--obi-icy)}
+.desk-good{color:var(--obi-success);background:rgba(127,181,154,.14);border:1px solid rgba(127,181,154,.36)}
+.desk-pending{color:var(--obi-accent);background:var(--obi-accent-soft);border:1px solid var(--obi-header-border)}
+.desk-muted{color:var(--obi-icy);background:rgba(157,185,205,.1);border:1px solid var(--obi-card-border)}
+.herons{background:#a63728}.otters{background:#28578c}.desk-pool{margin:16px 0}.desk-message{padding:18px 20px}
+.desk-message pre{white-space:pre-wrap;font:inherit;font-size:14px;color:var(--obi-text-secondary);margin:8px 0 14px}
+.desk-message h3{font:700 20px var(--obi-font-display);margin:0 0 3px}.desk-message a{color:var(--obi-accent)}
+.desk-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.desk-history{padding-left:24px;font:400 14px var(--obi-font-body);color:var(--obi-text-secondary)}
+.desk-message+.desk-message{border-top:1px solid var(--obi-divider)}
+#notice:not(:empty){margin-bottom:14px}details.cc-game-card{margin-top:12px}details.cc-game-card>summary{cursor:pointer;padding:12px 20px;color:var(--obi-icy);font:700 14px var(--obi-font-display)}
+@media(max-width:540px){.demo-account select{max-width:185px}.desk-message{padding:12px}.cc-game-teams{flex-wrap:wrap}}
+
+.cc-goalie-chip-dot.free-initials{background:var(--obi-success);color:var(--obi-bg)}.cc-goalie-chip-dot.pending-initials{background:var(--obi-accent);color:var(--obi-bg)}
