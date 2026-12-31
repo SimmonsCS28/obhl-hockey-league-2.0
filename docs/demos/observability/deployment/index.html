@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OBHL monitoring | Deployment and cost review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f7;color:#152e41;font:17px/1.45 system-ui,sans-serif}
+main{max-width:1280px;margin:auto;padding:28px 42px 18px}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #bbcad0;padding-bottom:15px}header b,.tag,.kicker{font-weight:750;letter-spacing:.12em;font-size:13px;text-transform:uppercase}
+header b{border-left:6px solid #bc3b32;padding-left:12px}a{color:#075971;text-underline-offset:3px}
+nav a{padding:7px 13px;text-decoration:none;border-radius:6px;font-weight:650}
+nav a[aria-current]{background:#163447;color:#fff}
+h1{font-size:clamp(30px,3.4vw,46px);line-height:1.08;letter-spacing:-.035em;margin:9px 0 12px}
+h2{font-size:23px;line-height:1.18;margin:6px 0 12px;letter-spacing:-.02em}
+p{margin:6px 0 12px}.kicker{color:#236859;margin-top:24px}
+.lead{color:#405768;margin-bottom:22px;max-width:1040px}
+.rail{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;align-items:center;gap:14px;background:#163447;color:white;padding:16px 23px;border-radius:10px}
+.rail small{display:block;color:#d2e4ea}.arrow{font-size:26px;color:#9cdbcc}
+.map{display:grid;grid-template-columns:1fr 180px 1fr;margin:21px 0;align-items:stretch}
+.box,.paper{background:white;border:1px solid #c5d2d9;border-radius:10px;padding:19px 23px}
+.box{border-top:5px solid #3b647b}.new{border-top-color:#09816d}.tag{color:#385e74}.new .tag{color:#096855}
+.node{border-top:1px solid #d7e0e5;padding:10px 0 5px}.node b{display:block}.node span,.small,footer{font-size:15px;color:#485f6b}
+.bridge{text-align:center;align-self:center;font-size:15px;padding:4px 7px}.bridge b{display:block;color:#076c5a}.line{font-size:34px;color:#09715d;line-height:1.25}
+.notice{border-left:4px solid #ba6420;padding:12px 17px;background:#fff4e1;color:#56350d;font-size:16px}
+.grid{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:22px;margin-bottom:17px}
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+[hidden]{display:none!important}label{min-width:0;font-size:15px;font-weight:660;display:block}.wide{grid-column:1/-1}
+select,input{display:block;margin-top:5px;width:100%;min-width:0;font:inherit;color:#143142;background:#f9fbfc;border:1px solid #859ba7;border-radius:5px;padding:9px}
+:focus-visible{outline:3px solid #b25012;outline-offset:2px}select:disabled{opacity:.65}
+.total{background:#133345;color:white;border:none}
+.total .tag{color:#a4e2d0}.amount{font-size:54px;font-weight:720;letter-spacing:-.04em;line-height:1.3}
+.total .row{padding:8px 0;border-bottom:1px solid #466070;font-variant-numeric:tabular-nums}
+.total .small{color:#d0dfe5;margin-top:14px}.row b{white-space:nowrap}
+footer{margin:19px 0 5px}footer a{margin-right:18px}
+@media(max-width:800px){main{padding:16px}header{align-items:flex-start;flex-direction:column}nav a{padding:6px 9px}.grid,.map,.rail{grid-template-columns:1fr}.rail{gap:6px}.arrow{transform:rotate(90deg);justify-self:start;font-size:18px}.bridge{padding:15px}.line{transform:rotate(90deg)}.paper,.box{padding:15px}.inputs{grid-template-columns:1fr}.row{flex-wrap:wrap}footer a{display:block;margin:8px 0}}
+@media print{header nav{display:none}body{background:white}main{padding:0}.rail,.total,.total .small,.total .tag,.rail small{color:#152e41;background:white}}
+</style>
+</head>
+<body>
+<main>
+<header><b>OBHL &nbsp; / &nbsp; Engineering review</b><nav aria-label="Review sections"><a href="#plan">Deployment</a><a href="#cost">Monthly cost</a></nav></header>
+<section id="plan">
+<div class="kicker">Proposed pilot &nbsp; / &nbsp; Existing EC2 instance</div>
+<h1>Two Compose projects on the league host</h1>
+<p class="lead">Up to four scorekeepers enter games. Most visitors browse schedules or search. The estimate of fewer than 500 peak connections still needs a load check during games and builds. Start on this host only if it has room.</p>
+<div class="rail" aria-label="Approval and proposed release steps">
+<div><b>Cole reviews on GitHub</b><small>Separate approval for rollout</small></div><span class="arrow">→</span>
+<div><b>Measure spare capacity</b><small>CPU, memory, disk and latency</small></div><span class="arrow">→</span>
+<div><b>Instrument the gateway</b><small>Keep optional clicks off</small></div><span class="arrow">→</span>
+<div><b>Attach monitoring</b><small>Check alerts and rollback</small></div>
+</div>
+<div class="map">
+<article class="box"><div class="tag">Application project</div><h2>League traffic</h2>
+<div class="node"><b>Public HTTPS → nginx</b><span>Test limits on public reads before enforcement. Protect scoring on shared rink Wi-Fi. Large floods need upstream filtering.</span></div>
+<div class="node"><b>Gateway → league, game and stats</b><span>Request IDs link rotating local logs. Keep PostgreSQL and its network separate from monitoring.</span></div>
+<div class="node"><b>Gateway metrics on a private interface</b><span>Bind port 9101 only to the scrape bridge. Publish no metrics port. Use one gateway sidecar only if stricter path isolation is needed.</span></div></article>
+<div class="bridge"><b>One direct scrape</b><div class="line" aria-hidden="true">⟵</div>Dedicated private<br>Docker bridge<br>Every 30 seconds</div>
+<article class="box new"><div class="tag">Standalone monitoring project</div><h2>Metrics and alerts</h2>
+<div class="node"><b>Prometheus reads the gateway directly</b><span>Only Prometheus joins the scrape bridge from this project. Keep up to 7 days or 512 MB of blocks. Reserve space for writes and compaction.</span></div>
+<div class="node"><b>Authenticated Grafana → Prometheus</b><span>Bind Grafana to host loopback. Operators sign in through a private tunnel. No OpenTelemetry collector or second EC2 instance is needed.</span></div>
+<div class="node"><b>Alertmanager → approved receiver</b><span>Choose an owner and test delivery and recovery. The local rehearsal sends no external notifications.</span></div></article>
+</div>
+<div class="notice"><b>Check from outside the host.</b> A host outage takes local alerts down too. Use an independent HTTPS probe and a missing-heartbeat alert. If the league slows down, detach monitoring and reassess placement.</div>
+</section>
+<section id="cost" hidden>
+<div class="kicker">Planning estimate &nbsp; / &nbsp; US East (N. Virginia) &nbsp; / &nbsp; 10 December 2026</div>
+<h1>What would monitoring add each month?</h1>
+<p class="lead">With spare capacity, the league host adds $0 in cloud resources. An optional 10 GB of gp3 costs $0.80 per month. Compare a separate host only if capacity or reliability calls for one. All figures are in USD.</p>
+<div class="grid">
+<div class="paper"><div class="inputs">
+<label class="wide">Where monitoring runs<select id="host"><option value="reuse" selected>Existing league host</option><option value="small">Separate EC2 · t3.small · 2 GiB</option><option value="medium">Separate EC2 · t3.medium · 4 GiB</option></select></label>
+<label class="wide" id="networkField" hidden>Connectivity for the fallback host<select id="net"><option value="existing">Existing private route and egress</option><option value="ip">One billed public IPv4 address</option><option value="nat">New public NAT gateway and its IPv4</option></select></label>
+<label id="hoursField" hidden>Running hours / month<input id="hours" type="number" min="0" max="744" step="any" value="730"></label>
+<label><span id="diskLabel">Added gp3 storage (GB)</span><input id="disk" type="number" min="0" step="any" value="0"></label>
+<label id="trafficField" hidden>GB through new NAT<input id="traffic" type="number" min="0" step="any" value="0" disabled></label>
+<label>Other monthly charges ($)<input id="other" type="number" min="0" step="any" value="0"></label>
+<label>Operator hours / month<input id="labor" type="number" min="0" step="any" value="0"></label>
+<label>Hourly labor rate ($)<input id="rate" type="number" min="0" step="any" value="50"></label>
+</div></div>
+<div class="paper total" aria-live="polite" aria-atomic="true">
+<div class="tag">Added infrastructure per month</div><div class="amount" id="bill"></div>
+<div id="lines"></div><p id="assumption" class="small"></p>
+</div></div>
+<div class="notice"><b>Budget separately.</b> Enter any external probe, alert delivery, backups, transfer, CPU credits, tax and support under other charges. Estimate one-time setup separately. Recheck prices and capacity before spending.</div>
+</section>
+<footer><a href="../../../monitoring-deployment.md">Rollout and rollback</a><a href="../../../monitoring-costs.md">Rates and assumptions</a><a href="../../../monitoring-rehearsal.md">Run the local rehearsal</a></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+function show(){
+ const page=location.hash==='#cost'?'cost':'plan';
+ for(const id of ['plan','cost'])el(id).hidden=id!==page;
+ for(const a of document.querySelectorAll('nav a')){
+  if(a.hash==='#'+page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+ }
+ window.scrollTo(0,0);
+}
+const money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});
+function render(){
+ const host=el('host').value,reuse=host==='reuse',net=reuse?'existing':el('net').value;
+ el('networkField').hidden=el('hoursField').hidden=reuse;
+ el('trafficField').hidden=net!=='nat';
+ el('diskLabel').textContent=reuse?'Added gp3 storage (GB)':'Added gp3 GB, including boot';
+ el('net').disabled=el('hours').disabled=reuse;
+ el('traffic').disabled=net!=='nat';
+ const lines=el('lines');lines.replaceChildren();
+ if([...document.querySelectorAll('input:enabled')].some(i=>!i.value||!i.validity.valid||!Number.isFinite(i.valueAsNumber))||(!reuse&&+el('disk').value===0)){
+  el('bill').textContent='Check inputs';
+  el('assumption').textContent='Enter nonnegative amounts, up to 744 running hours and a positive boot volume for a new host.';return;
+ }
+ const val=id=>el(id).valueAsNumber;
+ const hours=reuse ? 0 : val('hours'),compute=({reuse:0,small:.0208,medium:.0416})[host]*hours;
+ const disk=.08*val('disk'),network=net==='nat'?(.045+.005)*730+.045*val('traffic'):net==='ip' ? .005*730 : 0;
+ const bill=compute+disk+network+val('other'),time=val('labor')*val('rate');
+ el('bill').textContent=money(bill);
+ for(const [label,n] of [['Compute',compute],['Provisioned storage',disk],['Added networking',network],['Other charges',val('other')],['Infrastructure per year',12*bill],['Monthly labor',time],['Monthly total with labor',bill+time]]){
+  const row=document.createElement('div');row.className='row';row.textContent=label;
+  const amount=document.createElement('b');amount.textContent=money(n);row.append(amount);lines.append(row);
+ }
+ el('assumption').textContent=(reuse?'The current league bill stays separate. Verify spare capacity during a game and a rebuild. Unpriced items such as an independent probe are excluded. ':'Fallback estimate for Linux On-Demand with same-zone private scraping. Any new address or NAT stays allocated for 730 hours even if compute stops. ')+'Storage is billed for a full month. Totals use unrounded inputs.';
+}
+// Keep like-for-like network and disk costs when comparing instance sizes.
+let usingExisting=el('host').value==='reuse';
+const choices={existing:{disk:'0',net:'existing'},dedicated:{disk:'20',net:'existing'}};
+el('host').addEventListener('change',()=>{
+ const next=el('host').value==='reuse';
+ if(next!==usingExisting){
+  choices[usingExisting?'existing':'dedicated']={disk:el('disk').value,net:el('net').value};
+  const saved=choices[next?'existing':'dedicated'];
+  el('disk').value=saved.disk;
+  el('net').value=saved.net;
+  usingExisting=next;
+ }
+ render();
+});
+document.addEventListener('input',render);
+window.addEventListener('hashchange',show);show();render();
+</script>
+</body></html>

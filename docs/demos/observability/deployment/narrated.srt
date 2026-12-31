@@ -1,0 +1,74 @@
+1
+00:00:00,155 --> 00:00:02,803
+Hey Cole. Here's what I'd run on game night.
+
+2
+00:00:02,868 --> 00:00:09,143
+One EC2 box, just like today. Docker Compose
+runs the app and monitoring separately.
+
+3
+00:00:09,555 --> 00:00:14,337
+Here's the local test. Prometheus
+checks the gateway every 30 seconds.
+
+4
+00:00:14,402 --> 00:00:19,205
+From the app network, I can reach the league,
+but the metrics port turns me away.
+
+5
+00:00:19,622 --> 00:00:22,462
+That yellow bar is our test click on the schedule.
+
+6
+00:00:22,527 --> 00:00:28,333
+With just four scorekeepers, even one server
+error on a game update can trigger a warning.
+
+7
+00:00:28,755 --> 00:00:31,809
+Now I'll replace all three monitoring containers.
+
+8
+00:00:31,874 --> 00:00:35,610
+The click is still there,
+right down to the original timestamp.
+
+9
+00:00:36,022 --> 00:00:39,971
+Here I've shut monitoring off completely.
+The league still answers.
+
+10
+00:00:40,036 --> 00:00:45,501
+We still need an outside check. Otherwise,
+who tells us when the whole box goes down?
+
+11
+00:00:45,922 --> 00:00:52,005
+Monitoring averaged about 125 MiB
+of memory in the latest local test.
+
+12
+00:00:52,070 --> 00:00:56,851
+If we've got room and an outside check,
+the extra hosting bill is zero.
+
+13
+00:00:56,916 --> 00:01:01,805
+If we add ten gigabytes of storage,
+that costs about 80 cents a month.
+
+14
+00:01:02,222 --> 00:01:08,070
+Test traffic limits before turning them on.
+Everyone at the rink might share the same Wi-Fi.
+
+15
+00:01:09,028 --> 00:01:11,805
+Cole, I can't promise it'll stay up all night.
+
+16
+00:01:12,270 --> 00:01:14,683
+That's why we check every thirty seconds.

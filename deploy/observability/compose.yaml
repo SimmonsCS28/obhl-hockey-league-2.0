@@ -1,0 +1,115 @@
+name: obhl-observe-demo
+x-log: &log
+  driver: local
+  options: { max-size: "10m", max-file: "3" }
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/spring.datasource.password
+    secrets: [spring.datasource.password]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres]
+      interval: 3s
+      retries: 20
+      timeout: 2s
+    logging: *log
+  league:
+    image: eclipse-temurin:21-jre-alpine
+    depends_on:
+      db: { condition: service_healthy }
+    command: [java, -jar, /demo/league.jar]
+    volumes:
+      - ../../backend/league-service/build/libs/obhl-league-service-1.0.0.jar:/demo/league.jar:ro
+    secrets: [spring.datasource.password, internal.service.key]
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_PROFILES_ACTIVE: observability
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_JPA_HIBERNATE_DDL_AUTO: create
+    logging: *log
+  gateway:
+    networks:
+      default: {}
+      scrape:
+        # Resolves to the scrape interface even if Docker reallocates its address.
+        aliases: [gateway-metrics]
+    image: eclipse-temurin:21-jre-alpine
+    depends_on:
+      db: { condition: service_healthy }
+    command: [java, -jar, /demo/gateway.jar]
+    volumes:
+      - ../../backend/api-gateway/build/libs/obhl-api-gateway-1.0.0.jar:/demo/gateway.jar:ro
+    ports: ["127.0.0.1:18200:8000"]
+    secrets: [spring.datasource.password, internal.service.key, jwt.secret]
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_PROFILES_ACTIVE: observability
+      MANAGEMENT_SERVER_ADDRESS: ${DEMO_MANAGEMENT_BIND:-0.0.0.0}
+      OBHL_INTERACTIONS_ENABLED: ${OBHL_INTERACTIONS_ENABLED:-true}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_JPA_HIBERNATE_DDL_AUTO: none
+      LEAGUE_SERVICE_URL: http://league:8001
+      GAME_SERVICE_URL: http://127.0.0.1:8002
+      STATS_SERVICE_URL: http://127.0.0.1:8003
+      MEDIA_ROOT: /tmp/media
+      RESEND_API_KEY: ""
+    logging: *log
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+    ports: ["127.0.0.1:18290:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics:/prometheus
+    mem_limit: 256m
+    cpus: 0.35
+    logging: *log
+  alerts:
+    image: prom/alertmanager:v0.28.1
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --cluster.listen-address=, --data.retention=24h]
+    ports: ["127.0.0.1:18293:9093"]
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    mem_limit: 64m
+    cpus: 0.1
+    logging: *log
+  grafana:
+    image: grafana/grafana:12.1.0
+    ports: ["127.0.0.1:18230:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /panels/gateway.json
+    volumes:
+      - ./grafana:/etc/grafana/provisioning:ro
+      - ./panels:/panels:ro
+    mem_limit: 256m
+    cpus: 0.35
+    logging: *log
+networks:
+  scrape:
+    internal: true
+volumes:
+  metrics:
+secrets:
+  spring.datasource.password:
+    file: ./.demo-secrets/spring.datasource.password
+  internal.service.key:
+    file: ./.demo-secrets/internal.service.key
+  jwt.secret:
+    file: ./.demo-secrets/jwt.secret

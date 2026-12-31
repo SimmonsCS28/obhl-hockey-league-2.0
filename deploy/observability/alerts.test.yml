@@ -1,0 +1,83 @@
+rule_files: [alerts.yml]
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'up{job="gateway",instance="gateway:9101"}'
+        values: '0x6 1x4'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GatewayScrapeMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: GatewayScrapeMissing
+        exp_alerts:
+          - exp_labels: { job: gateway, instance: "gateway:9101", severity: critical }
+            exp_annotations: { summary: Check the private scrape target and gateway process }
+      - eval_time: 4m
+        alertname: GatewayScrapeMissing
+        exp_alerts: []
+  - interval: 30s
+    input_series:
+      - series: 'obhl_requests_total{area="games",family="5xx"}'
+        values: '0+1x24'
+      - series: 'obhl_requests_total{area="games",family="2xx"}'
+        values: '0+9x24'
+      - series: 'obhl_requests_total{area="health",family="2xx"}'
+        values: '0+100x24'
+      - series: 'obhl_duration_seconds_bucket{area="games",le="1.0"}'
+        values: '0+9x24'
+      - series: 'obhl_duration_seconds_count{area="games"}'
+        values: '0+10x24'
+      - series: 'scrape_samples_post_metric_relabeling{job="gateway"}'
+        values: '301x24'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GatewayErrors
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: More than 5% server errors with sustained traffic }
+      - eval_time: 10m
+        alertname: GatewaySlow
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: More than 5% of requests exceed one second }
+      - eval_time: 10m
+        alertname: GatewaySeriesBudget
+        exp_alerts:
+          - exp_labels: { job: gateway, severity: warning }
+            exp_annotations: { summary: Inspect metric labels before reaching the 400 sample cap }
+  - interval: 30s
+    input_series:
+      - series: 'obhl_requests_total{area="games",family="5xx"}'
+        values: '0+1x24'
+      - series: 'obhl_requests_total{area="telemetry",family="5xx"}'
+        values: '0+100x24'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GatewayErrors
+        exp_alerts: []
+  - interval: 30s
+    input_series:
+      - series: 'obhl_game_operation_failures_total{job="gateway"}'
+        values: '0x2 1x13'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GameOperationFailed
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: GameOperationFailed
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: A game operation returned a server error. Check its request ID and verify any saved changes. }
+      - eval_time: 7m
+        alertname: GameOperationFailed
+        exp_alerts: []
+  - interval: 30s
+    input_series:
+      - series: 'obhl_game_operation_failures_total{job="gateway"}'
+        values: '3x4 0x8'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: GameOperationFailed
+        exp_alerts: []

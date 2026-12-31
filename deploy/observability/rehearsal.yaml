@@ -1,0 +1,29 @@
+# Use rehearsal.py. A fresh project owns this tier and its disposable metrics volume.
+# Only the collector joins the existing demo bridge. Nothing publishes the scrape endpoint.
+services:
+  prometheus:
+    extends: { file: compose.yaml, service: prometheus }
+    ports: !reset []
+    networks: [default, application]
+  alerts:
+    extends: { file: compose.yaml, service: alerts }
+    ports: !reset []
+  grafana:
+    extends: { file: compose.yaml, service: grafana }
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "false"
+      GF_SECURITY_ADMIN_USER: reviewer
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/dashboard
+      GF_AUTH_BASIC_ENABLED: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "false"
+    secrets: [dashboard]
+networks:
+  application:
+    external: true
+    name: obhl-observe-demo_scrape
+volumes:
+  metrics:
+secrets:
+  dashboard:
+    file: ./.rehearsal/dashboard
