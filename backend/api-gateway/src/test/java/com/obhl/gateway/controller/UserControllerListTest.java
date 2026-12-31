@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.List;
@@ -28,6 +29,7 @@ import com.obhl.gateway.util.JwtUtil;
 class UserControllerListTest {
     @Autowired MockMvc mvc;
     @MockitoBean UserManagementService users;
+    @MockitoBean com.obhl.gateway.service.GoalieRosterService goalies;
     @MockitoBean JwtUtil jwt;
     @MockitoBean(name = "membershipService") com.obhl.gateway.service.MembershipService memberships;
     @MockitoBean com.obhl.gateway.service.LeagueScopeResolver leagueScopes;
@@ -95,5 +97,17 @@ class UserControllerListTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(3));
+    }
+
+    @Test void onlyAnAdminSetsWhoIsASub() throws Exception {
+        when(goalies.change(20L, 7L, false)).thenReturn(true);
+        mvc.perform(put("/api/v1/users/goalie-roster/7").param("seasonId", "20").param("fullTime", "false").with(user("commish").roles("LEAGUE_ADMIN")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/users/goalie-roster").param("seasonId", "20").with(user("gm").roles("GM"))).andExpect(status().isForbidden());
+        verifyNoInteractions(goalies);
+        mvc.perform(put("/api/v1/users/goalie-roster/7").param("seasonId", "20").param("fullTime", "false").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isNoContent());
+        mvc.perform(put("/api/v1/users/goalie-roster/8").param("seasonId", "20").param("fullTime", "false").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").exists());
     }
 }

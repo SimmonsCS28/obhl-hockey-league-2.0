@@ -42,6 +42,7 @@ class UserErrorsTest {
 
     @Autowired MockMvc mvc;
     @MockitoBean UserManagementService users;
+    @MockitoBean com.obhl.gateway.service.GoalieRosterService goalies;
     @MockitoBean PersonService people;
     @MockitoBean JwtUtil jwt;
     @MockitoBean JdbcTemplate jdbc;

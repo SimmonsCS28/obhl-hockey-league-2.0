@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -31,8 +33,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import com.obhl.gateway.client.StatsClient;
 import com.obhl.gateway.dto.GoalieImportDTO;
+import com.obhl.gateway.dto.PlayerDto;
 import com.obhl.gateway.dto.UpdateUserRequest;
 import com.obhl.gateway.model.Role;
+import com.obhl.gateway.model.SeasonGoalie;
 import com.obhl.gateway.model.User;
 import com.obhl.gateway.repository.GoalieProfileRepository;
 import com.obhl.gateway.repository.RoleRepository;
@@ -52,6 +56,7 @@ class UserManagementServicePeopleTest {
     @Mock private PlayerService playerService;
     @Mock private SeasonGoalieRepository seasonGoalieRepository;
     @Mock private GoalieProfileRepository goalieProfileRepository;
+    @Mock private GoalieRosterService goalieRoster;
     @Mock private JdbcTemplate registrationDb;
     @InjectMocks private UserManagementService service;
 
@@ -122,7 +127,7 @@ class UserManagementServicePeopleTest {
             return saved;
         });
 
-        service.importGoalies(List.of(new GoalieImportDTO("Gil", "Example", "gil@example.com", null, 6)), 3L, "admin");
+        service.importGoalies(List.of(new GoalieImportDTO("Gil", "Example", "gil@example.com", null, 6, null)), 3L, "admin");
 
         InOrder order = inOrder(userRepository, people, transactions, statsClient);
         order.verify(userRepository).saveAndFlush(any());
@@ -130,5 +135,84 @@ class UserManagementServicePeopleTest {
         order.verify(transactions).commit(any());
         order.verify(statsClient).createPlayers(anyList());
         verify(statsClient).getPlayerByEmailAndSeason(eq("gil@example.com"), eq(3L));
+    }
+
+    private static PlayerDto goalie(Long id, String email, long season, boolean signedUp) {
+        PlayerDto row = new PlayerDto();
+        row.setId(id);
+        row.setEmail(email);
+        row.setSeasonId(season);
+        row.setPosition("G");
+        row.setSkillRating(7);
+        row.setIsActive(signedUp);
+        return row;
+    }
+
+    private void account(long id, String email) {
+        User goalie = new User();
+        goalie.setId(id);
+        goalie.setEmail(email);
+        lenient().when(userRepository.findByEmailIgnoreCase(email)).thenReturn(Optional.of(goalie));
+        lenient().when(userRepository.findById(id)).thenReturn(Optional.of(goalie));
+    }
+
+    private static SeasonGoalie onSeason(long season, long userId, boolean fullTime) {
+        SeasonGoalie row = new SeasonGoalie();
+        row.setSeasonId(season);
+        row.setUserId(userId);
+        row.setIsFulltime(fullTime);
+        return row;
+    }
+
+    /** Signing up means full-time, unless the admin says they only want to fill in. */
+    @Test
+    void eachGoalieInTheFileIsFullTimeOrASubAsChosen() {
+        when(roleRepository.findByName("USER")).thenReturn(Optional.of(new Role()));
+        when(people.currentEmail(anyString(), any(), any())).thenAnswer(call -> call.getArgument(0));
+        account(11L, "fay@example.com");
+        account(12L, "sam@example.com");
+
+        service.importGoalies(List.of(
+                new GoalieImportDTO("Fay", "Example", "fay@example.com", null, 5, null),
+                new GoalieImportDTO("Sam", "Example", "sam@example.com", null, 5, true)), 3L, "admin");
+
+        verify(goalieRoster).put(3L, 11L, true);
+        InOrder order = inOrder(goalieRoster, statsClient);
+        order.verify(goalieRoster).put(3L, 12L, false);
+        order.verify(statsClient).createPlayers(anyList());
+    }
+
+    /** Last season's goalies are kept as subs until they sign up, and signing up late has to count. */
+    @Test
+    void aGoalieKeptAsASubCanStillSignUp() {
+        when(roleRepository.findByName("USER")).thenReturn(Optional.of(new Role()));
+        when(people.currentEmail(anyString(), any(), any())).thenAnswer(call -> call.getArgument(0));
+        account(11L, "late@example.com");
+        when(statsClient.getPlayerByEmailAndSeason("late@example.com", 3L)).thenReturn(goalie(900L, "late@example.com", 3L, false));
+        List<GoalieImportDTO> file = List.of(new GoalieImportDTO("Late", "Example", "late@example.com", null, 5, null));
+
+        var row = service.previewGoalieImport(file, 3L).getToCarryForward().get(0);
+        assertEquals(7, row.getSkillRating());
+        assertTrue(row.isSubUntilNow());
+
+        service.importGoalies(file, 3L, "admin");
+        verify(goalieRoster).put(3L, 11L, true);
+        verify(registrationDb).update(contains("is_active=true"), eq((Object) 900L));
+        verify(statsClient, never()).createPlayers(anyList());
+    }
+
+    @Test
+    void settlingTheRosterOnlyAddsWhoIsMissing() {
+        when(playerService.getAllPlayers()).thenReturn(List.of(
+                goalie(901L, "sam@example.com", 3L, true), goalie(902L, "new@example.com", 3L, true)));
+        account(12L, "sam@example.com");
+        account(13L, "new@example.com");
+        // Signed up, and an admin made them a sub.
+        when(seasonGoalieRepository.findBySeasonId(3L)).thenReturn(List.of(onSeason(3L, 12L, false)));
+
+        service.syncSeasonGoalieRoster(3L);
+
+        verify(goalieRoster).put(3L, 13L, true);
+        verify(goalieRoster, never()).put(eq(3L), eq(12L), anyBoolean());
     }
 }

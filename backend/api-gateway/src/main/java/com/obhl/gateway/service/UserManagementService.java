@@ -53,6 +53,9 @@ public class UserManagementService {
     private com.obhl.gateway.repository.SeasonGoalieRepository seasonGoalieRepository;
 
     @Autowired
+    private GoalieRosterService goalieRoster;
+
+    @Autowired
     private MembershipService memberships;
 
     @Autowired
@@ -593,6 +596,8 @@ public class UserManagementService {
         Integer carriedRating;
         Integer existingRating;
         boolean needsAccount;
+        /** The record this season that only carried their rating, from before they signed up. */
+        Long carriedPlayerId;
         /** Somebody else on the site with this name. Only for a goalie nobody has seen before. */
         PersonService.SameName sameName;
     }
@@ -638,7 +643,10 @@ public class UserManagementService {
             }
 
             PlayerDto thisSeason = findPlayerForSeason(c.email, activeSeasonId);
-            if (thisSeason != null) {
+            // Kept as a sub because they had not signed up yet. Being in the file means now they have.
+            boolean carried = thisSeason != null && "G".equalsIgnoreCase(thisSeason.getPosition())
+                    && Boolean.FALSE.equals(thisSeason.getIsActive());
+            if (thisSeason != null && !carried) {
                 c.action = GoalieImportAction.SKIP;
                 c.reason = "Already on the Players page this season";
                 c.existingRating = thisSeason.getSkillRating();
@@ -650,7 +658,11 @@ public class UserManagementService {
                     && userRepository.findByUsernameIgnoreCase(c.email).isEmpty();
 
             PlayerDto priorRecord = lastKnown.get(key);
-            if (priorRecord != null) {
+            if (carried) {
+                c.action = GoalieImportAction.CARRY_FORWARD;
+                c.carriedRating = thisSeason.getSkillRating();
+                c.carriedPlayerId = thisSeason.getId();
+            } else if (priorRecord != null) {
                 c.action = GoalieImportAction.CARRY_FORWARD;
                 c.carriedRating = priorRecord.getSkillRating();
             } else {
@@ -738,7 +750,7 @@ public class UserManagementService {
                     break;
                 case CARRY_FORWARD:
                     toCarryForward.add(new com.obhl.gateway.dto.GoalieImportPreviewDTO.CarriedGoalie(
-                            c.dto, c.carriedRating, c.needsAccount));
+                            c.dto, c.carriedRating, c.needsAccount, c.carriedPlayerId != null));
                     break;
                 case SKIP:
                 default:
@@ -805,13 +817,18 @@ public class UserManagementService {
             Integer rating = c.action == GoalieImportAction.CARRY_FORWARD
                     ? c.carriedRating
                     : dto.getSkillRating();
-            createSeasonPlayerRow(dto, c.email, rating, activeSeasonId, true);
+            // Before the player record, so a run that stops in between cannot come back and make a sub full-time.
+            findUserByEmailOrUsername(c.email).ifPresent(
+                    user -> goalieRoster.put(activeSeasonId, user.getId(), !Boolean.TRUE.equals(dto.getSubstitute())));
+            if (c.carriedPlayerId != null) {
+                registrationDb.update("UPDATE players SET is_active=true WHERE id=?", c.carriedPlayerId);
+            } else {
+                createSeasonPlayerRow(dto, c.email, rating, activeSeasonId, true);
+            }
         }
 
-        // Registering is what makes a goalie full-time, so the roster the weekly proposer
-        // runs on is settled here rather than left as a separate job somebody has to know
-        // to do. Derived from the season's player records, not from this request, so it is
-        // the same answer whether the file added fifteen goalies or none.
+        // Everybody in the file is on the roster now. This adds the rest: last season's goalies
+        // who have not signed up, as substitutes.
         com.obhl.gateway.dto.GoalieRosterSyncDTO roster = syncSeasonGoalieRoster(activeSeasonId);
 
         return new com.obhl.gateway.dto.GoalieImportResultDTO(createdUsers, carriedForward, skipped, roster);
@@ -849,8 +866,8 @@ public class UserManagementService {
      * Settle a season's goalie roster: who the weekly proposer schedules, and who is only a
      * substitute.
      *
-     * The rule is the league's: registering for the season makes you full-time, and a goalie
-     * who does not register is not dropped — they are carried forward as a substitute, at the
+     * The rule is the league's: registering for the season makes you full-time unless an admin
+     * says you are only filling in, and a goalie who does not register is not dropped — they are carried forward as a substitute, at the
      * rating they already had, so they can still be called on ad hoc. A full-timer who sits a
      * season out is therefore relegated rather than lost.
      *
@@ -858,8 +875,8 @@ public class UserManagementService {
      * process, so it is idempotent and gives the same answer run twice or run standalone
      * against a season that was imported earlier.
      *
-     * Deliberately does not demote: an existing roster row is left alone except to promote a
-     * goalie who has now registered. Nothing here should undo a hand-made correction.
+     * Only adds goalies. Whoever is on the roster already is left alone, because full-time or
+     * sub may have been chosen by hand, and nothing here should undo that.
      */
     @Transactional
     public com.obhl.gateway.dto.GoalieRosterSyncDTO syncSeasonGoalieRoster(Long seasonId) {
@@ -880,7 +897,7 @@ public class UserManagementService {
         }
 
         // --- Registered this season -> full-time ---
-        Map<Long, String> fullTime = new LinkedHashMap<>();
+        Set<Long> registered = new java.util.LinkedHashSet<>();
         for (PlayerDto p : allPlayers) {
             if (!season.equals(p.getSeasonId()) || p.getEmail() == null) {
                 continue;
@@ -894,8 +911,7 @@ public class UserManagementService {
             if (!Boolean.TRUE.equals(p.getIsActive())) {
                 continue;
             }
-            findUserByEmailOrUsername(p.getEmail().trim()).ifPresent(
-                    u -> fullTime.put(u.getId(), displayName(p.getFirstName(), p.getLastName(), u)));
+            findUserByEmailOrUsername(p.getEmail().trim()).ifPresent(u -> registered.add(u.getId()));
         }
 
         // --- Everyone on the previous roster who did not -> carried as a substitute ---
@@ -904,12 +920,12 @@ public class UserManagementService {
         Long priorSeason = leagueHistory(season).stream().filter(id -> !id.equals(season) && priorRosters.contains(id))
                 .findFirst().orElse(null);
 
-        Map<Long, String> carried = new LinkedHashMap<>();
+        Set<Long> carried = new java.util.LinkedHashSet<>();
         int playerRowsCreated = 0;
         if (priorSeason != null) {
             for (com.obhl.gateway.model.SeasonGoalie prior : seasonGoalieRepository.findBySeasonId(priorSeason)) {
                 Long uid = prior.getUserId();
-                if (uid == null || fullTime.containsKey(uid)) {
+                if (uid == null || registered.contains(uid)) {
                     continue;
                 }
                 Optional<User> maybeUser = userRepository.findById(uid);
@@ -917,7 +933,7 @@ public class UserManagementService {
                     continue;
                 }
                 User user = maybeUser.get();
-                carried.put(uid, displayName(user.getFirstName(), user.getLastName(), user));
+                carried.add(uid);
 
                 // Their rating has to exist on THIS season's records or the proposer cannot
                 // score them — it reads the current season's row and drops anyone unresolved
@@ -928,7 +944,7 @@ public class UserManagementService {
                     if (prev != null && findPlayerForSeason(user.getEmail().trim(), season) == null) {
                         com.obhl.gateway.dto.GoalieImportDTO stand = new com.obhl.gateway.dto.GoalieImportDTO(
                                 prev.getFirstName(), prev.getLastName(), user.getEmail().trim(),
-                                user.getPhoneNumber(), prev.getSkillRating());
+                                user.getPhoneNumber(), prev.getSkillRating(), true);
                         createSeasonPlayerRow(stand, user.getEmail().trim(), prev.getSkillRating(), season, false);
                         playerRowsCreated++;
                     }
@@ -937,55 +953,22 @@ public class UserManagementService {
         }
 
         // --- Write the roster ---
-        Map<Long, com.obhl.gateway.model.SeasonGoalie> existing = new java.util.HashMap<>();
-        for (com.obhl.gateway.model.SeasonGoalie sg : seasonGoalieRepository.findBySeasonId(season)) {
-            existing.put(sg.getUserId(), sg);
-        }
+        Set<Long> onRoster = seasonGoalieRepository.findBySeasonId(season).stream()
+                .map(com.obhl.gateway.model.SeasonGoalie::getUserId).collect(Collectors.toSet());
+        registered.stream().filter(uid -> !onRoster.contains(uid)).forEach(uid -> goalieRoster.put(season, uid, true));
+        carried.stream().filter(uid -> !onRoster.contains(uid)).forEach(uid -> goalieRoster.put(season, uid, false));
+        seasonGoalieRepository.flush();
 
-        for (Long uid : fullTime.keySet()) {
-            com.obhl.gateway.model.SeasonGoalie row = existing.get(uid);
-            if (row == null) {
-                row = new com.obhl.gateway.model.SeasonGoalie();
-                row.setSeasonId(season);
-                row.setUserId(uid);
-            } else if (Boolean.TRUE.equals(row.getIsFulltime())) {
-                continue;
-            }
-            row.setIsFulltime(true);
-            seasonGoalieRepository.save(row);
-        }
-
-        for (Long uid : carried.keySet()) {
-            if (existing.containsKey(uid)) {
-                continue; // Already on this season's roster — leave whatever it says alone.
-            }
-            com.obhl.gateway.model.SeasonGoalie row = new com.obhl.gateway.model.SeasonGoalie();
-            row.setSeasonId(season);
-            row.setUserId(uid);
-            row.setIsFulltime(false);
-            seasonGoalieRepository.save(row);
-        }
-
+        Map<Boolean, List<String>> names = goalieRoster.of(season).stream().collect(Collectors.partitioningBy(
+                GoalieRosterService.Goalie::fullTime,
+                Collectors.mapping(GoalieRosterService.Goalie::name, Collectors.toList())));
         return new com.obhl.gateway.dto.GoalieRosterSyncDTO(
-                season, priorSeason,
-                new ArrayList<>(fullTime.values()),
-                new ArrayList<>(carried.values()),
-                playerRowsCreated);
+                season, priorSeason, names.get(true), names.get(false), playerRowsCreated);
     }
 
     private Optional<User> findUserByEmailOrUsername(String email) {
         Optional<User> match = userRepository.findByEmailIgnoreCase(email);
         return match.isPresent() ? match : userRepository.findByUsernameIgnoreCase(email);
-    }
-
-    private static String displayName(String firstName, String lastName, User fallback) {
-        if (firstName != null && lastName != null) {
-            return firstName + " " + lastName;
-        }
-        if (fallback.getFirstName() != null && fallback.getLastName() != null) {
-            return fallback.getFirstName() + " " + fallback.getLastName();
-        }
-        return fallback.getUsername();
     }
 
     /**

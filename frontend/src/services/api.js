@@ -836,9 +836,17 @@ const api = {
         return request(`/people/${personId}/emails`, { method: 'POST', body: JSON.stringify({ email }) });
     },
 
-    async syncGoalieRoster(seasonId) {
-        const q = seasonId ? `?seasonId=${seasonId}` : '';
-        return request(`/users/goalie-roster/sync${q}`, { method: 'POST' });
+    // The season's goalies: [{ userId, name, email, rating, signedUp, fullTime }]
+    async getGoalieRoster(seasonId) {
+        return request(`/users/goalie-roster?seasonId=${seasonId}`);
+    },
+
+    async changeGoalie(seasonId, userId, fullTime) {
+        return request(`/users/goalie-roster/${userId}?seasonId=${seasonId}&fullTime=${fullTime}`, { method: 'PUT' });
+    },
+
+    async syncGoalieRoster() {
+        return request(`/users/goalie-roster/sync?seasonId=${requestSeasonId}`, { method: 'POST' });
     },
 
     async previewGoalieImport(goalies) {
@@ -1261,6 +1269,8 @@ export const {
     joinPeople,
     peopleNotSame,
     personAlsoUses,
+    getGoalieRoster,
+    changeGoalie,
     syncGoalieRoster,
     previewGoalieImport,
     importGoalies,
