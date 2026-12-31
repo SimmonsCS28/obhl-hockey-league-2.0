@@ -163,6 +163,29 @@ export const HOW_TO_TOPICS = [
             { name: 'Turn off an account', text: ['Press “Deactivate”, then “OK”. They can’t sign in anymore, but their games and stats stay on the site.', 'To bring them back, set “Status” to “Inactive”, find them, and press “Reactivate”. Their password and roles are the same as before.'] },
         ],
     },
+    {
+        id: 'staff-pay',
+        audience: 'admin',
+        title: 'Get your staff paid',
+        summary: 'Add up what each referee and scorekeeper earned, have them check it, and send the sheet to the rink.',
+        tool: 'staffpay',
+        path: '/admin?tab=staffpay',
+        open: 'Open Staff Pay',
+        before: [
+            'Only site admins can open Staff Pay. Commissioners can’t.',
+            'Wait until the season’s last game has been played. The page tells you if any are left. A game counts once its start time has passed, unless it was cancelled or postponed.',
+            'Do this once for each league. B League referees aren’t counted here, only its scorekeepers.',
+        ],
+        steps: [
+            { name: 'Pick the season', text: ['At the top of the page, pick the league and the session that just ended.'] },
+            { name: 'Set the rates', text: ['Press the amount for each person, or type another one. Anyone in red worked games but has no rate, and you can’t go on until they do.', 'If someone doesn’t want to be paid, type 0. They won’t get an email.'] },
+            { name: 'Finalize the totals', text: ['The games come from the names on “Assignments”. “Solo” means a referee worked a game alone, so it counts as two.', 'If it looks right, press “Finalize assignments”.'] },
+            { name: 'Email everyone', text: ['Press “Send confirmation requests”. Each person gets an email with their games and their total. They can say it’s right, or that something’s off.', 'The links work for 7 days. To send someone a new one, press “Resend” next to their name.'] },
+            { name: 'Fix a mistake', text: ['If someone says something’s off, their note shows in red. Whoever finalized the totals gets an email about it too. Click a name to see the games they’re being paid for.', 'Fix the game on “Assignments”, or the rate at the top. Then come back and press “Re-finalize”. Only the totals that changed need a new answer. Press “Send” next to each of those.'] },
+            { name: 'Finish the list', text: ['If someone never answers, check with them another way. Then press “Mark confirmed” next to their name.'] },
+            { name: 'Send it to the rink', text: ['Once everyone is confirmed, type the email of the person who pays at the rink. Press “Download .xlsx” if you want to look the sheet over first.', 'Press “Email report to rink”. Their reply comes to you.', 'If you find a mistake later, fix it and email the report again. Changing someone’s rate in a newer season doesn’t change this one.'] },
+        ],
+    },
 ];
 
 /**
