@@ -1,25 +1,29 @@
 {
-  "seconds": 88,
+  "seconds": 110,
   "steps": [
     {
       "name": "Pick your season",
-      "at": 14.3
+      "at": 14.6
     },
     {
       "name": "Add the ice times",
-      "at": 23.3
+      "at": 23.7
+    },
+    {
+      "name": "Check the weeks",
+      "at": 32.7
     },
     {
       "name": "Generate",
-      "at": 40.9
+      "at": 58.6
     },
     {
       "name": "Check it",
-      "at": 48.6
+      "at": 66.3
     },
     {
       "name": "Save it",
-      "at": 62.6
+      "at": 84.2
     }
   ]
 }

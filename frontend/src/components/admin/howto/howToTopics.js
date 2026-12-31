@@ -89,7 +89,8 @@ export const HOW_TO_TOPICS = [
         ],
         steps: [
             { name: 'Pick your season', text: ['Check that your own league’s season is picked. If it isn’t, choose it from the list.'] },
-            { name: 'Add the ice times', text: ['Drop the rink’s file in the box. If you don’t have one, download the template and fill it in.', 'The site works out the weeks from the dates, and asks you about any it isn’t sure of. The last three weeks are kept for playoffs.'] },
+            { name: 'Add the ice times', text: ['Drop the rink’s file in the box, just as they sent it. If you don’t have one, download the template and fill it in.'] },
+            { name: 'Check the weeks', text: ['The site works out the weeks from the dates. The last three are kept for playoffs.', 'In a full week, every team plays once. That’s 4 games with 8 teams, 5 with 10, and 6 with 12.', 'If it isn’t sure about a week, it asks you. The rink sometimes splits one week over two Fridays, for example.', 'Look down the list. If a week is wrong, press “Change weeks” to split it, or join it with the next one.'] },
             { name: 'Generate', text: ['Press “Generate Schedule”. The site sets every matchup, and shares out the early and late games.'] },
             { name: 'Check it', text: ['Nothing is saved yet. You can change a time, a rink or a team right in the list.', 'Playoff games say TBD for now. After the regular season, come back and press “Initialize Playoff Bracket” to fill them in.'] },
             { name: 'Save it', text: ['Press “Save Schedule”, confirm, and wait until it says “Saved”. Your games are on the public Schedule page right away.', 'Once it’s saved you can’t generate it again. You can still change single games or add weeks, then press “Save Changes”.'] },
