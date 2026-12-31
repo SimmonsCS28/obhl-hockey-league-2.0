@@ -9,8 +9,8 @@ const { chromium } = require(path.join(process.env.APPDATA, 'npm/node_modules/pl
 const FPS = 30, PAGE = { width: 1440, height: 711 }, FULL = { x: 0, y: 0, w: 1440, h: 711 };
 const readingTime = (text) => Math.max(2.4, 1.1 + text.length / 17);
 
-/** With `narrate`, every caption is read aloud and the steps wait for the voice. */
-async function film({ out, title, steps, session, narrate = false, scale = 2, run }) {
+/** With `narrate`, every caption is read aloud and the steps wait for the voice. `chrome` films in the computer's own Chrome, for pages that play a video. */
+async function film({ out, title, steps, session, narrate = false, scale = 2, chrome = false, run }) {
     fs.rmSync(out, { recursive: true, force: true });
     fs.mkdirSync(out, { recursive: true });
     const { speak } = narrate ? await import('./voice.mjs') : {};
@@ -23,7 +23,7 @@ async function film({ out, title, steps, session, narrate = false, scale = 2, ru
         return seconds;
     };
     const open = narrate && title.openSay ? 0.6 + await read(title.openSay, 0.6) + 0.6 : 3.4;
-    const browser = await chromium.launch();
+    const browser = await chromium.launch(chrome ? { channel: 'chrome' } : {});
     const context = await browser.newContext({ viewport: PAGE, deviceScaleFactor: scale, locale: 'en-US' });
     await context.addInitScript((s) => {
         localStorage.setItem('obhl-donate-prompt', 'seen');

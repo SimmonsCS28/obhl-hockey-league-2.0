@@ -2,7 +2,16 @@ import React, { useState, useEffect } from 'react';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import api, { request } from '../../services/api';
+import HowToLink from './howto/HowToLink';
+import { addDays, fixLinks, leagueToday, postStatus } from '../../utils/announcements';
 import './AnnouncementsManagement.css';
+
+const STATUS = {
+    live: { label: '🟢 Live', hint: 'Showing on the home page. Click to take it down.' },
+    scheduled: { label: '🟡 Scheduled', hint: 'Goes up on its start date. Click to take it down.' },
+    ended: { label: '⚪ Ended', hint: 'Its end date has passed. Click to change the dates.' },
+    hidden: { label: '⚪ Inactive', hint: 'Taken down. Click to put it back up.' },
+};
 
 function AnnouncementsManagement() {
     const [announcements, setAnnouncements] = useState([]);
@@ -35,16 +44,6 @@ function AnnouncementsManagement() {
         ]
     };
 
-    // Helper: today as YYYY-MM-DD
-    const todayStr = () => new Date().toISOString().split('T')[0];
-
-    // Helper: N days from today as YYYY-MM-DD
-    const daysFromToday = (n) => {
-        const d = new Date();
-        d.setDate(d.getDate() + n);
-        return d.toISOString().split('T')[0];
-    };
-
     useEffect(() => {
         loadAnnouncements();
     }, []);
@@ -68,8 +67,8 @@ function AnnouncementsManagement() {
         setTitle('');
         setContent('');
         setIsActive(true);
-        setStartDate(todayStr());
-        setEndDate(daysFromToday(14));
+        setStartDate(leagueToday());
+        setEndDate(addDays(leagueToday(), 14));
         setShowForm(true);
     };
 
@@ -105,7 +104,7 @@ function AnnouncementsManagement() {
         try {
             const payload = {
                 title,
-                content,
+                content: fixLinks(content),
                 isActive,
                 leagueDefinitionId: audience === '' ? null : Number(audience),
                 authorId: null,
@@ -157,20 +156,12 @@ function AnnouncementsManagement() {
         return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     };
 
-    // Determine if an announcement is currently live based on date range
-    const isLive = (ann) => {
-        if (!ann.isActive) return false;
-        const today = todayStr();
-        if (ann.startDate && ann.startDate > today) return false;
-        if (ann.endDate && ann.endDate < today) return false;
-        return true;
-    };
-
     return (
         <div className="announcements-management">
             <div className="management-header">
                 <h2>📢 Announcements Management</h2>
                 <div className="header-actions">
+                    <HowToLink topic="news-and-highlights" />
                     <button onClick={handleAddClick} className="btn-add-announcement">
                         + New Announcement
                     </button>
@@ -272,15 +263,16 @@ function AnnouncementsManagement() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {announcements.map(ann => (
-                                    <tr key={ann.id} className={!isLive(ann) ? 'inactive-row' : ''}>
+                                {announcements.map(ann => {
+                                    const status = postStatus(ann);
+                                    return <tr key={ann.id} className={status !== 'live' ? 'inactive-row' : ''}>
                                         <td>
                                             <button
-                                                className={`status-toggle ${isLive(ann) ? 'active' : 'inactive'}`}
-                                                onClick={() => handleToggleActive(ann.id, ann.isActive)}
-                                                title={ann.isActive ? 'Click to Deactivate' : 'Click to Activate'}
+                                                className={`status-toggle ${status === 'live' ? 'active' : 'inactive'}`}
+                                                onClick={() => status === 'ended' ? handleEditClick(ann) : handleToggleActive(ann.id, ann.isActive)}
+                                                title={STATUS[status].hint}
                                             >
-                                                {isLive(ann) ? '🟢 Live' : ann.isActive ? '🟡 Scheduled' : '⚪ Inactive'}
+                                                {STATUS[status].label}
                                             </button>
                                         </td>
                                         <td><strong>{ann.title}</strong></td>
@@ -291,8 +283,8 @@ function AnnouncementsManagement() {
                                             <button onClick={() => handleEditClick(ann)} className="btn-edit-small">Edit</button>
                                             <button onClick={() => handleDelete(ann.id)} className="btn-delete-small">Delete</button>
                                         </td>
-                                    </tr>
-                                ))}
+                                    </tr>;
+                                })}
                             </tbody>
                         </table>
                     )}

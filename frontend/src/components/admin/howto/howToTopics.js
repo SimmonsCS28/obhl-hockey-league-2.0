@@ -186,6 +186,29 @@ export const HOW_TO_TOPICS = [
             { name: 'Send it to the rink', text: ['Once everyone is confirmed, type the email of the person who pays at the rink. Press “Download .xlsx” if you want to look the sheet over first.', 'Press “Email report to rink”. Their reply comes to you.', 'If you find a mistake later, fix it and email the report again. Changing someone’s rate in a newer season doesn’t change this one.'] },
         ],
     },
+    {
+        id: 'news-and-highlights',
+        audience: 'admin',
+        title: 'Post news and highlights',
+        summary: 'Put an announcement or the video of the week on the home page, and take it down again.',
+        tool: 'announcements',
+        path: '/admin?tab=announcements',
+        open: 'Open Announcements',
+        before: [
+            'Only site admins can post these. Commissioners can’t.',
+            'For a highlight, download the clip from Live Barn first. It has to be an .mp4 file, up to 100 MB.',
+        ],
+        steps: [
+            { name: 'Write your news', text: ['On “Announcements”, press “New Announcement”. Choose who sees it: every league, or just one.', 'Add a title and your message. To add a link, select the words, press the chain button, and paste the address.'] },
+            { name: 'Choose the dates', text: ['It starts today and comes down by itself after two weeks. Change the dates if you want. With no end date, it stays up until you take it down.'] },
+            { name: 'Post it', text: ['Press “Save Announcement”. It shows on the home page under “OBHL News” right away, or on the start date you picked. Nobody gets an email about it.'] },
+            { name: 'Edit or remove it', text: ['Press “Edit” to fix something. To take it down, press its status. Press it again to put it back up.', 'When its end date has passed, it says “Ended”. Press that to choose new dates. “Delete” removes it for good.'] },
+            { name: 'Add a clip', text: ['Go to “Highlights”, press “New Highlight”, and choose the clip.'] },
+            { name: 'Pick the picture', text: ['Move the slider to the picture people should see before they press play. You can upload your own picture instead.', 'Give it a title. The description, week and YouTube link are optional.'] },
+            { name: 'Post the highlight', text: ['Press “Upload Highlight”, and keep the page open until it’s done. It goes on the home page right away. Every league sees the same one.'] },
+            { name: 'Swap it or hide it', text: ['Only the newest one shows, so next week just add another.', 'To hide one, press its status. The one before it comes back. “Edit” changes the words but not the video. For a different video, add a new highlight.'] },
+        ],
+    },
 ];
 
 /**
