@@ -9,8 +9,7 @@ This document tracks known technical debt, workarounds, and future improvements 
 **Issue**: API Gateway's `GameProxyController` cannot properly proxy multipart/form-data requests (file uploads) because it reads the request body as a String, which doesn't work for binary data.
 
 **Current Workaround**: 
-- Frontend calls game-service directly on port 8002 for file uploads
-- `ScheduleManager.jsx` uses `GAME_SERVICE_URL` constant to bypass API Gateway
+- The Schedule page reads the rink's file in the browser (`frontend/src/components/admin/schedule/iceTimes.js`) and sends only the parsed ice times, so it no longer uploads a file. `/games/upload-slots` has no caller in the frontend any more.
 
 **Proper Fix Needed**:
 - Implement a proper multipart proxy in `GameProxyController.java` that forwards the entire request without reading the body
@@ -19,7 +18,6 @@ This document tracks known technical debt, workarounds, and future improvements 
 
 **Files Affected**:
 - `backend/api-gateway/src/main/java/com/obhl/gateway/controller/GameProxyController.java`
-- `frontend/src/components/ScheduleManager.jsx` (line 7 has TODO comment)
 
 **References**: 
 - See conversation Step 5976 where this workaround was implemented

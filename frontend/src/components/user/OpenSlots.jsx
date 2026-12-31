@@ -86,8 +86,10 @@ function buildWeekGroups(slots) {
     return Object.entries(byWeek)
         .sort(([a], [b]) => +a - +b)
         .map(([weekNum, weekSlots]) => {
-            const firstDate = weekSlots[0].gameDate;
-            const { monday, sunday } = getWeekBounds(firstDate);
+            // A week of games spread over two weekends runs to the end of the second one.
+            const dates = weekSlots.map(s => s.gameDate).sort();
+            const { monday } = getWeekBounds(dates[0]);
+            const { sunday } = getWeekBounds(dates[dates.length - 1]);
             const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
             const monthName = MO[monday.getMonth()];
             const monthFull = monday.toLocaleDateString('en-US', { month: 'long' });

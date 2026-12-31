@@ -15,7 +15,7 @@ Microservices system for managing a hockey league: a React frontend behind Nginx
 
 ### Known architectural workarounds (see TECHNICAL_DEBT.md)
 
-- File uploads (multipart/form-data) **cannot** go through the API Gateway — `GameProxyController` reads bodies as String, which breaks binary uploads. The frontend calls game-service directly on port 8002 for these (e.g. `ScheduleManager.jsx` uses `GAME_SERVICE_URL`). Don't "fix" this by routing uploads through the gateway without addressing the proxy first.
+- File uploads (multipart/form-data) **cannot** go through the API Gateway — `GameProxyController` reads bodies as String, which breaks binary uploads. Spreadsheets are read in the browser instead where possible (e.g. the rink's ice times in `components/admin/schedule/iceTimes.js`), and only the parsed rows are sent. Don't route uploads through the gateway without addressing the proxy first.
 - Nginx cannot proxy to the Spring Boot services due to duplicate `Transfer-Encoding: chunked` headers (502s). Service ports 8000/8002/8003 are exposed directly; Nginx only serves static frontend files. Multiple header-stripping attempts have already failed — see TECHNICAL_DEBT.md before retrying that approach.
 - Frontend has hardcoded production URLs/IPs scattered across files rather than a single config — check TECHNICAL_DEBT.md item 3 before assuming a single source of truth for API base URLs.
 

@@ -868,13 +868,189 @@
     flex: none;
 }
 
-/* Parsed-file summary (Weeks / Regular / Playoffs) + Generate */
-.schedule-manager .sched-parsed {
-    margin-top: 16px;
-    border-top: 1px solid rgba(157, 185, 205, 0.1);
-    padding-top: 14px;
+.schedule-manager .sched-template-note {
+    font-family: var(--obi-font-body);
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--obi-text-muted);
+    margin: 10px 0 0;
 }
 
+.schedule-manager .sched-template-note a {
+    color: var(--obi-accent);
+}
+
+.schedule-manager .sched-file-problems {
+    margin-top: 12px;
+    padding: 11px 14px;
+    border: 1px solid rgba(224, 138, 138, 0.35);
+    background: rgba(224, 138, 138, 0.1);
+    border-radius: 9px;
+    font-family: var(--obi-font-body);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--obi-text);
+}
+
+.schedule-manager .sched-file-problems-title {
+    font-weight: 700;
+    color: var(--obi-error);
+    word-break: break-word;
+}
+
+.schedule-manager .sched-file-problems ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+}
+
+/* Something about a week the dates couldn't settle */
+.schedule-manager .sched-ask {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid rgba(246, 169, 28, 0.45);
+    background: rgba(246, 169, 28, 0.07);
+    border-radius: 9px;
+}
+
+.schedule-manager .sched-ask-title {
+    font-family: var(--obi-font-display);
+    font-weight: 800;
+    font-size: 15px;
+    color: #fff;
+}
+
+.schedule-manager .sched-ask-text {
+    font-family: var(--obi-font-body);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--obi-text-secondary);
+    margin: 4px 0 10px;
+}
+
+.schedule-manager .sched-ask-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.schedule-manager .sched-ask-btn,
+.schedule-manager .sched-wk-btn,
+.schedule-manager .sched-wk-change {
+    cursor: pointer;
+    font-family: var(--obi-font-display);
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    color: var(--obi-text);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(157, 185, 205, 0.25);
+    border-radius: 7px;
+    padding: 8px 13px;
+}
+
+.schedule-manager .sched-ask-btn:hover,
+.schedule-manager .sched-wk-btn:hover,
+.schedule-manager .sched-wk-change:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.schedule-manager .sched-ask-btn.is-main {
+    color: #0b0c0f;
+    background: var(--obi-accent);
+    border-color: var(--obi-accent);
+}
+
+.schedule-manager .sched-ask-btn.is-main:hover {
+    filter: brightness(1.06);
+}
+
+/* The weeks worked out from the file */
+.schedule-manager .sched-wk-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 16px 0 8px;
+}
+
+.schedule-manager .sched-wk-heading {
+    font-family: var(--obi-font-display);
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--obi-text-muted);
+}
+
+.schedule-manager .sched-wk-change,
+.schedule-manager .sched-wk-btn {
+    font-size: 11px;
+    padding: 5px 9px;
+}
+
+.schedule-manager .sched-wk-list {
+    max-height: 360px;
+    overflow-y: auto;
+    border: 1px solid rgba(157, 185, 205, 0.14);
+    border-radius: 9px;
+}
+
+.schedule-manager .sched-wk-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    font-family: var(--obi-font-body);
+    font-size: 13px;
+    color: var(--obi-text);
+}
+
+.schedule-manager .sched-wk-row + .sched-wk-row {
+    border-top: 1px solid rgba(157, 185, 205, 0.08);
+}
+
+.schedule-manager .sched-wk-row.is-open {
+    background: rgba(246, 169, 28, 0.07);
+}
+
+.schedule-manager .sched-wk-num {
+    flex: none;
+    width: 58px;
+    font-family: var(--obi-font-display);
+    font-weight: 700;
+}
+
+.schedule-manager .sched-wk-num.is-playoff {
+    color: #E8C26A;
+}
+
+.schedule-manager .sched-wk-nights {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.schedule-manager .sched-wk-count {
+    flex: none;
+    color: var(--obi-text-muted);
+}
+
+.schedule-manager .sched-wk-actions {
+    flex: none;
+    display: flex;
+    gap: 6px;
+}
+
+.schedule-manager .sched-wk-off {
+    padding: 4px 12px;
+    font-family: var(--obi-font-body);
+    font-size: 12px;
+    text-align: center;
+    color: var(--obi-text-muted);
+    background: rgba(157, 185, 205, 0.05);
+}
+
+/* Weeks / Regular / Playoffs totals */
 .schedule-manager .sched-parsed-stats {
     display: flex;
     gap: 10px;
@@ -1167,6 +1343,18 @@
 
 .schedule-manager .sched-week-remove:hover:not(:disabled) {
     background: rgba(224, 138, 138, 0.16);
+}
+
+/* A week played over more than one night: each night's own date, above its games */
+.schedule-manager .sched-night-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 5px;
+    font-family: var(--obi-font-display);
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--obi-text-secondary);
 }
 
 .schedule-manager .sched-week-games {

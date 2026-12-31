@@ -1,16 +1,19 @@
 import axios from 'axios';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import GameEditModal from './GameEditModal';
 import HowToLink from './admin/howto/HowToLink';
+import { REGISTRATION_FILE_TYPES as SPREADSHEET_FILE_TYPES } from './admin/draft/draftSetup';
+import WeekReview from './admin/schedule/WeekReview';
+import { groupIntoWeeks, readIceTimes, toGameSlots } from './admin/schedule/iceTimes';
 import { sortByStandings } from '../utils/standings';
 import {
-    parseGameDate, fmtGameDate, fmtGameTime, gameDayIndex, toCentralInputParts, fromCentralInputParts,
+    parseGameDate, fmtGameDate, fmtGameTime, gameDateKey, gameDayIndex, toCentralInputParts, fromCentralInputParts,
 } from '../utils/gameTime';
 import './ScheduleManager.css';
 
 const API_BASE_URL = '/api/v1';
-// TODO: Fix API Gateway multipart proxy and use API_BASE_URL for all requests
-const GAME_SERVICE_URL = '/games-api'; // Proxy through Nginx
+// Built by scripts/make-schedule-template.py
+const TEMPLATE_URL = '/templates/obhl-ice-times-template.xlsx';
 
 // Bracket fixtures available in each playoff round. A playoff week offers a slot for every team,
 // but only these are actual bracket games — the rest are consolation. Options are always scoped to
@@ -41,6 +44,9 @@ function roleLabelOf(game, round) {
     return (ROLE_DEFS[round] || []).find(([pos]) => String(pos) === v)?.[1] || 'Consolation';
 }
 
+/** League convention: the last 3 weeks are playoffs, as long as that leaves a regular season. */
+const playoffWeeksOf = (weekCount) => (weekCount > 3 ? 3 : Math.max(0, weekCount - 1));
+
 // Add auth token to all axios requests
 axios.interceptors.request.use(config => {
     const token = localStorage.getItem('token');
@@ -54,11 +60,9 @@ const ScheduleManager = () => {
     const [seasons, setSeasons] = useState([]);
     const [teams, setTeams] = useState([]);
     const [selectedSeason, setSelectedSeason] = useState(null);
-    const [maxWeeks, setMaxWeeks] = useState(10);
-    const [playoffWeeks, setPlayoffWeeks] = useState(3);
-    const [csvFile, setCsvFile] = useState(null);
+    // What was read from the picked file: { fileName, problems, notes, weeks, full }, or null.
+    const [ice, setIce] = useState(null);
     const [isDragging, setIsDragging] = useState(false);
-    const [parsedSlots, setParsedSlots] = useState([]);
     const [games, setGames] = useState([]);
     // Transient "⇄ swapped with…" note on the two rows that traded bracket roles.
     const [swapFlash, setSwapFlash] = useState(null);
@@ -81,7 +85,6 @@ const ScheduleManager = () => {
         isDestructive: false,
         onConfirm: () => { }
     });
-    const fileInputRef = useRef(null);
     const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 768);
     const [selectedWeek, setSelectedWeek] = useState('all');
 
@@ -153,55 +156,40 @@ const ScheduleManager = () => {
 
     const processFile = async (file) => {
         if (!file) return;
-
-        setCsvFile(file);
-        setLoading(true);
-
-        const formData = new FormData();
-        formData.append('file', file);
-
-        try {
-            // Use GAME_SERVICE_URL directly to bypass API Gateway for file uploads
-            const response = await axios.post(`${GAME_SERVICE_URL}/games/upload-slots?seasonId=${selectedSeason}`, formData, {
-                headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-            });
-            setParsedSlots(response.data);
-            // Auto-derive week counts from the file: the last 3 weeks are reserved for
-            // playoffs (league convention), the rest are the regular season.
-            const weekCount = new Set(response.data.map(s => s.week)).size;
-            const playoffs = weekCount > 3 ? 3 : Math.max(0, weekCount - 1);
-            setPlayoffWeeks(playoffs);
-            setMaxWeeks(weekCount - playoffs);
-            showMessage('success', `Parsed ${response.data.length} game slots successfully`);
-        } catch (error) {
-            showMessage('error', error.response?.data || 'Failed to parse CSV file');
-            setCsvFile(null);
-            // Reset file input to allow re-upload
-            if (fileInputRef.current) {
-                fileInputRef.current.value = '';
-            }
-        } finally {
-            setLoading(false);
-        }
+        const buffer = await file.arrayBuffer().catch(() => null);
+        const read = buffer ? readIceTimes(buffer) : {
+            problems: ['The file couldn’t be read. If it’s open in Excel, close it and try again.'], notes: [],
+        };
+        const grouped = read.problems.length ? { weeks: [], notes: [] } : groupIntoWeeks(read.slots, teams.length);
+        setIce({
+            fileName: file.name,
+            problems: read.problems,
+            notes: [...read.notes, ...grouped.notes],
+            weeks: grouped.weeks,
+            full: grouped.full,
+        });
     };
 
-    const handleFileUpload = (e) => processFile(e.target.files[0]);
+    const handleFileUpload = (e) => {
+        processFile(e.target.files[0]);
+        // Forget the pick, so the same file can be chosen again after it's been fixed.
+        e.target.value = '';
+    };
 
     const handleFileDrop = (e) => {
         e.preventDefault();
         setIsDragging(false);
-        if (loading) return;
-        const file = e.dataTransfer.files?.[0];
-        if (!file) return;
-        if (file.name.toLowerCase().endsWith('.csv')) {
-            processFile(file);
-        } else {
-            showMessage('error', 'Please drop a .csv file');
-        }
+        if (!loading) processFile(e.dataTransfer.files?.[0]);
+    };
+
+    // A full week depends on how many teams the season has, so a file is read for one season only.
+    const handleSeasonChange = (seasonId) => {
+        setSelectedSeason(seasonId);
+        setIce(null);
     };
 
     const handleGenerateSchedule = async () => {
-        if (!selectedSeason || !parsedSlots.length || !teams.length) {
+        if (!selectedSeason || !ice?.weeks.length || !teams.length) {
             showMessage('error', 'Please select a season, upload slots, and ensure teams exist');
             return;
         }
@@ -214,9 +202,9 @@ const ScheduleManager = () => {
                 seasonId: selectedSeason,
                 leagueId: teams[0]?.leagueId || null,
                 teamIds: teamIds,
-                gameSlots: parsedSlots,
-                maxWeeks: maxWeeks,
-                playoffWeeks: playoffWeeks
+                gameSlots: toGameSlots(ice.weeks),
+                maxWeeks: ice.weeks.length - playoffWeeksOf(ice.weeks.length),
+                playoffWeeks: playoffWeeksOf(ice.weeks.length)
             };
 
 
@@ -238,8 +226,7 @@ const ScheduleManager = () => {
             });
             setScheduleMode('draft');
             showMessage('success', 'Schedule generated! Review and click "Save Schedule" to finalize.');
-            setParsedSlots([]);
-            setCsvFile(null);
+            setIce(null);
         } catch (error) {
             showMessage('error', error.response?.data || 'Failed to generate schedule');
         } finally {
@@ -558,11 +545,11 @@ const ScheduleManager = () => {
         if (stored) applyInlineEdit(game, { gameDate: stored });
     };
 
-    // Per-week date (design): all games in a week share a date. Setting the week
-    // date shifts every game in it to that date, keeping each game's own time.
-    const handleWeekDateChange = (week, newDate) => {
+    // Setting a night's date shifts every game on it to that date, keeping each game's own time.
+    // Most weeks are one night; a week played over two has a date for each.
+    const handleNightDateChange = (nightGames, newDate) => {
         if (!newDate) return;
-        (gamesByWeek[week] || []).forEach(g => {
+        nightGames.forEach(g => {
             const { time } = toLocalParts(g.gameDate);
             const stored = partsToStored(newDate, time || '00:00');
             if (stored) applyInlineEdit(g, { gameDate: stored });
@@ -711,31 +698,6 @@ const ScheduleManager = () => {
     };
 
 
-    const downloadTemplate = () => {
-        // Create CSV content with headers and sample data
-        const csvContent = `week,date,time,rink
-1,2024-01-15,19:00,Tubbs
-1,2024-01-15,20:00,Cardinal
-2,2024-01-22,19:30,Tubbs
-2,2024-01-22,20:30,Cardinal`;
-
-        // Create blob and download
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-
-        link.setAttribute('href', url);
-        link.setAttribute('download', 'game-slots-template.csv');
-        link.style.visibility = 'hidden';
-
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-
-        showMessage('success', 'Template downloaded successfully');
-    };
-
-
     const groupGamesByWeek = () => {
         const grouped = {};
         games.forEach(game => {
@@ -831,8 +793,8 @@ const ScheduleManager = () => {
             <div className="sched-panel sched-import">
                 <h2 className="sched-panel-title">Import Schedule</h2>
                 <p className="sched-panel-intro">
-                    Upload the rink&apos;s ice-time CSV to generate a balanced season.
-                    Columns: <strong>Week, Date, Rink, Time</strong>. Rinks: Cardinal / Tubbs.
+                    Add the Excel file from the rink, just as they sent it. The site works out the
+                    weeks and sets the matchups.
                 </p>
 
             {/* Season Selection */}
@@ -842,7 +804,7 @@ const ScheduleManager = () => {
                     id="seasonSelect"
                     name="seasonSelect"
                     value={selectedSeason || ''}
-                    onChange={(e) => setSelectedSeason(parseInt(e.target.value))}
+                    onChange={(e) => handleSeasonChange(parseInt(e.target.value))}
                     className="season-select"
                 >
                     <option value="">Select a season...</option>
@@ -859,31 +821,12 @@ const ScheduleManager = () => {
                 )}
             </div>
 
-            {/* Template */}
-            {selectedSeason && isActiveSeason && (
-                <div className="sched-step">
-                    <span className="sched-step-label">Step 2 · Template</span>
-                    <button
-                        onClick={downloadTemplate}
-                        className="btn-secondary btn-block"
-                    >
-                        <svg className="btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <polyline points="7 10 12 15 17 10" />
-                            <line x1="12" y1="15" x2="12" y2="3" />
-                        </svg>
-                        Download CSV Template
-                    </button>
-                </div>
-            )}
-
             {/* File Upload */}
             {selectedSeason && isActiveSeason && (
                 <div className="sched-step">
-                    <span className="sched-step-label">Step 3 · Upload</span>
+                    <span className="sched-step-label">Step 2 · Ice times</span>
                     <label
-                        htmlFor="csvUpload"
+                        htmlFor="iceTimesUpload"
                         className={`sched-dropzone${isDragging ? ' is-dragging' : ''}${loading ? ' is-loading' : ''}`}
                         onDragOver={(e) => { e.preventDefault(); if (!loading) setIsDragging(true); }}
                         onDragLeave={() => setIsDragging(false)}
@@ -896,64 +839,91 @@ const ScheduleManager = () => {
                             <line x1="12" y1="3" x2="12" y2="15" />
                         </svg>
                         <span className="sched-dropzone-title">Choose File</span>
-                        <span className="sched-dropzone-sub">CSV export from the rink · drag &amp; drop or click</span>
+                        <span className="sched-dropzone-sub">Excel or CSV from the rink · drag &amp; drop or click</span>
                         <input
-                            id="csvUpload"
-                            name="csvUpload"
-                            ref={fileInputRef}
+                            id="iceTimesUpload"
+                            name="iceTimesUpload"
                             type="file"
-                            accept=".csv"
+                            accept={SPREADSHEET_FILE_TYPES}
                             onChange={handleFileUpload}
                             disabled={loading}
                             hidden
                         />
                     </label>
-                    {csvFile && (
+                    <p className="sched-template-note">
+                        No file from the rink? <a href={TEMPLATE_URL} download>Download the Excel template</a> and
+                        fill in the ice times yourself.
+                    </p>
+                    {ice && ice.problems.length === 0 && (
                         <div className="sched-file-chip">
-                            <span className="sched-file-check">✓</span> {csvFile.name}
+                            <span className="sched-file-check">✓</span> {ice.fileName}
                         </div>
                     )}
-                    {parsedSlots.length > 0 && (() => {
-                        const totalWeeks = new Set(parsedSlots.map(s => s.week)).size;
-                        const regularWeeks = Math.max(0, totalWeeks - playoffWeeks);
-                        return (
-                            <div className="sched-parsed">
-                                <div className="sched-parsed-stats">
-                                    <div className="sched-stat">
-                                        <span className="sched-stat-num sched-stat-num--accent">{totalWeeks}</span>
-                                        <span className="sched-stat-label">Weeks</span>
-                                    </div>
-                                    <div className="sched-stat">
-                                        <span className="sched-stat-num">{regularWeeks}</span>
-                                        <span className="sched-stat-label">Regular</span>
-                                    </div>
-                                    <div className="sched-stat">
-                                        <span className="sched-stat-num sched-stat-num--amber">{playoffWeeks}</span>
-                                        <span className="sched-stat-label">Playoffs</span>
-                                    </div>
-                                </div>
-                                <p className="sched-parsed-note">
-                                    {parsedSlots.length} ice slots parsed across {totalWeeks} weeks.
-                                    {playoffWeeks > 0 && ` Last ${playoffWeeks} weeks auto-reserved for playoffs.`}
-                                </p>
-                                {games.length > 0 ? (
-                                    <p className="sched-parsed-note sched-parsed-warn">
-                                        Schedule already exists. Reset it first to regenerate.
-                                    </p>
-                                ) : (
-                                    <button
-                                        onClick={handleGenerateSchedule}
-                                        disabled={loading}
-                                        className="sched-generate-btn"
-                                    >
-                                        {loading ? 'Generating…' : 'Generate Schedule'}
-                                    </button>
-                                )}
-                            </div>
-                        );
-                    })()}
+                    {ice && ice.problems.length > 0 && (
+                        <div className="sched-file-problems" role="alert">
+                            <span className="sched-file-problems-title">{ice.fileName} wasn&apos;t added</span>
+                            <ul>{ice.problems.map(p => <li key={p}>{p}</li>)}</ul>
+                        </div>
+                    )}
                 </div>
             )}
+
+            {/* Check the weeks, then generate */}
+            {ice?.weeks.length > 0 && (() => {
+                const playoffWeeks = playoffWeeksOf(ice.weeks.length);
+                const iceTimes = ice.weeks.reduce((n, w) => n + w.slots.length, 0);
+                const questions = ice.weeks.filter(w => w.question).length;
+                return (
+                    <div className="sched-step">
+                        <span className="sched-step-label">Step 3 · Check the weeks</span>
+                        <div className="sched-parsed-stats">
+                            <div className="sched-stat">
+                                <span className="sched-stat-num sched-stat-num--accent">{ice.weeks.length}</span>
+                                <span className="sched-stat-label">Weeks</span>
+                            </div>
+                            <div className="sched-stat">
+                                <span className="sched-stat-num">{ice.weeks.length - playoffWeeks}</span>
+                                <span className="sched-stat-label">Regular</span>
+                            </div>
+                            <div className="sched-stat">
+                                <span className="sched-stat-num sched-stat-num--amber">{playoffWeeks}</span>
+                                <span className="sched-stat-label">Playoffs</span>
+                            </div>
+                        </div>
+                        <p className="sched-parsed-note">
+                            {iceTimes} ice times in {ice.weeks.length} weeks.
+                            {playoffWeeks > 0 && ` The last ${playoffWeeks} are kept for playoffs.`}
+                        </p>
+                        {ice.notes.map(note => <p key={note} className="sched-parsed-note sched-parsed-warn">{note}</p>)}
+                        <WeekReview
+                            weeks={ice.weeks}
+                            full={ice.full}
+                            playoffWeeks={playoffWeeks}
+                            onChange={(weeks) => setIce(prev => ({ ...prev, weeks }))}
+                        />
+                        {games.length > 0 ? (
+                            <p className="sched-parsed-note sched-parsed-warn">
+                                Schedule already exists. Reset it first to regenerate.
+                            </p>
+                        ) : (
+                            <>
+                                <button
+                                    onClick={handleGenerateSchedule}
+                                    disabled={loading || questions > 0}
+                                    className="sched-generate-btn"
+                                >
+                                    {loading ? 'Generating…' : 'Generate Schedule'}
+                                </button>
+                                {questions > 0 && (
+                                    <p className="sched-parsed-note">
+                                        Answer the {questions === 1 ? 'question' : `${questions} questions`} above first.
+                                    </p>
+                                )}
+                            </>
+                        )}
+                    </div>
+                );
+            })()}
             </div>{/* /.sched-import */}
 
             {/* RIGHT: Generated Schedule */}
@@ -962,7 +932,7 @@ const ScheduleManager = () => {
 
                 {(!selectedSeason || games.length === 0) && (
                     <div className="sched-empty">
-                        Upload your rink CSV, then Generate to build a balanced season.
+                        Add the rink&apos;s file, then Generate to build a balanced season.
                         The final 3 weeks are reserved for playoffs automatically.
                     </div>
                 )}
@@ -1038,19 +1008,20 @@ const ScheduleManager = () => {
                                 .map(week => {
                                     const weekGames = gamesByWeek[week] || [];
                                     const isPlayoffWeek = weekGames.some(g => g.gameType === 'PLAYOFF');
-                                    const weekDate = toLocalParts(weekGames[0]?.gameDate).date;
+                                    const nights = [...new Set(weekGames.map(g => gameDateKey(g.gameDate)))]
+                                        .map(date => ({ date, games: weekGames.filter(g => gameDateKey(g.gameDate) === date) }));
                                     return (
                                         <div key={week} className="sched-week">
                                             <div className="sched-week-head">
                                                 <span className="sched-week-title">
                                                     {week === 'Unassigned' ? 'Unassigned' : `Week ${week}`}
                                                 </span>
-                                                {week !== 'Unassigned' && weekGames.length > 0 && (
+                                                {week !== 'Unassigned' && nights.length === 1 && (
                                                     <input
                                                         type="date"
                                                         className="sched-week-date"
-                                                        value={weekDate}
-                                                        onChange={(e) => handleWeekDateChange(week, e.target.value)}
+                                                        value={nights[0].date}
+                                                        onChange={(e) => handleNightDateChange(nights[0].games, e.target.value)}
                                                     />
                                                 )}
                                                 <span className={`sched-week-tag${isPlayoffWeek ? ' is-playoff' : ''}`}>
@@ -1084,11 +1055,26 @@ const ScheduleManager = () => {
                                             <div className="sched-week-games">
                                                 {weekGames.map(game => {
                                                     const { time } = toLocalParts(game.gameDate);
+                                                    // A week played over more than one night gets a date above each night's games.
+                                                    const night = nights.length > 1 && nights.find(n => n.games[0] === game);
                                                     const homeColor = getValidColor(getTeamById(game.homeTeamId)?.teamColor);
                                                     const awayColor = getValidColor(getTeamById(game.awayTeamId)?.teamColor);
                                                     const isReserved = game.gameType === 'PLAYOFF' && (!game.homeTeamId || !game.awayTeamId);
                                                     return (
-                                                        <div key={game.id} className="sched-game-row">
+                                                        <Fragment key={game.id}>
+                                                        {night && (
+                                                            <div className="sched-night-head">
+                                                                <span>{fmtGameDate(game.gameDate, { weekday: 'long' })}</span>
+                                                                <input
+                                                                    type="date"
+                                                                    className="sched-week-date"
+                                                                    aria-label={`Date of the ${fmtGameDate(game.gameDate)} games`}
+                                                                    value={night.date}
+                                                                    onChange={(e) => handleNightDateChange(night.games, e.target.value)}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                        <div className="sched-game-row">
                                                             <span className="sched-game-slot">
                                                                 <input
                                                                     type="time"
@@ -1181,6 +1167,7 @@ const ScheduleManager = () => {
                                                                 ×
                                                             </button>
                                                         </div>
+                                                        </Fragment>
                                                     );
                                                 })}
                                             </div>
