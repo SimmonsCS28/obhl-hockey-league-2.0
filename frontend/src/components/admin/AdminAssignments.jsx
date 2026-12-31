@@ -12,7 +12,7 @@ import {
 } from '../coordinator/goalieProposerStatus';
 import api from '../../services/api';
 import { rankTeams, goaliePickTeamId } from '../../utils/goaliePick';
-import { fmtGameDate, fmtGameTime, gameDateKey } from '../../utils/gameTime';
+import { fmtGameDate, fmtGameTime, gameDateKey, parseGameDate } from '../../utils/gameTime';
 import './AdminAssignments.css';
 
 function displayName(user) {
@@ -86,6 +86,7 @@ const GOALIE_SELECT_TITLE = {
 /**
  * The names in one of the lists. Somebody who said they're out that night can't be picked, the same as in the
  * Coordinator Console. If they're already on the game they stay picked, and the list says they're out.
+ * That's only for games still to come.
  */
 function StaffOptions({ people, picked, isOut }) {
     return (
@@ -199,7 +200,10 @@ function AdminAssignments({ staffChanges = 0 }) {
         return () => { cancelled = true; };
     }, [staffChanges]);
 
-    const isOutFor = (role, game) => (userId) => Boolean(nightsOut?.has(`${role}|${userId}|${gameDateKey(game.gameDate)}`));
+    // Once a game has started this is a record of who worked it, which can be somebody who had said they were out.
+    // Staff Pay counts games from here, so anybody can be picked then.
+    const isOutFor = (role, game) => (userId) => parseGameDate(game.gameDate) > new Date()
+        && Boolean(nightsOut?.has(`${role}|${userId}|${gameDateKey(game.gameDate)}`));
 
     const availableWeeks = useMemo(() => {
         const weeks = [...new Set(games.map(g => g.week).filter(w => w != null))].sort((a, b) => a - b);
