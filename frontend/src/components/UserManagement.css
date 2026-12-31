@@ -44,7 +44,7 @@
     white-space: nowrap;
 }
 
-.btn-create-user:hover { background: var(--obi-accent-hover); }
+.btn-create-user:hover { filter: brightness(1.08); }
 
 /* ── Tabs ──────────────────────────────────────────────── */
 .user-management-tabs {
@@ -254,6 +254,7 @@
 /* ── Role badges ───────────────────────────────────────── */
 .role-badge {
     display: inline-block;
+    margin: 1px 0;
     padding: 2px 8px;
     border-radius: 5px;
     font-family: var(--obi-font-display);
@@ -302,6 +303,7 @@
 .actions-col { white-space: nowrap; }
 
 .btn-edit,
+.btn-reactivate,
 .btn-delete {
     font-family: var(--obi-font-display);
     font-weight: 700;
@@ -326,6 +328,14 @@
 }
 
 .btn-delete:hover { background: rgba(224, 138, 138, 0.26); }
+
+.btn-reactivate {
+    background: rgba(127, 181, 154, 0.14);
+    color: var(--obi-success);
+    border: 1px solid rgba(127, 181, 154, 0.3);
+}
+
+.btn-reactivate:hover { background: rgba(127, 181, 154, 0.26); }
 
 .btn-delete:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn-delete:disabled:hover { background: rgba(224, 138, 138, 0.14); }
@@ -570,7 +580,7 @@
 .btn-cancel:hover { border-color: var(--obi-accent); color: var(--obi-accent); }
 
 .btn-save { background: var(--obi-accent); color: #0b0c0f; }
-.btn-save:hover { background: var(--obi-accent-hover); }
+.btn-save:hover { filter: brightness(1.08); }
 .btn-save:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ── Loading / error ───────────────────────────────────── */

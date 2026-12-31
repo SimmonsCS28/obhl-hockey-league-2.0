@@ -258,7 +258,7 @@
     border: none;
 }
 .schedule-manager .btn-primary:hover:not(:disabled) {
-    background: var(--obi-accent-hover);
+    filter: brightness(1.08);
     transform: translateY(-1px);
 }
 

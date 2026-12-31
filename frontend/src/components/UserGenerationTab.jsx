@@ -271,7 +271,7 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                     <li>Username: <b>Email Address</b></li>
                     <li>Role: <b>USER</b></li>
                     <li>Status: <b>Active</b></li>
-                    <li>Password: <span className="gen-code">Welcome1!</span> <small>(Must change on first login)</small></li>
+                    <li>Password: <b>None yet</b>. Tell them to press “Forgot Password?” where they sign in, and set their own.</li>
                 </ul>
 
                 <div className="gen-actions">

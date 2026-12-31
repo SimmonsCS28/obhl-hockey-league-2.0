@@ -113,6 +113,42 @@ JOIN users u ON u.id=p.user_id WHERE r.season_id=? AND u.is_active AND (?::text 
                 role);
     }
 
+    /**
+     * Each account's league roles, and the leagues they hold them in. A role somebody has for one
+     * season counts until that season ends. Players and GMs are left out: nearly everybody is one.
+     */
+    public Map<Long, Map<String, List<String>>> rolesByLeague() {
+        Map<Long, Map<String, List<String>>> result = new HashMap<>();
+        jdbc.query(
+                """
+SELECT p.user_id,h.role_code,l.code FROM (
+    SELECT person_id,league_definition_id,role_code FROM league_roles
+    UNION
+    SELECT r.person_id,s.league_definition_id,r.role_code FROM competition_roles r JOIN seasons s ON s.id=r.season_id
+    WHERE s.type='LEAGUE' AND s.status NOT IN ('completed','cancelled') AND r.role_code NOT IN ('PLAYER','GM')) h
+JOIN people p ON p.id=h.person_id JOIN league_definitions l ON l.id=h.league_definition_id
+WHERE p.user_id IS NOT NULL ORDER BY p.user_id,h.role_code,l.code
+""",
+                (org.springframework.jdbc.core.RowCallbackHandler)
+                        rs ->
+                                result.computeIfAbsent(rs.getLong(1), id -> new LinkedHashMap<>())
+                                        .computeIfAbsent(rs.getString(2), role -> new ArrayList<>())
+                                        .add(rs.getString(3)));
+        return result;
+    }
+
+    /** Everybody in a season, turned-off accounts too, for the Users & Roles league filter. */
+    public List<Long> everyoneIn(Long seasonId) {
+        if (seasonId == null) return List.of();
+        return jdbc.queryForList(
+                """
+SELECT DISTINCT p.user_id FROM competition_roles r JOIN people p ON p.id=r.person_id
+WHERE r.season_id=? AND p.user_id IS NOT NULL
+""",
+                Long.class,
+                seasonId);
+    }
+
     /** The accounts that are a GM now, in any league. A finished season does not count. */
     public Set<Long> currentGms() {
         return new HashSet<>(

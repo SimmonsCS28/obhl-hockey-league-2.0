@@ -162,7 +162,7 @@
 }
 
 .cs-btn--confirm:hover:not(:disabled) {
-    background: var(--obi-accent-hover, #ffbf3f);
+    filter: brightness(1.08);
 }
 
 .cs-btn--ghost {

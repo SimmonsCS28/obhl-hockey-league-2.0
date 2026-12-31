@@ -35,6 +35,7 @@ public class VolunteerService {
         input.setRoles(Set.of("USER"));
         input.setRole("USER");
         input.setTeamId(null);
+        input.setMustChangePassword(false);
         UserDTO account = users.createUser(input);
         for (String role : requested) request(account.getUsername(), input.getLeagueCode(), role);
         return account;

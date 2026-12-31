@@ -65,15 +65,6 @@
     color: var(--obi-text-muted);
 }
 
-.gen-code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 13px;
-    color: var(--obi-text);
-    background: rgba(157, 185, 205, 0.12);
-    padding: 1px 6px;
-    border-radius: 4px;
-}
-
 .gen-actions {
     display: flex;
     flex-wrap: wrap;
