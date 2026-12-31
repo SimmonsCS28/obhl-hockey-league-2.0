@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.obhl.gateway.dto.GameResponseDTO;
 import com.obhl.gateway.dto.GoalieAvailabilityDto;
+import com.obhl.gateway.dto.GoalieUnavailabilityDTO;
 import com.obhl.gateway.model.GoalieAvailability;
 import com.obhl.gateway.repository.GoalieAvailabilityRepository;
 import com.obhl.gateway.repository.UserRepository;
@@ -149,6 +150,13 @@ public class GoalieAvailabilityService {
             }
         }
         return out;
+    }
+
+    /** Every night of the season a goalie marked themselves out, for a page that lists many weeks at once. */
+    public List<GoalieUnavailabilityDTO> nightsOut(Long seasonId) {
+        return availabilityRepository.findBySeasonIdAndStatus(seasonId, GoalieAvailability.STATUS_UNAVAILABLE).stream()
+                .map(a -> new GoalieUnavailabilityDTO(a.getUserId(), a.getGameDate()))
+                .toList();
     }
 
     /** The distinct league-time nights that week's games fall on. */

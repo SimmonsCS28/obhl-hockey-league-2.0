@@ -66,12 +66,13 @@ public class StaffSignupController {
     @PreAuthorize(
             "hasRole('ADMIN') or @membershipService.managesLeague(authentication.name,"
                 + " @membershipService.leagueId(#code))")
-    public void review(
+    public Map<String, Boolean> review(
             Principal actor,
             @PathVariable String code,
             @PathVariable long person,
             @PathVariable String role,
             @RequestBody Decision decision) {
         volunteers.review(code, person, role, decision.approve(), actor.getName());
+        return Map.of("emailed", decision.approve() && volunteers.tellApproved(code, person, role, actor.getName()));
     }
 }

@@ -124,6 +124,15 @@ public class CoordinatorController {
         return ResponseEntity.ok(goalieAvailabilityService.getForWeek(seasonId, week));
     }
 
+    /** Every night this season a goalie is out, as {userId, date} pairs like {@link #getAvailability} gives. */
+    @GetMapping("/goalie-nights-out")
+    public ResponseEntity<?> getGoalieNightsOut(@RequestParam Long seasonId, Authentication auth) {
+        if (!canActOn(auth, "GOALIE")) {
+            return forbidden("GOALIE");
+        }
+        return ResponseEntity.ok(goalieAvailabilityService.nightsOut(seasonId));
+    }
+
     @PostMapping("/propose")
     public ResponseEntity<?> propose(@RequestBody CoordinatorDto.ProposeRequest req, Authentication auth) {
         String r = req.getRole() == null ? "" : req.getRole().trim().toUpperCase();

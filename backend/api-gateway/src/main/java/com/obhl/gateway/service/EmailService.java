@@ -12,6 +12,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * Sends transactional emails via the Resend API (https://resend.com).
@@ -121,6 +122,24 @@ public class EmailService {
                 + scheduleBlock;
 
         send(toEmail, subject, html, replyTo);
+    }
+
+    /**
+     * To somebody who offered to help, once a commissioner or admin says yes. {@code role} is said in
+     * plain words, such as "scorekeeper". Reply-To is whoever approved them.
+     *
+     * @return true only if Resend accepted it, so the page can say when it didn't go out
+     */
+    public boolean sendVolunteerApprovedEmail(String toEmail, String name, String role, String league,
+            String dashboardLink, String replyTo) {
+        String greeting = (name != null && !name.isBlank()) ? ("Hi " + HtmlUtils.htmlEscape(name) + ",") : "Hi,";
+        String html = "<p>" + greeting + "</p>"
+                + "<p>Thanks for offering to help. You're now a <strong>" + role + "</strong> in the "
+                + HtmlUtils.htmlEscape(league) + " League.</p>"
+                + "<p>There's nothing you need to do yet. When you're put on a game, it shows on "
+                + "<a href=\"" + dashboardLink + "\">your dashboard</a>.</p>"
+                + "<p>Thanks,<br>Old Buzzard Hockey League</p>";
+        return send(toEmail, "OBHL: you're now a " + league + " League " + role, html, replyTo);
     }
 
     /**
