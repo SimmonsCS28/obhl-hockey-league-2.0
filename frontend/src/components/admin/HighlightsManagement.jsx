@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../../services/api';
+import { useSeason } from '../../contexts/SeasonContext';
+import HowToLink from './howto/HowToLink';
 import './HighlightsManagement.css';
 
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;   // keep in step with HighlightStorageService
@@ -29,6 +31,7 @@ const fmtClock = (seconds) => {
 };
 
 function HighlightsManagement() {
+    const { selectedSeason } = useSeason();
     const [highlights, setHighlights] = useState([]);
     const [seasons, setSeasons] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -207,8 +210,9 @@ function HighlightsManagement() {
         setDuration(0);
         setFrameTime(0);
         setProgress(0);
-        const active = seasons.find(s => s.isActive);
-        setSeasonId(active ? String(active.id) : '');
+        // The season picked at the top of the page, so a D League clip isn't filed under C.
+        const season = seasons.find(s => s.id === selectedSeason?.id) || seasons.find(s => s.isActive);
+        setSeasonId(season ? String(season.id) : '');
     };
 
     const handleAddClick = () => {
@@ -319,6 +323,7 @@ function HighlightsManagement() {
             <div className="management-header">
                 <h2>🎬 Weekly Highlights</h2>
                 <div className="header-actions">
+                    <HowToLink topic="news-and-highlights" />
                     <button onClick={handleAddClick} className="btn-add-highlight">
                         + New Highlight
                     </button>

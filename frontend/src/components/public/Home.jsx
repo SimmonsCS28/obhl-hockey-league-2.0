@@ -8,6 +8,7 @@ import SeasonOverviewCards from '../common/SeasonOverviewCards';
 import WeeklyHighlight from './WeeklyHighlight';
 import bannerImg from '../../assets/images/buzzard-banner.png';
 import { parseGameDate, fmtGameDate, fmtGameTime } from '../../utils/gameTime';
+import { fixLinks } from '../../utils/announcements';
 import { leaguePriority, preferredSeason, seasonForLeague } from '../../utils/leagueSelection';
 import './Home.css';
 
@@ -23,7 +24,7 @@ const fmtAnnDate = (s) => {
 // The rich-text editor saves announcements with &nbsp; between every word. Non-breaking
 // spaces prevent line wrapping, so the browser treats a whole paragraph as one giant
 // "word" and slices it mid-word. Convert them back to normal spaces so text wraps naturally.
-const normalizeAnnouncement = (html) => (html || '').replace(/&nbsp;/g, ' ');
+const normalizeAnnouncement = (html) => fixLinks(html).replace(/&nbsp;/g, ' ');
 
 function Home() {
     const { selectedSeason: activeSeason, seasons, selectedSeasonId, setSelectedSeasonId, leagueCode, catalog, loadingSeasons,
@@ -144,8 +145,8 @@ function Home() {
                 </section>
             )}
 
-            {/* WEEKLY VIDEO HIGHLIGHT — self-hiding when nothing is posted */}
-            {activeSeason && <WeeklyHighlight />}
+            {/* WEEKLY VIDEO HIGHLIGHT — the same for every league, so nobody has to pick one first. Self-hiding when nothing is posted. */}
+            <WeeklyHighlight />
 
             {/* LEAGUE CHOOSER — a signed-out visitor who has not picked a league yet */}
             {needsLeague && (
