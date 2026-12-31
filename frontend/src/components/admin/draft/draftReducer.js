@@ -307,7 +307,9 @@ export function documentReducer(doc, action) {
 
         case ACTIONS.UPDATE_PLAYER: {
             const { email, field, value } = action;
-            const apply = p => (p.email === email ? { ...p, [field]: value } : p);
+            // The status is saved twice, and finalizing reads isVeteran, so the two have to move together.
+            const change = field === 'status' ? { status: value, isVeteran: value === 'Veteran' } : { [field]: value };
+            const apply = p => (p.email === email ? { ...p, ...change } : p);
             return withBuddies({
                 ...doc,
                 playerPool: doc.playerPool.map(apply),
