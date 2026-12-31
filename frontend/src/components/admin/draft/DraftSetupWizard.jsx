@@ -633,8 +633,8 @@ function RegistrationStep({ setup, update, skate }) {
         <>
             <h2>Add the registration file</h2>
             <p>
-                Use the DaySmart download exactly as it comes. Ratings are filled in from each player’s last season, and referees from
-                their role on this site.
+                Use the DaySmart download exactly as it comes. Ratings are filled in from each player’s last season in this league,
+                and referees from their role on this site.
             </p>
             <input ref={inputRef} type="file" accept={REGISTRATION_FILE_TYPES} hidden onChange={(e) => { add(e.target.files[0]); e.target.value = ''; }} />
 
@@ -647,7 +647,7 @@ function RegistrationStep({ setup, update, skate }) {
             {loading && (
                 <div className="obi-setup-card obi-setup-inform" role="status">
                     <Icon name="file" size={30} weight={1.8} />
-                    <div><strong>Reading the file…</strong><p>Looking up each player’s last rating and who referees.</p></div>
+                    <div><strong>Reading the file…</strong><p>Looking up each player’s last rating in this league and who referees.</p></div>
                 </div>
             )}
 
