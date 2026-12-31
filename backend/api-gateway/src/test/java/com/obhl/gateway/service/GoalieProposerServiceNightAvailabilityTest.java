@@ -157,4 +157,64 @@ class GoalieProposerServiceNightAvailabilityTest {
         assertEquals(4, rows.size());
         assertTrue(rows.stream().anyMatch(a -> a.getUserId() == 2L && a.getGameId() == 1L));
     }
+
+    // ---- an odd number of goalies: the one without a partner still plays while a spot is open ----
+
+    private static Set<Long> players(List<ShiftAssignment> rows) {
+        return rows.stream().map(ShiftAssignment::getUserId).collect(Collectors.toSet());
+    }
+
+    private static long spots(List<ShiftAssignment> rows) {
+        return rows.stream().map(a -> a.getGameId() + ":" + a.getSlot()).distinct().count();
+    }
+
+    @Test
+    void anOddGoalieTakesAnOpenSpot() {
+        when(gameProxyService.getGamesBySeason(SEASON)).thenReturn(List.of(
+                game(1, THU, 17), game(2, THU, 18), game(3, THU, 19), game(4, THU, 20), game(5, THU, 21)));
+        roster(9);
+        when(availabilityService.unavailableNights(SEASON, WEEK)).thenReturn(Map.of());
+
+        var result = service.autoPropose(SEASON, WEEK, COORDINATOR);
+
+        List<ShiftAssignment> rows = proposed();
+        assertEquals(9, players(rows).size(), "all nine play, each once");
+        assertEquals(9, spots(rows), "nobody shares a spot");
+        assertEquals(9, result.getFilledCount());
+        assertEquals(1, result.getOpenCount());
+        assertTrue(result.getSitting().isEmpty());
+    }
+
+    @Test
+    void anOddGoalieIsNotPutOnANightTheyAreOut() {
+        when(gameProxyService.getGamesBySeason(SEASON)).thenReturn(List.of(game(1, THU, 19), game(3, FRI, 19)));
+        roster(3);
+        // Only game 3, on Friday, can be left for the odd one, and all three are out that night.
+        when(availabilityService.unavailableNights(SEASON, WEEK)).thenReturn(
+                Map.of(1L, Set.of(FRI), 2L, Set.of(FRI), 3L, Set.of(FRI)));
+
+        service.autoPropose(SEASON, WEEK, COORDINATOR);
+
+        assertTrue(proposed().stream().allMatch(a -> a.getGameId() == 1L));
+    }
+
+    @Test
+    void anOddGoalieJoinsAHalfFilledPlayoffGameToo() {
+        GameResponseDTO semi = game(1, THU, 19), other = game(2, THU, 21);
+        for (GameResponseDTO g : List.of(semi, other)) {
+            g.setGameType("PLAYOFF");
+            g.setPlayoffRound("SEMIFINAL");
+        }
+        when(gameProxyService.getGamesBySeason(SEASON)).thenReturn(List.of(semi, other));
+        roster(3);
+        when(availabilityService.unavailableNights(SEASON, WEEK)).thenReturn(Map.of());
+
+        var result = service.autoPropose(SEASON, WEEK, COORDINATOR);
+
+        List<ShiftAssignment> rows = proposed();
+        assertEquals(Set.of(1L, 2L, 3L), players(rows));
+        assertEquals(3, spots(rows));
+        assertEquals(1, result.getOpenCount());
+        assertTrue(result.getSitting().isEmpty());
+    }
 }

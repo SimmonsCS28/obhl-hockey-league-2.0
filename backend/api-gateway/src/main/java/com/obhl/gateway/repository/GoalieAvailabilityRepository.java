@@ -18,4 +18,6 @@ public interface GoalieAvailabilityRepository extends JpaRepository<GoalieAvaila
 
     /** One row per game night that week — callers wanting a goalie's whole-week view must aggregate. */
     List<GoalieAvailability> findBySeasonIdAndWeek(Long seasonId, Integer week);
+
+    List<GoalieAvailability> findBySeasonIdAndStatus(Long seasonId, String status);
 }

@@ -5,6 +5,7 @@ import com.obhl.gateway.dto.UserDTO;
 
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -21,6 +23,10 @@ public class VolunteerService {
     private final JdbcTemplate jdbc;
     private final MembershipService memberships;
     private final UserManagementService users;
+    private final EmailService email;
+
+    @Value("${app.frontend.url:https://oldbuzzardhockey.com}")
+    private String site;
 
     public record Request(long personId, String league, String role, String name, String status) {}
 
@@ -134,6 +140,26 @@ ORDER BY v.requested_at,p.id
                                 rs.getString(4),
                                 rs.getString(5)),
                 code);
+    }
+
+    /**
+     * Lets somebody know they were approved. Called after {@link #review} has been saved, so nobody hears
+     * a yes that didn't stick.
+     *
+     * @return whether the email went out
+     */
+    public boolean tellApproved(String code, long person, String role, String reviewer) {
+        String job = Map.of("GOALIE", "goalie", "REF", "referee", "SCOREKEEPER", "scorekeeper").get(role);
+        List<String> replyTo = jdbc.queryForList("SELECT email FROM users WHERE username=?", String.class, reviewer);
+        return jdbc
+                .query(
+                        "SELECT u.email,u.first_name FROM people p JOIN users u ON u.id=p.user_id WHERE p.id=?",
+                        (rs, n) -> new String[] {rs.getString(1), rs.getString(2)},
+                        person)
+                .stream()
+                .filter(to -> job != null && to[0] != null && !to[0].isBlank())
+                .anyMatch(to -> email.sendVolunteerApprovedEmail(
+                        to[0], to[1], job, code, site + "/dashboard", replyTo.isEmpty() ? null : replyTo.get(0)));
     }
 
     @Transactional
