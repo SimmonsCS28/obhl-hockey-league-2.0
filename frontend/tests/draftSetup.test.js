@@ -5,6 +5,7 @@ import {
     firstBlocked, gmRows, importPeople, makeGm, newSetup, openBuddies, personFromSite, removeGm, seatGm, splitPick, standing, startGms,
     summarizeBuddies, toBoard, toSetupPayload, withFile, withTeamCount
 } from '../src/components/admin/draft/draftSetup.js';
+import { TEAM_COLORS } from '../src/components/admin/draft/draftLayout.js';
 
 const row = (firstName, lastName, more = {}) => ({
     firstName, lastName, email: `${firstName}.${lastName}@example.test`.toLowerCase(), position: 'Forward',
@@ -148,6 +149,13 @@ test('the board gets every person once, with GMs on their teams', () => {
     assert.deepEqual(board.playerPool.map(p => [p.firstName, p.skillRating, p.status, p.isGm]), [['Cy', 0, 'Rookie', false]]);
     assert.equal(new Set(board.teams.map(t => t.color)).size, 2);
     assert.equal(toSetupPayload(setup).isLive, false);
+});
+
+test('thirteen teams start in thirteen jersey colors, Yellow among them', () => {
+    const { teams } = newSetup({ league: { id: 2 }, season: { id: 40, name: 'Demo' }, teamCount: 13 });
+    assert.equal(new Set(teams.map(t => t.color)).size, 13);
+    assert.ok(teams.some(t => t.color === 'Yellow'));
+    assert.ok(teams.every(t => /^#[0-9a-f]{6}$/.test(TEAM_COLORS[t.color])));
 });
 
 test('late sign-ups are only the people not in the draft yet', () => {
