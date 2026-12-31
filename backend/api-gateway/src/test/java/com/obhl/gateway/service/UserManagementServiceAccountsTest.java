@@ -6,7 +6,6 @@ import static org.mockito.Mockito.*;
 
 import com.obhl.gateway.dto.AuthDto;
 import com.obhl.gateway.dto.CreateUserRequest;
-import com.obhl.gateway.dto.PlayerDto;
 import com.obhl.gateway.dto.UpdateUserRequest;
 import com.obhl.gateway.dto.UserDTO;
 import com.obhl.gateway.model.Role;
@@ -44,7 +43,7 @@ class UserManagementServiceAccountsTest {
     @Mock private RoleRepository roleRepository;
     @Spy private PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
     @Mock private MembershipService memberships;
-    @Mock private PlayerService playerService;
+    @Mock private PersonService people;
     @InjectMocks private UserManagementService service;
 
     @BeforeEach
@@ -66,9 +65,8 @@ class UserManagementServiceAccountsTest {
 
     @Test
     void generatedAccountsHaveAPasswordNobodyKnows() {
-        PlayerDto player = new PlayerDto();
-        player.setEmail("Nell@example.test");
-        when(playerService.getAllPlayers()).thenReturn(List.of(player));
+        when(people.withoutAccount()).thenReturn(List.of(
+                new PersonService.WithoutAccount(1, "Nell", "Ashby", "nell@example.test", "Fall 2026")));
 
         List<UserDTO> made = service.generateUsersFromPlayers();
 
@@ -104,7 +102,7 @@ class UserManagementServiceAccountsTest {
         for (Executable attempt : List.<Executable>of(
                 () -> signIn.changePassword(7L, change),
                 () -> signIn.updateProfile(7L, profile),
-                () -> service.updateUser(7L, reset),
+                () -> service.updateUser(7L, reset, "admin"),
                 () -> service.createUser(created),
                 () -> service.verifyAndResetPassword("casey", "rex", SHARED),
                 () -> service.resetPasswordWithToken("casey", "link", SHARED)))

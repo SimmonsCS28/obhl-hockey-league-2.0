@@ -99,6 +99,7 @@
     font-family: var(--obi-font-body);
     font-size: 13.5px;
     line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .gen-alert--error {
@@ -191,46 +192,28 @@
     border-color: rgba(127, 181, 154, 0.32);
 }
 
-.gen-result-tag--flag {
-    color: var(--obi-warning);
-    background: rgba(232, 194, 106, 0.14);
-    border-color: rgba(232, 194, 106, 0.3);
-}
-
-.gen-resolve {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.gen-resolve-btn {
-    cursor: pointer;
-    font-family: var(--obi-font-display);
-    font-weight: 700;
-    font-size: 10px;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    background: transparent;
-    color: var(--obi-text-muted);
-    border: 1px solid var(--obi-card-border);
-    padding: 5px 9px;
-    border-radius: 6px;
-    height: auto !important;
-}
-
-.gen-resolve-btn.is-active {
-    color: #0b0c0f;
-    background: var(--obi-accent);
-    border-color: var(--obi-accent);
-}
-
 .gen-confirm-row {
     display: flex;
     justify-content: flex-end;
     gap: 10px;
     margin-top: 14px;
 }
+
+.gen-same-goalie { margin-bottom: 6px; }
+.gen-same-goalie .gen-result-email { min-width: 200px; }
+
+.gen-same-answers {
+    display: flex;
+    gap: 8px;
+}
+
+.gen-ask {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.gen-ask .gen-desc { margin: 0; }
 
 .gen-empty {
     background: var(--obi-bg-card);

@@ -4,6 +4,7 @@ import { useSeason } from '../contexts/SeasonContext';
 import { FILTER_ROLES, matchesFilters, roleBadges, roleName } from '../utils/accountRoles';
 import HowToLink from './admin/howto/HowToLink';
 import RoleManagement from './RoleManagement';
+import SamePersonTab from './SamePerson';
 import UserGenerationTab from './UserGenerationTab';
 import './UserManagement.css';
 import UserModal from './UserModal';
@@ -51,6 +52,20 @@ const UserManagement = () => {
         loadUsers();
     }, [loadUsers]);
 
+    // Loaded with the page, so the tab can say that somebody is waiting for an answer.
+    const [samePairs, setSamePairs] = useState(null);
+    const [sameError, setSameError] = useState('');
+    const loadSamePairs = useCallback(async () => {
+        try {
+            setSamePairs(await api.getPossiblySamePeople());
+            setSameError('');
+        } catch (err) {
+            setSameError(err.message || 'Could not check for people who are here twice.');
+        }
+    }, []);
+    useEffect(() => { loadSamePairs(); }, [loadSamePairs]);
+    const reloadPeople = () => Promise.all([loadUsers(), loadSamePairs()]);
+
     const handleCreateUser = () => {
         setSelectedUser(null);
         setIsCreating(true);
@@ -70,7 +85,7 @@ const UserManagement = () => {
 
         try {
             await api.deleteUser(user.id);
-            await loadUsers();
+            await reloadPeople();
         } catch (err) {
             alert('Failed to deactivate user: ' + err.message);
         }
@@ -79,7 +94,7 @@ const UserManagement = () => {
     const handleReactivateUser = async (user) => {
         try {
             await api.reactivateUser(user.id);
-            await loadUsers();
+            await reloadPeople();
         } catch (err) {
             alert('Failed to reactivate user: ' + err.message);
         }
@@ -90,7 +105,7 @@ const UserManagement = () => {
         setSelectedUser(null);
         setIsCreating(false);
         if (userSaved) {
-            loadUsers();
+            reloadPeople();
         }
     };
 
@@ -175,6 +190,12 @@ const UserManagement = () => {
                     onClick={() => setActiveTab('generate')}
                 >
                     Generate Users
+                </button>
+                <button
+                    className={`tab-button ${activeTab === 'same' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('same')}
+                >
+                    Same Person?{samePairs?.length > 0 && ` (${samePairs.length})`}
                 </button>
                 <button
                     className={`tab-button ${activeTab === 'roles' ? 'active' : ''}`}
@@ -379,8 +400,10 @@ const UserManagement = () => {
             )}
 
             {activeTab === 'generate' && (
-                <UserGenerationTab onUserGenerated={loadUsers} />
+                <UserGenerationTab onUserGenerated={reloadPeople} />
             )}
+
+            {activeTab === 'same' && <SamePersonTab pairs={samePairs} error={sameError} onAnswered={reloadPeople} />}
 
             {activeTab === 'roles' && <RoleManagement />}
         </div>

@@ -33,6 +33,7 @@ public class DraftService {
     private final DraftSaveRepository draftSaveRepository;
     private final DraftSetupService draftSetupService;
     private final DraftSkateService draftSkateService;
+    private final KnownPeople knownPeople;
 
     // rollbackFor: this throws a checked exception, which Spring commits by default. Without it a
     // finalize that failed half way still left the previous season marked completed.
@@ -175,6 +176,7 @@ public class DraftService {
                     // If a record already exists for this season, update it (idempotent re-run).
                     // Otherwise always create a fresh record — never touch prior-season records.
                     Map<String, Object> existingPlayerData = null;
+                    draftPlayer.setEmail(knownPeople.settle(draftPlayer));
                     try {
                         existingPlayerData = statsClient.getPlayerByEmailAndSeason(
                                 draftPlayer.getEmail(), season.getId());

@@ -38,6 +38,7 @@ public class ExcelParserService {
 
     private final StatsClient statsClient;
     private final SeasonRepository seasonRepository;
+    private final KnownPeople knownPeople;
 
     /**
      * Header aliases, keyed by the canonical field name. Header cells are normalized
@@ -422,6 +423,14 @@ public class ExcelParserService {
             String email = player.get("email") != null
                     ? player.get("email").toString().toLowerCase().trim()
                     : "";
+            if (!email.isEmpty() && !emailToPlayer.containsKey(email)) {
+                // An address they used before. The board gets the one the site uses for them now.
+                String current = knownPeople.currentEmail(email, (String) player.get("firstName"), (String) player.get("lastName"));
+                if (!email.equalsIgnoreCase(current)) {
+                    email = current.toLowerCase().trim();
+                    player.put("email", email);
+                }
+            }
             String nameKey = "";
             if (player.get("firstName") != null && player.get("lastName") != null) {
                 nameKey = player.get("firstName").toString().toLowerCase().trim() + " "

@@ -13,7 +13,9 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.obhl.gateway.dto.CreateUserRequest;
 import com.obhl.gateway.dto.GeneratePreviewDTO;
@@ -52,6 +54,12 @@ public class UserManagementService {
 
     @Autowired
     private MembershipService memberships;
+
+    @Autowired
+    private PersonService people;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @org.springframework.beans.factory.annotation.Value("${app.frontend.url:https://oldbuzzardhockey.com}")
     private String frontendUrl;
@@ -197,6 +205,9 @@ public class UserManagementService {
                 throw taken("Email", email, owner);
             });
         }
+        if (email != null && people.hasAccount(email, request.getFirstName(), request.getLastName())) {
+            throw new RuntimeException("This is an older email of somebody who already has an account: " + email);
+        }
         SharedPassword.refuse(request.getPassword());
 
         User user = new User();
@@ -249,7 +260,7 @@ public class UserManagementService {
      * Update user
      */
     @Transactional
-    public UserDTO updateUser(Long id, UpdateUserRequest request) {
+    public UserDTO updateUser(Long id, UpdateUserRequest request, String actor) {
         if (id == null) {
             throw new RuntimeException("User ID cannot be null");
         }
@@ -279,6 +290,7 @@ public class UserManagementService {
                             throw taken("Email", newEmail, existingUser);
                         }
                     });
+            settleOwner(id, newEmail, Boolean.TRUE.equals(request.getSamePerson()), actor);
             user.setEmail(newEmail);
         }
 
@@ -324,6 +336,32 @@ public class UserManagementService {
 
         User updatedUser = userRepository.save(user);
         return convertToDTO(updatedUser);
+    }
+
+    /** An email on an older player record that is probably this same person, for the admin to confirm. */
+    public static class SamePersonQuestion extends RuntimeException {
+        SamePersonQuestion(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * An account can take an address that only an older player record uses. When that record is the
+     * same person, the two are joined, so their seasons stay together.
+     */
+    private void settleOwner(Long id, String newEmail, boolean samePerson, String actor) {
+        PersonService.Owner owner = people.otherOwner(newEmail, id).orElse(null);
+        if (owner == null) {
+            return;
+        }
+        String who = owner.name() + (owner.seasons() == null ? "" : " (" + owner.seasons() + ")");
+        if (!owner.canBeSame()) {
+            throw new RuntimeException("Another player record already uses this email: " + who);
+        }
+        if (!samePerson) {
+            throw new SamePersonQuestion("An older player record uses this email: " + who + ". Is that the same person?");
+        }
+        people.join(people.personOf(id).orElseThrow(), owner.personId(), actor);
     }
 
     /**
@@ -500,104 +538,40 @@ public class UserManagementService {
     private PlayerService playerService;
 
     /**
-     * Preview which players would get new users and which are potential duplicates.
-     * Deduplicates players by email (one per unique email, preferring the most recent season).
+     * Who would get an account: players in a current or coming season who have none. Somebody who may
+     * already be here under another email is asked about first, so nobody ends up with two accounts.
      */
     @Transactional(readOnly = true)
     public GeneratePreviewDTO previewGenerateUsers() {
-        List<PlayerDto> allPlayers = playerService.getAllPlayers();
-
-        // Deduplicate: keep one PlayerDto per email (last-seen wins)
-        Map<String, PlayerDto> uniqueByEmail = new LinkedHashMap<>();
-        for (PlayerDto p : allPlayers) {
-            if (p.getEmail() != null && !p.getEmail().isBlank()) {
-                uniqueByEmail.put(p.getEmail().toLowerCase().trim(), p);
-            }
-        }
-
-        List<PlayerDto> toCreate = new ArrayList<>();
-        List<GeneratePreviewDTO.PotentialDuplicate> conflicts = new ArrayList<>();
-
-        for (PlayerDto player : uniqueByEmail.values()) {
-            String email = player.getEmail().toLowerCase().trim();
-
-            // Skip if a user with this email already exists. Must be case-insensitive: the
-            // lookup key is lowercased above, so a case-sensitive check misses accounts stored
-            // with any capitalisation and reports them as new.
-            if (userRepository.findByEmailIgnoreCase(email).isPresent() ||
-                    userRepository.findByUsernameIgnoreCase(email).isPresent()) {
-                continue;
-            }
-
-            // Check for a name-based match (same first + last, different email)
-            String firstName = player.getFirstName() != null ? player.getFirstName().trim() : "";
-            String lastName  = player.getLastName()  != null ? player.getLastName().trim()  : "";
-            Optional<User> nameMatch = userRepository
-                    .findByFirstNameIgnoreCaseAndLastNameIgnoreCase(firstName, lastName);
-
-            if (nameMatch.isPresent()) {
-                conflicts.add(new GeneratePreviewDTO.PotentialDuplicate(player, convertToDTO(nameMatch.get())));
-            } else {
-                toCreate.add(player);
-            }
-        }
-
-        return new GeneratePreviewDTO(toCreate, conflicts);
+        List<PersonService.WithoutAccount> found = people.withoutAccount();
+        List<PersonService.Pair> maybeSame = people.possiblySameAs(PersonService.ids(found));
+        Set<Long> asked = new HashSet<>();
+        maybeSame.forEach(pair -> asked.addAll(List.of(pair.a().personId(), pair.b().personId())));
+        return new GeneratePreviewDTO(found.stream().filter(p -> !asked.contains(p.personId())).toList(), maybeSame);
     }
 
-    /**
-     * Generate users from players who don't have an account.
-     * Deduplicates players by email to avoid processing the same person twice across seasons.
-     */
+    /** Makes an account for everybody the preview lists as ready. The rest wait for an answer. */
     @Transactional
     public List<UserDTO> generateUsersFromPlayers() {
-        List<PlayerDto> allPlayers = playerService.getAllPlayers();
-
-        // Deduplicate by email — same person can appear in multiple seasons
-        Map<String, PlayerDto> uniqueByEmail = new LinkedHashMap<>();
-        for (PlayerDto p : allPlayers) {
-            if (p.getEmail() != null && !p.getEmail().isBlank()) {
-                uniqueByEmail.put(p.getEmail().toLowerCase().trim(), p);
-            }
-        }
-
         List<UserDTO> createdUsers = new ArrayList<>();
-
-        // Get default USER role
         Role userRole = roleRepository.findByName("USER")
                 .orElseThrow(() -> new RuntimeException("Default role 'USER' not found"));
-        Set<Role> roles = Collections.singleton(userRole);
-
         // Nobody knows this password. Each person sets their own with a link from Forgot Password.
         String unknownPasswordHash = passwordEncoder.encode(java.util.UUID.randomUUID().toString());
 
-        for (PlayerDto player : uniqueByEmail.values()) {
-            String email = player.getEmail().toLowerCase().trim();
-
-            // Check if user already exists by email or username. Case-insensitive — this check
-            // being case-sensitive against a lowercased key is what created duplicate accounts
-            // for members whose original rows were stored capitalised.
-            if (userRepository.findByEmailIgnoreCase(email).isPresent() ||
-                    userRepository.findByUsernameIgnoreCase(email).isPresent()) {
-                continue;
-            }
-
-            // Create new user
+        for (PersonService.WithoutAccount player : previewGenerateUsers().getToCreate()) {
             User user = new User();
-            user.setUsername(email);
-            user.setEmail(email);
-            user.setFirstName(player.getFirstName());
-            user.setLastName(player.getLastName());
+            user.setUsername(player.email());
+            user.setEmail(player.email());
+            user.setFirstName(player.firstName());
+            user.setLastName(player.lastName());
             user.setPasswordHash(unknownPasswordHash);
-            user.setRoles(roles);
+            user.setRoles(new HashSet<>(Set.of(userRole)));
             user.setRole("USER");
             user.setIsActive(true);
             user.setMustChangePassword(true);
-
-            User savedUser = userRepository.save(user);
-            createdUsers.add(convertToDTO(savedUser));
+            createdUsers.add(convertToDTO(userRepository.save(user)));
         }
-
         return createdUsers;
     }
 
@@ -619,6 +593,8 @@ public class UserManagementService {
         Integer carriedRating;
         Integer existingRating;
         boolean needsAccount;
+        /** Somebody else on the site with this name. Only for a goalie nobody has seen before. */
+        PersonService.SameName sameName;
     }
 
     /**
@@ -639,6 +615,8 @@ public class UserManagementService {
         Map<String, PlayerDto> lastKnown = lastKnownPlayerByEmail(activeSeasonId);
         Set<String> seenEmails = new HashSet<>();
         List<ClassifiedGoalie> out = new ArrayList<>();
+        Set<String> inFile = goalieDtos.stream().map(com.obhl.gateway.dto.GoalieImportDTO::getEmail)
+                .filter(e -> e != null).map(e -> e.trim().toLowerCase()).collect(Collectors.toSet());
 
         for (com.obhl.gateway.dto.GoalieImportDTO dto : goalieDtos) {
             if (dto.getEmail() == null || dto.getEmail().isBlank()) {
@@ -647,7 +625,8 @@ public class UserManagementService {
 
             ClassifiedGoalie c = new ClassifiedGoalie();
             c.dto = dto;
-            c.email = dto.getEmail().trim();
+            // Somebody who signed up with an address they used before is still the same goalie.
+            c.email = people.currentEmail(dto.getEmail().trim(), dto.getFirstName(), dto.getLastName());
             String key = c.email.toLowerCase();
 
             // A CSV that lists the same address twice would otherwise import it twice.
@@ -676,6 +655,10 @@ public class UserManagementService {
                 c.carriedRating = priorRecord.getSkillRating();
             } else {
                 c.action = GoalieImportAction.NEW;
+                if (c.needsAccount) {
+                    c.sameName = people.sameName(dto.getFirstName(), dto.getLastName(), c.email, activeSeasonId, inFile)
+                            .orElse(null);
+                }
             }
             out.add(c);
         }
@@ -741,11 +724,17 @@ public class UserManagementService {
         List<com.obhl.gateway.dto.GoalieImportDTO> toImport = new ArrayList<>();
         List<com.obhl.gateway.dto.GoalieImportPreviewDTO.CarriedGoalie> toCarryForward = new ArrayList<>();
         List<com.obhl.gateway.dto.GoalieImportPreviewDTO.SkippedGoalie> alreadyInLeague = new ArrayList<>();
+        List<com.obhl.gateway.dto.GoalieImportPreviewDTO.MaybeSame> maybeSame = new ArrayList<>();
 
         for (ClassifiedGoalie c : classifyGoalieImport(goalieDtos, activeSeasonId)) {
             switch (c.action) {
                 case NEW:
                     toImport.add(c.dto);
+                    if (c.sameName != null) {
+                        maybeSame.add(new com.obhl.gateway.dto.GoalieImportPreviewDTO.MaybeSame(
+                                c.dto.getEmail(), c.sameName.personId(), c.sameName.email(),
+                                c.sameName.rating(), c.sameName.lastSeason()));
+                    }
                     break;
                 case CARRY_FORWARD:
                     toCarryForward.add(new com.obhl.gateway.dto.GoalieImportPreviewDTO.CarriedGoalie(
@@ -759,7 +748,7 @@ public class UserManagementService {
             }
         }
 
-        return new com.obhl.gateway.dto.GoalieImportPreviewDTO(toImport, toCarryForward, alreadyInLeague);
+        return new com.obhl.gateway.dto.GoalieImportPreviewDTO(toImport, toCarryForward, alreadyInLeague, maybeSame);
     }
 
     private PlayerDto findPlayerForSeason(String email, Long seasonId) {
@@ -782,10 +771,12 @@ public class UserManagementService {
      * carrying their existing rating - they are not re-rated and not re-accounted. Either
      * way they end up with the GOALIE role and a player record for the active season, which
      * is what the Players page and the goalie proposer both read.
+     *
+     * Not one transaction: stats-service makes the player record, and it waits for whatever is
+     * still unsaved here about the same person. Running the file again picks up where it stopped.
      */
-    @Transactional
     public com.obhl.gateway.dto.GoalieImportResultDTO importGoalies(
-            List<com.obhl.gateway.dto.GoalieImportDTO> goalieDtos, Long activeSeasonId) {
+            List<com.obhl.gateway.dto.GoalieImportDTO> goalieDtos, Long activeSeasonId, String actor) {
 
         List<UserDTO> createdUsers = new java.util.ArrayList<>();
         List<String> carriedForward = new java.util.ArrayList<>();
@@ -802,27 +793,7 @@ public class UserManagementService {
             com.obhl.gateway.dto.GoalieImportDTO dto = c.dto;
 
             if (c.needsAccount) {
-                User user = new User();
-                user.setUsername(c.email);
-                user.setEmail(c.email);
-                user.setFirstName(dto.getFirstName());
-                user.setLastName(dto.getLastName());
-                user.setPhoneNumber(dto.getPhoneNumber());
-                user.setPasswordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
-                user.setRoles(Collections.singleton(accountRole));
-                user.setRole("USER");
-                user.setIsActive(true);
-                user.setMustChangePassword(true);
-
-                User savedUser = userRepository.save(user);
-
-                com.obhl.gateway.model.GoalieProfile profile = new com.obhl.gateway.model.GoalieProfile();
-                profile.setUser(savedUser);
-                profile.setEmail(c.email);
-                profile.setIsActive(true);
-                goalieProfileRepository.save(profile);
-
-                createdUsers.add(convertToDTO(savedUser));
+                createdUsers.add(new TransactionTemplate(transactions).execute(tx -> createGoalieAccount(c, accountRole, actor)));
             }
 
             if (c.action == GoalieImportAction.CARRY_FORWARD) {
@@ -844,6 +815,34 @@ public class UserManagementService {
         com.obhl.gateway.dto.GoalieRosterSyncDTO roster = syncSeasonGoalieRoster(activeSeasonId);
 
         return new com.obhl.gateway.dto.GoalieImportResultDTO(createdUsers, carriedForward, skipped, roster);
+    }
+
+    private UserDTO createGoalieAccount(ClassifiedGoalie c, Role accountRole, String actor) {
+        User user = new User();
+        user.setUsername(c.email);
+        user.setEmail(c.email);
+        user.setFirstName(c.dto.getFirstName());
+        user.setLastName(c.dto.getLastName());
+        user.setPhoneNumber(c.dto.getPhoneNumber());
+        user.setPasswordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
+        user.setRoles(Collections.singleton(accountRole));
+        user.setRole("USER");
+        user.setIsActive(true);
+        user.setMustChangePassword(true);
+
+        User savedUser = userRepository.saveAndFlush(user);
+        if (c.sameName != null) {
+            // The admin was asked, and said this is somebody else.
+            people.personOf(savedUser.getId())
+                    .ifPresent(person -> people.notSame(person, c.sameName.personId(), actor));
+        }
+
+        com.obhl.gateway.model.GoalieProfile profile = new com.obhl.gateway.model.GoalieProfile();
+        profile.setUser(savedUser);
+        profile.setEmail(c.email);
+        profile.setIsActive(true);
+        goalieProfileRepository.save(profile);
+        return convertToDTO(savedUser);
     }
 
     /**

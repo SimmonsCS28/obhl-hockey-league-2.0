@@ -26,6 +26,10 @@ public class DraftPlayerDTO {
     private boolean isGm;
 
     private Long dbId;
+
+    /** The address the site knows them by, when somebody said they are the same person. */
+    private String samePersonEmail;
+
     private Long potentialMatchId;
     private String potentialMatchEmail;
     private Integer potentialMatchSkill;

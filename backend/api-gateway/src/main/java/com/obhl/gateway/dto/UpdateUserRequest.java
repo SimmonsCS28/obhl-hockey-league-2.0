@@ -28,5 +28,8 @@ public class UpdateUserRequest {
 
     private Long teamId;
 
+    /** The admin confirmed that the older player record using this email is the same person. */
+    private Boolean samePerson;
+
     // All fields are optional - only provided fields will be updated
 }

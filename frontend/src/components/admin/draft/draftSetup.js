@@ -544,7 +544,8 @@ const boardPlayer = (p) => ({
     isRef: p.isRef,
     isGm: false,
     buddyPick: '',
-    dbId: p.samePerson ? p.match.id : null
+    dbId: p.samePerson ? p.match.id : null,
+    samePersonEmail: p.samePerson ? p.match.email : null
 });
 
 /**

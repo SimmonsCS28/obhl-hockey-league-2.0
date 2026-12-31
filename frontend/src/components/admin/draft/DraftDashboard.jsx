@@ -751,7 +751,8 @@ export default function DraftDashboard() {
         const apply = (list) => list.map(p => {
             const row = duplicateRows.find(d => d.email === p.email);
             if (!row) return p;
-            return { ...p, duplicateResolved: true, dbId: row.resolveAction === 'update' ? row.potentialMatchId : null };
+            const same = row.resolveAction === 'update';
+            return { ...p, duplicateResolved: true, dbId: same ? row.potentialMatchId : null, samePersonEmail: same ? row.potentialMatchEmail : null };
         });
         dispatch({
             type: ACTIONS.HYDRATE,

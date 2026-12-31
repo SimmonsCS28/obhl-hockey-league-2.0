@@ -752,5 +752,6 @@
     .roles-checkbox-grid { grid-template-columns: 1fr; }
     .user-management-filters-row { gap: 8px; }
     .filter-select { min-width: 90px; }
+    .user-management-tabs { flex-wrap: wrap; }
     .tab-button { padding: 10px 11px; font-size: 12px; }
 }
