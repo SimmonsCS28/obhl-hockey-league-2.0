@@ -195,14 +195,18 @@ public class DraftSetupService {
     }
 
     /**
-     * One row per person, taken from their latest season, with the latest rating anybody gave
-     * them. A 0 is not a rating.
+     * One row per person, taken from their latest season in any league, with the latest rating they
+     * got in this one. Every league rates on its own scale, so another league's rating is left out,
+     * and so is a tournament's. A 0 is not a rating. The first argument is the league. The last two
+     * columns are only what the rows are sorted by.
      */
     private static final String PERSON = """
             SELECT DISTINCT ON (lower(trim(p.email))) p.first_name, p.last_name, lower(trim(p.email)), p.position,
-                   (SELECT r.skill_rating FROM players r LEFT JOIN seasons rs ON rs.id=r.season_id
+                   (SELECT r.skill_rating FROM players r JOIN seasons rs ON rs.id=r.season_id
                      WHERE lower(trim(r.email))=lower(trim(p.email)) AND r.skill_rating > 0
-                     ORDER BY rs.start_date DESC NULLS LAST, r.season_id DESC, r.id DESC LIMIT 1)
+                       AND rs.type='LEAGUE' AND rs.league_definition_id=?
+                     ORDER BY rs.start_date DESC, rs.id DESC, r.id DESC LIMIT 1),
+                   s.start_date, p.id
               FROM players p LEFT JOIN seasons s ON s.id=p.season_id
             """;
     private static final String PERSON_ORDER = " ORDER BY lower(trim(p.email)), s.start_date DESC NULLS LAST, p.id DESC";
@@ -267,6 +271,6 @@ public class DraftSetupService {
     private List<Person> people(long leagueId, String sql, Object argument) {
         LeagueReferees.Referees referees = leagueReferees.of(leagueId);
         return jdbc.query(sql, (rs, n) -> new Person(rs.getString(1), rs.getString(2), rs.getString(3),
-                rs.getString(4), (Integer) rs.getObject(5), referees.has(rs.getString(3))), argument);
+                rs.getString(4), (Integer) rs.getObject(5), referees.has(rs.getString(3))), leagueId, argument);
     }
 }

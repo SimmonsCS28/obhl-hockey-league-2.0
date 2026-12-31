@@ -74,7 +74,7 @@ function SharedEmail({ group, onSave, onRemove }) {
 
 function SamePerson({ person, onAnswer }) {
     const { match, samePerson, beforeSkate } = person;
-    const before = [match.rating > 0 ? `Rated ${match.rating}` : 'Never rated', match.isRef && 'referee'].filter(Boolean).join(', ');
+    const before = [match.rating > 0 ? `Rated ${match.rating}` : 'Not rated in this league', match.isRef && 'referee'].filter(Boolean).join(', ');
     return (
         <div className={`obi-setup-card obi-setup-same ${samePerson === null ? 'is-open' : ''}`}>
             <div className="obi-setup-same-name">{fullName(person)}</div>
@@ -89,7 +89,7 @@ function SamePerson({ person, onAnswer }) {
                         {beforeSkate ? `${samePerson ? 'Linked to who they were before' : 'Treated as a new person'}. ${person.rating ? 'The draft skate rating stays.' : 'There’s no rating yet.'}`
                             : !samePerson ? 'Treated as a new person, so there’s no rating yet.'
                             : match.rating > 0 ? `Rated ${match.rating}${match.isRef ? ' and marked as a referee' : ''}, as before.`
-                                : 'Linked to who they were before. They were never rated.'}
+                                : 'Linked to who they were before. They have no rating in this league yet.'}
                     </span>
                 )}
             </div>
