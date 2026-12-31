@@ -619,7 +619,7 @@
 /* ---- column signals that an order is pending ---- */
 
 /* Rank delta, on the jersey header. Sits on a 30% black plate and inherits the header's
-   own luminance-flipped ink, so it reads on all twelve jersey colours. */
+   own luminance-flipped ink, so it reads on every jersey colour. */
 .obi-draft-col-delta {
     flex: none;
     display: inline-flex;
