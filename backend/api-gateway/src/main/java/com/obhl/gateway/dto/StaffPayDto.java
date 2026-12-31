@@ -105,6 +105,7 @@ public class StaffPayDto {
         private int disputed;
         private boolean reportReady;
         private int totalCents;             // sum of finalized lines
+        private int gamesLeft;              // still to be played, so not in any total yet
     }
 
     /** What the emailed link shows the person — no email addresses or ids beyond the line's own. */

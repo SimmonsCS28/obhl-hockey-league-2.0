@@ -532,7 +532,7 @@ public class EmailService {
                 + "</tr></table>"
                 + "<p style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1a1d21;margin:0 0 14px;\">"
                 + "If a game is missing, listed twice, or the rate is wrong, click <strong>Something's off</strong> and "
-                + "then reply to this email with what needs fixing. Replies go straight to " + who
+                + "type what needs fixing. You can also reply to this email. It goes straight to " + who
                 + ", who will correct the record and send you an updated total.</p>"
                 + "<p style=\"font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b7480;margin:0 0 14px;"
                 + "padding-top:12px;border-top:1px solid #e3e6ea;\">"

@@ -107,11 +107,18 @@ public final class StaffPayCalculator {
 
     /** Whether a game has been worked: date passed, not called off. */
     public static boolean counts(GameResponseDTO g, LocalDateTime nowUtc) {
-        if (g == null || g.getGameDate() == null || !g.getGameDate().isBefore(nowUtc)) {
-            return false;
-        }
-        String status = g.getStatus() == null ? "" : g.getStatus().trim().toLowerCase(Locale.ROOT);
-        return !SKIPPED_STATUSES.contains(status);
+        return g != null && g.getGameDate() != null && g.getGameDate().isBefore(nowUtc) && !calledOff(g);
+    }
+
+    /** How many of the season's games haven't been played yet. Finalizing before then leaves them out. */
+    public static int stillToPlay(List<GameResponseDTO> games, LocalDateTime nowUtc) {
+        return games == null ? 0 : (int) games.stream()
+                .filter(g -> g != null && g.getGameDate() != null && !g.getGameDate().isBefore(nowUtc) && !calledOff(g))
+                .count();
+    }
+
+    private static boolean calledOff(GameResponseDTO g) {
+        return g.getStatus() != null && SKIPPED_STATUSES.contains(g.getStatus().trim().toLowerCase(Locale.ROOT));
     }
 
     private static void credit(Map<Key, Credits> out, Long userId, String role, GameResponseDTO g, boolean solo) {

@@ -98,8 +98,8 @@ public class StaffPayService {
      * be paid, and finalize would otherwise block on a name the admin can't see.
      */
     public List<StaffPayDto.RateView> getRates(Long seasonId) {
-        Map<Key, Credits> credits = seasonId == null ? Map.of() : credits(seasonId);
-        Map<Key, Integer> rates = rateMap();
+        Map<Key, Credits> credits = seasonId == null ? Map.of() : credits(seasonId, gameProxyService.getGamesBySeason(seasonId));
+        Map<Key, Integer> rates = ratesFor(seasonId);
 
         Map<Key, StaffPayDto.RateView> out = new LinkedHashMap<>();
         for (String role : List.of(StaffPayRate.ROLE_REF, StaffPayRate.ROLE_SCOREKEEPER)) {
@@ -137,6 +137,10 @@ public class StaffPayService {
                 hasRole, Boolean.TRUE.equals(u.getIsActive()));
     }
 
+    /**
+     * Sets what somebody is paid from now on. In a season the rink already has the report for, it corrects
+     * that season's total instead, and nothing else: see {@link #ratesFor}.
+     */
     @Transactional
     public StaffPayDto.RateView saveRate(Long userId, String role, Integer rateCents, Long adminId, Long seasonId) {
         String r = normalizeRole(role);
@@ -144,27 +148,47 @@ public class StaffPayService {
             throw new RuntimeException("Rate must be zero or more");
         }
         User u = userRepository.findById(userId).orElseThrow(() -> new RuntimeException("User not found"));
-        StaffPayRate rate = rateRepository.findByUserIdAndRole(userId, r).orElseGet(StaffPayRate::new);
-        rate.setUserId(userId);
-        rate.setRole(r);
-        rate.setRateCents(rateCents);
-        rate.setUpdatedBy(adminId);
-        rateRepository.save(rate);
+        if (!correctSentSeason(seasonId, userId, r, rateCents)) {
+            StaffPayRate rate = rateRepository.findByUserIdAndRole(userId, r).orElseGet(StaffPayRate::new);
+            rate.setUserId(userId);
+            rate.setRole(r);
+            rate.setRateCents(rateCents);
+            rate.setUpdatedBy(adminId);
+            rateRepository.save(rate);
+        }
         boolean hasRole = memberships.eligibleUsers(seasonId,r).contains(userId);
         return new StaffPayDto.RateView(userId, userName(u), u.getEmail(), r, rateCents, 0, 0, hasRole,
                 Boolean.TRUE.equals(u.getIsActive()));
     }
 
+    /** @return false when this person has no total in a season that was sent, so there is nothing to correct */
+    private boolean correctSentSeason(Long seasonId, Long userId, String role, int rateCents) {
+        StaffPayPeriod p = periodRepository.findBySeasonId(seasonId).filter(StaffPayService::wasSent).orElse(null);
+        StaffPayLine l = p == null ? null : lineRepository.findByPeriodId(p.getId()).stream()
+                .filter(x -> x.getUserId().equals(userId) && x.getRole().equals(role)).findFirst().orElse(null);
+        if (l == null) {
+            return false;
+        }
+        if (setTotals(l, l.getGames(), l.getSoloGames(), rateCents)) {
+            lineRepository.save(l);
+            p.setStatus(StaffPayPeriod.STATUS_FINALIZED);   // the rink has the old number until it's sent again
+            periodRepository.save(p);
+        }
+        return true;
+    }
+
     // ---------------------------------------------------------------- summary
 
     public StaffPayDto.SummaryView getSummary(Long seasonId) {
-        Map<Key, Credits> credits = credits(seasonId);
-        Map<Key, Integer> rates = rateMap();
+        List<GameResponseDTO> games = gameProxyService.getGamesBySeason(seasonId);
+        Map<Key, Credits> credits = credits(seasonId, games);
+        Map<Key, Integer> rates = ratesFor(seasonId);
         Map<Long, User> users = usersById(credits.keySet().stream().map(Key::userId).collect(Collectors.toSet()));
 
         StaffPayDto.SummaryView v = new StaffPayDto.SummaryView();
         v.setSeasonId(seasonId);
         v.setSeasonName(seasonName(seasonId));
+        v.setGamesLeft(StaffPayCalculator.stillToPlay(games, LocalDateTime.now(ZoneOffset.UTC)));
         v.setFinanceEmail(appSettingsService.get(AppSettingsService.FINANCE_REPORT_EMAIL).orElse(null));
 
         List<StaffPayDto.LiveTotal> live = new ArrayList<>();
@@ -259,11 +283,11 @@ public class StaffPayService {
      */
     @Transactional
     public StaffPayDto.SummaryView finalize(Long seasonId, Long adminId) {
-        Map<Key, Credits> credits = credits(seasonId);
+        Map<Key, Credits> credits = credits(seasonId, gameProxyService.getGamesBySeason(seasonId));
         if (credits.isEmpty()) {
             throw new RuntimeException("No worked games yet in this season — nothing to finalize.");
         }
-        Map<Key, Integer> rates = rateMap();
+        Map<Key, Integer> rates = ratesFor(seasonId);
         Map<Long, User> users = usersById(credits.keySet().stream().map(Key::userId).collect(Collectors.toSet()));
 
         List<String> missing = credits.keySet().stream()
@@ -296,30 +320,13 @@ public class StaffPayService {
             Credits c = e.getValue();
             int rate = rates.get(k);
             StaffPayLine l = existing.remove(k);
-            boolean changed;
             if (l == null) {
                 l = new StaffPayLine();
                 l.setPeriodId(p.getId());
                 l.setUserId(k.userId());
                 l.setRole(k.role());
-                changed = true;
-            } else {
-                changed = l.getGames() != c.getGames() || l.getSoloGames() != c.getSoloGames()
-                        || l.getRateCents() != rate;
             }
-            l.setGames(c.getGames());
-            l.setSoloGames(c.getSoloGames());
-            l.setRateCents(rate);
-            l.setTotalCents(c.getGames() * rate);
-            if (changed) {
-                // A $0 rate is "doesn't want to be paid" — nothing for them to confirm.
-                l.setConfirmStatus(rate == 0 ? StaffPayLine.STATUS_ADMIN_CONFIRMED : StaffPayLine.STATUS_PENDING);
-                l.setConfirmTokenHash(null);
-                l.setTokenExpiresAt(null);
-                l.setEmailSentAt(null);
-                l.setRespondedAt(null);
-                l.setDisputeNote(null);
-            }
+            setTotals(l, c.getGames(), c.getSoloGames(), rate);
             l = lineRepository.save(l);
 
             lineGameRepository.deleteByLineId(l.getId());
@@ -338,6 +345,30 @@ public class StaffPayService {
             lineRepository.delete(gone);
         }
         return getSummary(seasonId);
+    }
+
+    /**
+     * Puts new numbers on a line. If they differ from what the person was asked about, their answer no longer
+     * holds: they're asked again, and the link they have stops working.
+     *
+     * @return whether anything changed
+     */
+    private static boolean setTotals(StaffPayLine l, int games, int soloGames, int rate) {
+        if (l.getId() != null && l.getGames() == games && l.getSoloGames() == soloGames && l.getRateCents() == rate) {
+            return false;
+        }
+        l.setGames(games);
+        l.setSoloGames(soloGames);
+        l.setRateCents(rate);
+        l.setTotalCents(games * rate);
+        // A $0 rate is "doesn't want to be paid" — nothing for them to confirm.
+        l.setConfirmStatus(rate == 0 ? StaffPayLine.STATUS_ADMIN_CONFIRMED : StaffPayLine.STATUS_PENDING);
+        l.setConfirmTokenHash(null);
+        l.setTokenExpiresAt(null);
+        l.setEmailSentAt(null);
+        l.setRespondedAt(null);
+        l.setDisputeNote(null);
+        return true;
     }
 
     /** Thrown by {@link #finalize} so the controller can hand the names back as structured data. */
@@ -506,8 +537,16 @@ public class StaffPayService {
         Map<Key, Integer> lineRates = lines.stream()
                 .collect(Collectors.toMap(l -> new Key(l.getUserId(), l.getRole()), StaffPayLine::getRateCents));
 
-        // Everyone with a rate appears, blank games if they didn't work — that is how the rink's
-        // sheet reads, and it lets the rink see the whole roster's rates in one place.
+        // Everyone in this league with a rate appears, blank games if they didn't work — that is how the
+        // rink's sheet reads, and it lets the rink see the whole roster's rates in one place. Rates are
+        // shared by every league, so the people who only work in another one are left out.
+        Set<Key> inSeason = new HashSet<>(lineGames.keySet());
+        for (String role : ROLES) {
+            if (StaffPayRate.ROLE_REF.equals(role) && !memberships.usesLocalRefs(seasonId)) {
+                continue;
+            }
+            memberships.eligibleUsers(seasonId, role).forEach(id -> inSeason.add(new Key(id, role)));
+        }
         List<StaffPayRate> allRates = rateRepository.findAll();
         Set<Long> ids = allRates.stream().map(StaffPayRate::getUserId).collect(Collectors.toSet());
         ids.addAll(lines.stream().map(StaffPayLine::getUserId).toList());
@@ -519,7 +558,7 @@ public class StaffPayService {
         for (StaffPayRate r : allRates) {
             Key k = new Key(r.getUserId(), r.getRole());
             User u = users.get(r.getUserId());
-            if (u == null || !seen.add(k)) {
+            if (u == null || !inSeason.contains(k) || !seen.add(k)) {
                 continue;
             }
             boolean worked = lineGames.containsKey(k);
@@ -587,19 +626,32 @@ public class StaffPayService {
 
     // ---------------------------------------------------------------- helpers
 
-    private Map<Key, Credits> credits(Long seasonId) {
-        List<GameResponseDTO> games = gameProxyService.getGamesBySeason(seasonId);
+    private Map<Key, Credits> credits(Long seasonId, List<GameResponseDTO> games) {
         Map<Key, Credits> result = StaffPayCalculator.compute(games, LocalDateTime.now(ZoneOffset.UTC));
         if (!memberships.usesLocalRefs(seasonId)) result.keySet().removeIf(k -> "REF".equals(k.role()));
         return result;
     }
 
-    private Map<Key, Integer> rateMap() {
+    /**
+     * What each person is paid per game in this season. Once its report has gone to the rink, that's what the
+     * report said: somebody who moves up a level later earns it from then on, not for games already paid.
+     */
+    private Map<Key, Integer> ratesFor(Long seasonId) {
         Map<Key, Integer> out = new HashMap<>();
         for (StaffPayRate r : rateRepository.findAll()) {
             out.put(new Key(r.getUserId(), r.getRole()), r.getRateCents());
         }
+        if (seasonId != null) {
+            periodRepository.findBySeasonId(seasonId).filter(StaffPayService::wasSent)
+                    .ifPresent(p -> lineRepository.findByPeriodId(p.getId())
+                            .forEach(l -> out.put(new Key(l.getUserId(), l.getRole()), l.getRateCents())));
+        }
         return out;
+    }
+
+    /** True from the first time the report went to the rink, also while a corrected one is being put together. */
+    private static boolean wasSent(StaffPayPeriod p) {
+        return p.getReportSentAt() != null;
     }
 
     private Map<Long, User> usersById(Set<Long> ids) {
