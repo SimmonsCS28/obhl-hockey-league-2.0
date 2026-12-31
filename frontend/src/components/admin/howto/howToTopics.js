@@ -118,12 +118,38 @@ export const HOW_TO_TOPICS = [
             { name: 'Preview a game', text: ['Under “Your Next Game”, press “View Preview” to see both teams’ rosters, and their goalies once they’re set.', '“2GL” marks a player with a two-goal limit.'] },
         ],
     },
+    {
+        id: 'users-and-roles',
+        audience: 'admin',
+        title: 'Manage people and roles',
+        summary: 'Add people, choose what they can do, reset passwords, and turn off old accounts.',
+        tool: 'users',
+        path: '/admin?tab=users',
+        open: 'Open Users & Roles',
+        before: [
+            'Only site admins can open Users & Roles. Commissioners can’t.',
+            'One account works in every league and every season, so nobody needs a second one.',
+        ],
+        steps: [
+            { name: 'Find someone', text: ['Type part of their name, username or email in the search box, then press “Edit”.', 'To list everyone with a job, like Scorekeeper or Commissioner, pick it under “Role”. The “Roles” column shows which leagues they have it in.'] },
+            { name: 'Add a person', text: ['Search first, so nobody ends up with two accounts. If they aren’t there, press “Add User”. Their email makes a good username.', 'Give them a first password, press “Create User”, and send it to them yourself. The site doesn’t email it. They’ll choose their own the first time they sign in.', 'If a lot of new players need accounts, use “Generate Users” at the top. It makes them for players who have an email but no account. They set their own password with “Forgot Password?” where they sign in.'] },
+            { name: 'Give a league role', text: ['Press “Edit”, find their league, and check each role they have: scorekeeper, referee, goalie, or one of the coordinators. Then press “Save Changes”.', 'League roles stay from season to season until you uncheck them.'] },
+            { name: 'Make a commissioner', text: ['Check “League admin (commissioner)” in the league they’ll run. They can only run that league.', '“Admin” under “Account roles” is different. It opens every league and every tool, so only a few people should have it.'] },
+            { name: 'Players and GMs', text: ['You don’t need to set these. People become players and GMs when a draft is finalized, and GM tools go away when the season ends.'] },
+            { name: 'Reset a password', text: ['People can do this themselves with “Forgot Password?” where they sign in. If that doesn’t work, press “Edit”, then “Reset Password”, and type a new one.', 'Save it, and send it to them. They’ll be asked to choose their own the next time they sign in.'] },
+            { name: 'Turn off an account', text: ['Press “Deactivate”, then “OK”. They can’t sign in anymore, but their games and stats stay on the site.', 'To bring them back, set “Status” to “Inactive”, find them, and press “Reactivate”. Their password and roles are the same as before.'] },
+        ],
+    },
 ];
 
-/** Admins and commissioners see every topic, so they can send GMs theirs. It doesn't matter which season is picked at the top. */
+/**
+ * Admins see every topic. Commissioners see all but the ones about tools only admins can open, so they can send GMs
+ * theirs. It doesn't matter which season is picked at the top.
+ */
 export function howToTopicsFor(user) {
-    const runsLeague = ['ADMIN', 'LEAGUE_ADMIN'].some(role => user?.roles?.includes(role)) || user?.commissions?.length > 0;
-    return runsLeague ? HOW_TO_TOPICS : [];
+    if (user?.roles?.includes('ADMIN')) return HOW_TO_TOPICS;
+    const commissioner = user?.roles?.includes('LEAGUE_ADMIN') || user?.commissions?.length > 0;
+    return commissioner ? HOW_TO_TOPICS.filter(t => t.audience !== 'admin') : [];
 }
 
 export const howToPath = (id) => HOW_TO_TOPICS.find(t => t.id === id)?.audience === 'gm' ? `/how-to/${id}` : `/admin?tab=how-to&topic=${id}`;

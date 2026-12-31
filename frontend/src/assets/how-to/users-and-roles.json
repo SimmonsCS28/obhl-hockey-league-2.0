@@ -1,0 +1,33 @@
+{
+  "seconds": 108,
+  "steps": [
+    {
+      "name": "Find someone",
+      "at": 7.4
+    },
+    {
+      "name": "Add a person",
+      "at": 15.9
+    },
+    {
+      "name": "Give a league role",
+      "at": 39.3
+    },
+    {
+      "name": "Make a commissioner",
+      "at": 52.6
+    },
+    {
+      "name": "Players and GMs",
+      "at": 68.4
+    },
+    {
+      "name": "Reset a password",
+      "at": 72.9
+    },
+    {
+      "name": "Turn off an account",
+      "at": 83.1
+    }
+  ]
+}
