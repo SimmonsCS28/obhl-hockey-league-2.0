@@ -7,7 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * What a goalie CSV will actually do, split three ways for the review modal.
+ * What a goalie CSV will actually do, split up for the review modal.
  *
  * The file has no skill-rating column, so every row arrives at the default. That is only
  * a sensible rating for somebody nobody has rated yet, which is why the admin is asked
@@ -30,6 +30,17 @@ public class GoalieImportPreviewDTO {
 
     /** New by their email, but somebody with the same name is already here. Asked before the import. */
     private List<MaybeSame> maybeSame;
+
+    /** On a team in this league already, so they are added as a sub and never rated or scheduled. */
+    private List<Skater> skaters;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Skater {
+        private GoalieImportDTO goalie;
+        private boolean needsAccount;
+    }
 
     @Data
     @NoArgsConstructor

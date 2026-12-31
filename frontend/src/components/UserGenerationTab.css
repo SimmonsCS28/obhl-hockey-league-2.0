@@ -502,3 +502,7 @@
 .gen-card > .gen-list-label { margin-top: 20px; }
 .gen-roster { max-height: 560px; }
 .gen-roster .gen-result-name { width: 190px; }
+@media (max-width: 640px) {
+    .gen-roster .gen-result-name { width: auto; }
+    .gen-roster .gen-result-email { flex: 1 0 100%; }
+}

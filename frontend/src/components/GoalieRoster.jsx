@@ -2,14 +2,19 @@ import { useEffect, useState } from 'react';
 import { changeGoalie, getGoalieRoster } from '../services/api';
 
 /** Full-time or sub. Used for the goalies already on the season and in the import's review window. */
-export const GoalieRole = ({ name, fullTime, onChange, disabled }) => (
+export const GoalieRole = ({ name, fullTime, onChange, disabled, onlySub }) => (
     <span className="gen-role" role="group" aria-label={`${name}: full-time or sub`}>
-        <button type="button" className="gen-role-btn" aria-pressed={fullTime} disabled={disabled}
+        <button type="button" className="gen-role-btn" aria-pressed={fullTime} disabled={disabled || onlySub}
             onClick={() => fullTime || onChange(true)}>Full-time</button>
         <button type="button" className="gen-role-btn" aria-pressed={!fullTime} disabled={disabled}
             onClick={() => fullTime && onChange(false)}>Sub</button>
     </span>
 );
+
+const about = (g) => {
+    if (g.skater) return `${g.team ? `Skates for ${g.team}` : 'Skates in this league'}, so only a sub`;
+    return `${g.rating == null ? 'No rating' : `Rated ${g.rating}`}${g.signedUp ? '' : ' · Hasn’t signed up'}`;
+};
 
 /** The season's goalies. updates goes up when an import or a sync has changed them. */
 const GoalieRoster = ({ seasonId, updates }) => {
@@ -53,10 +58,8 @@ const GoalieRoster = ({ seasonId, updates }) => {
                         {goalies.map(g => (
                             <div className="gen-result-row" key={g.userId}>
                                 <span className="gen-result-name">{g.name}</span>
-                                <span className="gen-result-email">
-                                    {g.rating == null ? 'No rating' : `Rated ${g.rating}`}{!g.signedUp && ' · Hasn’t signed up'}
-                                </span>
-                                <GoalieRole name={g.name} fullTime={g.fullTime} disabled={saving != null}
+                                <span className="gen-result-email">{about(g)}</span>
+                                <GoalieRole name={g.name} fullTime={g.fullTime} disabled={saving != null} onlySub={g.skater}
                                     onChange={fullTime => change(g, fullTime)} />
                             </div>
                         ))}
