@@ -132,7 +132,7 @@ export function badgeCap(density, colW) {
 export const dotCap = (density) => (density === DENSITY.OVERVIEW ? 1 : 2);
 
 /**
- * The twelve jersey colours, as raw hex.
+ * The jersey colours, as raw hex.
  *
  * These are real jersey colours, not a palette: the operator picks "Red" because that team
  * wears red. They cannot be remapped to tokens, which is why jerseyHeader() exists - the
@@ -150,14 +150,15 @@ export const TEAM_COLORS = {
     Black: '#000000',
     Gray: '#666666',
     Maroon: '#a64d79',
-    Green: '#39751f'
+    Green: '#39751f',
+    Yellow: '#ffd700'
 };
 
 export const TEAM_COLOR_NAMES = Object.keys(TEAM_COLORS);
 
 /**
  * Relative luminance, used to decide whether a jersey colour needs dark or light text.
- * The 12 team colours are real jersey colours and cannot be remapped, so the discipline
+ * The team colours are real jersey colours and cannot be remapped, so the discipline
  * has to come from how they are rendered.
  */
 export function luminance(hex) {
@@ -169,7 +170,7 @@ export function luminance(hex) {
     return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
 }
 
-/** Everything a jersey-coloured header needs to stay legible on any of the 12 colours. */
+/** Everything a jersey-coloured header needs to stay legible on any of the team colours. */
 export function jerseyHeader(hex) {
     const light = luminance(hex) > 0.34;
     return {

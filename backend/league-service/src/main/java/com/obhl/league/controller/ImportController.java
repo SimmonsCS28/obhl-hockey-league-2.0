@@ -34,7 +34,8 @@ public class ImportController {
     public ResponseEntity<?> importRegistrationFile(
             @RequestParam("file") MultipartFile file, @RequestParam Long leagueId) {
         try {
-            List<Map<String, Object>> players = excelParserService.parseRegistrationFile(file, leagueReferees.of(leagueId));
+            List<Map<String, Object>> players = excelParserService.parseRegistrationFile(file, leagueId,
+                    leagueReferees.of(leagueId));
             profileAges.fillIn(players);
             return ResponseEntity.ok(players);
         } catch (IOException e) {

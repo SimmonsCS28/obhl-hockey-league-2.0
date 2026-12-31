@@ -45,6 +45,10 @@ class ExcelParserServiceTest {
     @Mock
     private KnownPeople knownPeople;
 
+    /** Two leagues that rate the same people on scales of their own. */
+    private static final long C = 1L;
+    private static final long D = 3L;
+
     private ExcelParserService service;
 
     @BeforeEach
@@ -53,13 +57,15 @@ class ExcelParserServiceTest {
         // Most tests only care about parsing, so the DB contributes nothing. The
         // rating-resolution tests below stub getAllPlayers() themselves.
         lenient().when(statsClient.getAllPlayers()).thenReturn(Collections.emptyList());
+        lenient().when(seasonRepository.findAll()).thenReturn(List.of(
+                season(12L, C, "2026-01-08"), season(13L, C, "2026-05-07"), season(15L, C, "2026-09-10")));
         lenient().when(knownPeople.currentEmail(any(), any(), any())).thenAnswer(call -> call.getArgument(0));
     }
 
     /** DaySmart keeps the address somebody first signed up with, long after the site has a newer one. */
     @Test
     void aSignUpWithAnOlderAddressIsThePersonTheSiteKnows() throws Exception {
-        when(statsClient.getAllPlayers()).thenReturn(List.of(dbPlayer(7L, 1L, "Pat", "Example", "pat.new@example.com", 8)));
+        when(statsClient.getAllPlayers()).thenReturn(List.of(dbPlayer(7L, 15L, "Pat", "Example", "pat.new@example.com", 8)));
         when(knownPeople.currentEmail("pat.old@example.com", "Pat", "Example")).thenReturn("Pat.New@example.com");
 
         Map<String, Object> pat = parse(workbookOf(new String[][] {
@@ -71,7 +77,11 @@ class ExcelParserServiceTest {
     }
 
     private List<Map<String, Object>> parse(MockMultipartFile file) throws java.io.IOException {
-        return service.parseRegistrationFile(file, LeagueReferees.Referees.NONE);
+        return parse(file, C);
+    }
+
+    private List<Map<String, Object>> parse(MockMultipartFile file, long leagueId) throws java.io.IOException {
+        return service.parseRegistrationFile(file, leagueId, LeagueReferees.Referees.NONE);
     }
 
     private Map<String, Object> dbPlayer(long id, Long seasonId, String first, String last,
@@ -86,9 +96,10 @@ class ExcelParserServiceTest {
         return p;
     }
 
-    private Season season(long id, String startDate) {
+    private Season season(long id, Long leagueId, String startDate) {
         Season s = new Season();
         s.setId(id);
+        s.setLeagueDefinitionId(leagueId);
         s.setStartDate(LocalDate.parse(startDate));
         return s;
     }
@@ -337,7 +348,7 @@ class ExcelParserServiceTest {
     @Test
     void goesByWhenTheSeasonStartedRatherThanItsId() throws Exception {
         when(seasonRepository.findAll()).thenReturn(List.of(
-                season(15L, "2026-09-10"), season(42L, "2025-09-05")));
+                season(15L, C, "2026-09-10"), season(42L, C, "2025-09-05")));
         when(statsClient.getAllPlayers()).thenReturn(Arrays.asList(
                 dbPlayer(1900L, 42L, "Rory", "Vale", "rory@example.com", 3),
                 dbPlayer(410L, 15L, "Rory", "Vale", "rory@example.com", 6)));
@@ -357,8 +368,8 @@ class ExcelParserServiceTest {
      */
     @Test
     void looksPastSeasonsWithNoRating() throws Exception {
-        when(seasonRepository.findAll()).thenReturn(List.of(season(13L, "2026-05-07"),
-                season(15L, "2026-09-10"), season(20L, "2026-09-13"), season(42L, "2025-09-05")));
+        when(seasonRepository.findAll()).thenReturn(List.of(season(13L, C, "2026-05-07"),
+                season(15L, C, "2026-09-10"), season(20L, D, "2026-09-13"), season(42L, C, "2025-09-05")));
         when(statsClient.getAllPlayers()).thenReturn(Arrays.asList(
                 dbPlayer(1900L, 42L, "Rory", "Vale", "rory@example.com", null),
                 dbPlayer(800L, 20L, "Rory", "Vale", "rory@example.com", null),
@@ -393,12 +404,12 @@ class ExcelParserServiceTest {
         assertThat(players.get(0).get("skillRating")).isEqualTo(4);
     }
 
-    /** Same season on both rows (or no season at all): the higher id is the later one. */
+    /** Same season on both rows: the higher id is the later one. */
     @Test
     void fallsBackToTheHigherIdWhenSeasonCannotDecide() throws Exception {
         when(statsClient.getAllPlayers()).thenReturn(Arrays.asList(
-                dbPlayer(500L, null, "Pat", "Kane", "pat@example.com", 9),
-                dbPlayer(120L, null, "Pat", "Kane", "pat@example.com", 4)));
+                dbPlayer(500L, 15L, "Pat", "Kane", "pat@example.com", 9),
+                dbPlayer(120L, 15L, "Pat", "Kane", "pat@example.com", 4)));
 
         List<Map<String, Object>> players = parse(workbookOf(new String[][] {
                 { "First Name", "Last Name", "Email", "Skill Rating" },
@@ -408,7 +419,7 @@ class ExcelParserServiceTest {
         assertThat(players.get(0).get("skillRating")).isEqualTo(9);
     }
 
-    /** A row carrying a real season beats one with none, whichever order they arrive in. */
+    /** A row with no season never counts, whichever order they arrive in. */
     @Test
     void prefersARowWithASeasonOverOneWithout() throws Exception {
         when(statsClient.getAllPlayers()).thenReturn(Arrays.asList(
@@ -440,6 +451,86 @@ class ExcelParserServiceTest {
         assertThat(players.get(0).get("potentialMatchId")).isEqualTo(299L);
     }
 
+    // ---- Every league rates on its own scale, so a rating never leaves the league it was given in ----
+
+    private static final String[][] LEE_SIGNS_UP = {
+            { "First Name", "Last Name", "Email" },
+            { "Lee", "Marsh", "lee@example.com" },          // the address the site knows
+            { "Lee", "Marsh", "lee.again@example.com" } };  // a new one, so only the name matches
+
+    /** Checks what both of Lee's sign-ups are offered in one league. Null is no rating. */
+    private void leeIsOffered(long leagueId, Integer rating) throws Exception {
+        List<Map<String, Object>> players = parse(workbookOf(LEE_SIGNS_UP), leagueId);
+
+        // Recognized either way. Only the rating depends on the league.
+        assertThat(players.get(0)).containsKey("dbId").containsEntry("potentialMatchFound", false)
+                .containsEntry("ratingFoundInDb", rating != null).containsEntry("skillRating", rating == null ? 0 : rating);
+        assertThat(players.get(1)).containsEntry("potentialMatchFound", true)
+                .containsEntry("potentialMatchEmail", "lee@example.com").containsKey("potentialMatchId")
+                .containsEntry("skillRating", 0);
+        assertThat(players.get(1).get("potentialMatchSkill")).isEqualTo(rating);
+    }
+
+    @Test
+    void eachLeagueGetsItsOwnRatingWhicheverSeasonIsNewer() throws Exception {
+        when(statsClient.getAllPlayers()).thenReturn(List.of(
+                dbPlayer(410L, 15L, "Lee", "Marsh", "lee@example.com", 4),
+                dbPlayer(820L, 20L, "Lee", "Marsh", "lee@example.com", 9)));
+
+        for (String startOfD : List.of("2026-01-04", "2026-11-01")) {   // before and after the C season
+            when(seasonRepository.findAll()).thenReturn(List.of(season(15L, C, "2026-09-10"), season(20L, D, startOfD)));
+            leeIsOffered(C, 4);
+            leeIsOffered(D, 9);
+        }
+    }
+
+    @Test
+    void aPlayerRatedOnlyInAnotherLeagueIsKnownButUnrated() throws Exception {
+        when(seasonRepository.findAll()).thenReturn(List.of(season(15L, C, "2026-09-10"), season(20L, D, "2026-09-13")));
+        when(statsClient.getAllPlayers()).thenReturn(List.of(dbPlayer(410L, 15L, "Lee", "Marsh", "lee@example.com", 4)));
+
+        leeIsOffered(D, null);
+        leeIsOffered(C, 4);
+    }
+
+    /** Nobody can say whose scale such a number is on. */
+    @Test
+    void aRatingWithNoLeagueIsNotUsed() throws Exception {
+        when(seasonRepository.findAll()).thenReturn(List.of(season(15L, C, "2026-09-10"), season(30L, null, "2026-10-01")));
+        when(statsClient.getAllPlayers()).thenReturn(List.of(
+                dbPlayer(900L, null, "Lee", "Marsh", "lee@example.com", 2),
+                dbPlayer(901L, 30L, "Lee", "Marsh", "lee@example.com", 3),
+                dbPlayer(902L, 77L, "Lee", "Marsh", "lee@example.com", 5)));   // a season that is gone
+
+        leeIsOffered(C, null);
+    }
+
+    /** A tournament is filed under a league (migration 075), but its ratings come from its own entry list. */
+    @Test
+    void aTournamentRatingIsNotTheLeaguesRating() throws Exception {
+        Season tournament = season(30L, C, "2026-10-01");
+        tournament.setType(Season.TYPE_TOURNAMENT);
+        when(seasonRepository.findAll()).thenReturn(List.of(season(15L, C, "2026-09-10"), tournament));
+        when(statsClient.getAllPlayers()).thenReturn(List.of(
+                dbPlayer(410L, 15L, "Lee", "Marsh", "lee@example.com", 4),
+                dbPlayer(905L, 30L, "Lee", "Marsh", "lee@example.com", 8)));
+
+        leeIsOffered(C, 4);
+    }
+
+    /** Of two people with one name, the one this league has rated is the likelier match. */
+    @Test
+    void aNameMatchOffersSomebodysOwnEmailAndRatingTogether() throws Exception {
+        when(seasonRepository.findAll()).thenReturn(List.of(season(15L, C, "2026-09-10"), season(20L, D, "2026-01-04")));
+        when(statsClient.getAllPlayers()).thenReturn(List.of(
+                dbPlayer(410L, 15L, "Lee", "Marsh", "lee.c@example.com", 4),
+                dbPlayer(820L, 20L, "Lee", "Marsh", "lee.d@example.com", 9)));
+
+        Map<String, Object> lee = parse(workbookOf(LEE_SIGNS_UP), D).get(1);
+        assertThat(lee).containsEntry("potentialMatchEmail", "lee.d@example.com").containsEntry("potentialMatchId", 820L)
+                .containsEntry("potentialMatchSkill", 9);
+    }
+
     // ---- Referees come from the league role, not from the file ----
 
     @Test
@@ -457,7 +548,7 @@ class ExcelParserServiceTest {
                 { "Ana", "Ruiz", "new.ana@example.test", "F" },   // a referee under a new email
                 { "Bo", "Lee", "new.bo@example.test", "F" },      // not a referee, new email
                 { "Kit", "Moss", "kit@example.test", "D" },       // a referee who has never played
-        }), new LeagueReferees.Referees(Map.of(
+        }), C, new LeagueReferees.Referees(Map.of(
                 "tim.one@example.test", "tim hall", "old.ana@example.test", "ana ruiz", "ref.kit@example.test", "kit moss")));
 
         assertThat(players).extracting(p -> p.get("isRef")).containsExactly(true, false, false, false, false);

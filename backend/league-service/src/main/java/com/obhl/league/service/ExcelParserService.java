@@ -11,10 +11,13 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BinaryOperator;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
@@ -106,9 +109,11 @@ public class ExcelParserService {
      * Reads a registration file into the people on it. Takes the CSV DaySmart gives out, and an
      * .xlsx such as the template. Which one it is comes from the contents, not the file name.
      *
-     * <p>DaySmart does not say who referees, so that comes from {@code referees}.
+     * <p>DaySmart does not say who referees, so that comes from {@code referees}. Ratings come from
+     * the league being drafted and from no other.
      */
-    public List<Map<String, Object>> parseRegistrationFile(MultipartFile file, Referees referees) throws IOException {
+    public List<Map<String, Object>> parseRegistrationFile(MultipartFile file, long leagueId, Referees referees)
+            throws IOException {
         List<List<String>> rows = readRows(file.getBytes());
         if (rows.isEmpty()) {
             return new ArrayList<>();
@@ -124,7 +129,7 @@ public class ExcelParserService {
             return new ArrayList<>();
         }
 
-        enrichFromDatabase(players);
+        enrichFromDatabase(players, leagueId);
         markReferees(players, referees);
         return players;
     }
@@ -351,27 +356,38 @@ public class ExcelParserService {
 
     /**
      * Of two rows for the same person, the one whose rating should follow them onto the
-     * board: a rated row over an unrated one, then the season that started later.
+     * board: a row with a rating that counts here, then the season that started later.
      *
      * Season ids are not in date order: past seasons brought over from DaySmart have higher
      * ids than the seasons that came after them, and no ratings. Ids only break ties, which
      * covers rows with no season and seasons that started on the same day.
      */
-    private BinaryOperator<Map<String, Object>> latestRated() {
+    private static BinaryOperator<Map<String, Object>> latestRated(List<Season> seasons,
+            Predicate<Map<String, Object>> ratedHere) {
         Map<Long, LocalDate> startDates = new HashMap<>();
-        for (Season season : seasonRepository.findAll()) {
+        for (Season season : seasons) {
             startDates.put(season.getId(), season.getStartDate());
         }
         return BinaryOperator.maxBy(Comparator
-                .comparing((Map<String, Object> row) -> isRated(row))
+                .comparing((Map<String, Object> row) -> ratedHere.test(row))
                 .thenComparing(row -> startDates.getOrDefault(asLong(row.get("seasonId")), LocalDate.MIN))
                 .thenComparing(row -> asLong(row.get("seasonId")))
                 .thenComparing(row -> asLong(row.get("id"))));
     }
 
-    /** 0 is what an unrated player was once stored as, so it does not count as a rating. */
-    private static boolean isRated(Map<String, Object> row) {
-        return asLong(row.get("skillRating")) > 0;
+    /**
+     * Whether a row holds a rating from this league. Every league rates 1 to 10 on its own scale, so
+     * a number from another one would put somebody on the board at the wrong level. A row with no
+     * season could be from any league, so it does not count either. Nor does a tournament, which is
+     * filed under a league but takes its ratings from its own entry list.
+     *
+     * 0 is what an unrated player was once stored as, so it does not count as a rating.
+     */
+    private static Predicate<Map<String, Object>> ratedIn(long leagueId, List<Season> seasons) {
+        Set<Long> leagueSeasons = seasons.stream()
+                .filter(s -> Season.TYPE_LEAGUE.equals(s.getType()) && Objects.equals(s.getLeagueDefinitionId(), leagueId))
+                .map(Season::getId).collect(Collectors.toSet());
+        return row -> asLong(row.get("skillRating")) > 0 && leagueSeasons.contains(asLong(row.get("seasonId")));
     }
 
     /** Missing or non-numeric sorts oldest, so a real row always beats one without a season. */
@@ -380,10 +396,11 @@ public class ExcelParserService {
     }
 
     /**
-     * Overrides skill ratings from the database where the player already exists, and
-     * flags name-matches-with-a-different-email for operator confirmation.
+     * Overrides skill ratings from the database where this league has rated the player before,
+     * and flags name-matches-with-a-different-email for operator confirmation. People are
+     * recognized whatever league they played in. Only the rating has to be from this one.
      */
-    private void enrichFromDatabase(List<Map<String, Object>> players) {
+    private void enrichFromDatabase(List<Map<String, Object>> players, long leagueId) {
         List<Map<String, Object>> dbPlayers;
         try {
             dbPlayers = statsClient.getAllPlayers();
@@ -395,10 +412,12 @@ public class ExcelParserService {
         }
         Map<String, Map<String, Object>> emailToPlayer = new HashMap<>();
         Map<String, Map<String, Object>> nameToPlayer = new HashMap<>();
-        BinaryOperator<Map<String, Object>> latestRated = latestRated();
+        List<Season> seasons = seasonRepository.findAll();
+        Predicate<Map<String, Object>> ratedHere = ratedIn(leagueId, seasons);
+        BinaryOperator<Map<String, Object>> latestRated = latestRated(seasons, ratedHere);
 
         // A person has one players row PER SEASON, so several rows share an email and
-        // their ratings differ. Keep the most recent one that has a rating.
+        // their ratings differ. Keep the most recent one this league has rated.
         //
         // This used to be a plain put(), i.e. whichever row the unordered findAll()
         // happened to return last. Measured against real data that picked the older
@@ -439,7 +458,7 @@ public class ExcelParserService {
 
             if (!email.isEmpty() && emailToPlayer.containsKey(email)) {
                 Map<String, Object> matchedDbPlayer = emailToPlayer.get(email);
-                if (isRated(matchedDbPlayer)) {
+                if (ratedHere.test(matchedDbPlayer)) {
                     player.put("skillRating", ((Number) matchedDbPlayer.get("skillRating")).intValue());
                     player.put("ratingFoundInDb", true);
                 }
@@ -455,7 +474,7 @@ public class ExcelParserService {
                 if (matchedDbPlayer.get("email") != null) {
                     player.put("potentialMatchEmail", matchedDbPlayer.get("email").toString());
                 }
-                if (isRated(matchedDbPlayer)) {
+                if (ratedHere.test(matchedDbPlayer)) {
                     player.put("potentialMatchSkill", ((Number) matchedDbPlayer.get("skillRating")).intValue());
                 }
             }
