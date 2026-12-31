@@ -49,12 +49,12 @@ public class DraftShareService {
     /**
      * Fields stripped from every player before the payload leaves the building.
      *
-     * <p>{@code email} and {@code buddyEmail} are personal data outright. {@code dbId} and the
+     * <p>{@code email} and {@code buddyEmail} are personal data outright. {@code dbId}, {@code samePersonEmail} and the
      * {@code potentialMatch*} trio are import bookkeeping that points at real player records, so
      * they are internal detail a viewer has no business seeing either.
      */
     private static final String[] PLAYER_FIELDS_TO_DROP = {
-            "email", "buddyEmail", "dbId", "potentialMatchId", "potentialMatchEmail", "potentialMatchSkill"
+            "email", "buddyEmail", "dbId", "samePersonEmail", "potentialMatchId", "potentialMatchEmail", "potentialMatchSkill"
     };
 
     /**

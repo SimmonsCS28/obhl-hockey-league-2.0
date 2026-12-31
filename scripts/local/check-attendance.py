@@ -707,9 +707,11 @@ def check_season_over(x):
     for status in ('cancelled', 'completed'):
         sql(f"UPDATE seasons SET status='{status}' WHERE id={x.season}")
         assert x.team not in [g['teamId'] for g in expect('/attendance/mine', x.skater)]
-        assert expect(x.ours, x.manager)['open'] is False
-        for body in (tap(x, 'OUT', status=409), tap(x, 'OUT', by=x.manager, status=409)):
-            assert body['reply'] == 'GOING' and body['open'] is False
+        # GM access ends with the season (migration 086), so the manager is turned away altogether.
+        expect(x.ours, x.manager, status=403)
+        tap(x, 'OUT', by=x.manager, status=403)
+        body = tap(x, 'OUT', status=409)
+        assert body['reply'] == 'GOING' and body['open'] is False
         assert saved(x) == before
     sql(f"UPDATE seasons SET status='active' WHERE id={x.season}")
     assert own(x)['open']

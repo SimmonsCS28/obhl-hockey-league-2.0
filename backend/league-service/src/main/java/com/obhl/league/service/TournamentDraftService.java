@@ -52,6 +52,7 @@ public class TournamentDraftService {
     private final TournamentDraftPickRepository pickRepository;
     private final TeamClient teamClient;
     private final StatsClient statsClient;
+    private final KnownPeople knownPeople;
 
     /** Goalies are assigned through the staffing flow, never drafted onto a roster. */
     private static final String POSITION_GOALIE = "G";
@@ -392,7 +393,7 @@ public class TournamentDraftService {
             if (e == null) continue;
 
             String email = e.getEmail() != null
-                    ? e.getEmail()
+                    ? knownPeople.currentEmail(e.getEmail(), e.getFirstName(), e.getLastName())
                     // RFC 2606 reserved TLD: can never be routed, so a placeholder cannot
                     // accidentally mail a real person. Stable, so re-running is safe.
                     : "noemail+" + tournament.getSlug() + "-" + e.getId() + "@obhl.invalid";

@@ -2,6 +2,7 @@ package com.obhl.league.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -41,14 +42,32 @@ class ExcelParserServiceTest {
     @Mock
     private SeasonRepository seasonRepository;
 
+    @Mock
+    private KnownPeople knownPeople;
+
     private ExcelParserService service;
 
     @BeforeEach
     void setUp() {
-        service = new ExcelParserService(statsClient, seasonRepository);
+        service = new ExcelParserService(statsClient, seasonRepository, knownPeople);
         // Most tests only care about parsing, so the DB contributes nothing. The
         // rating-resolution tests below stub getAllPlayers() themselves.
         lenient().when(statsClient.getAllPlayers()).thenReturn(Collections.emptyList());
+        lenient().when(knownPeople.currentEmail(any(), any(), any())).thenAnswer(call -> call.getArgument(0));
+    }
+
+    /** DaySmart keeps the address somebody first signed up with, long after the site has a newer one. */
+    @Test
+    void aSignUpWithAnOlderAddressIsThePersonTheSiteKnows() throws Exception {
+        when(statsClient.getAllPlayers()).thenReturn(List.of(dbPlayer(7L, 1L, "Pat", "Example", "pat.new@example.com", 8)));
+        when(knownPeople.currentEmail("pat.old@example.com", "Pat", "Example")).thenReturn("Pat.New@example.com");
+
+        Map<String, Object> pat = parse(workbookOf(new String[][] {
+                { "First Name", "Last Name", "Email", "Position" },
+                { "Pat", "Example", "pat.old@example.com", "Forward" } })).get(0);
+
+        assertThat(pat).containsEntry("email", "pat.new@example.com").containsEntry("skillRating", 8)
+                .containsEntry("dbId", 7L).containsEntry("potentialMatchFound", false);
     }
 
     private List<Map<String, Object>> parse(MockMultipartFile file) throws java.io.IOException {
