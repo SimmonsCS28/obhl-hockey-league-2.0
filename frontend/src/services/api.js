@@ -841,7 +841,7 @@ const api = {
         return request(`/people/${personId}/emails`, { method: 'POST', body: JSON.stringify({ email }) });
     },
 
-    // The season's goalies: [{ userId, name, email, rating, signedUp, fullTime }]
+    // The season's goalies: [{ userId, name, email, rating, signedUp, fullTime, skater, team }]
     async getGoalieRoster(seasonId) {
         return request(`/users/goalie-roster?seasonId=${seasonId}`);
     },

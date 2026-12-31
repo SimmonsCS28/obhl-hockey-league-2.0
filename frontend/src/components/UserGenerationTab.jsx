@@ -30,6 +30,8 @@ const UserGenerationTab = ({ onUserGenerated }) => {
     // Returning goalies: they get this season's player record at the rating they already
     // have, so they are shown for confirmation but never asked for a rating.
     const [goalieCarried, setGoalieCarried] = useState([]);
+    // On a team in this league already. They are added as a sub, with nothing to choose.
+    const [goalieSkaters, setGoalieSkaters] = useState([]);
     // Rows there is nothing to do for, kept so the modal can say who was left out rather
     // than silently shortening the list.
     const [goalieSkipped, setGoalieSkipped] = useState([]);
@@ -139,12 +141,13 @@ const UserGenerationTab = ({ onUserGenerated }) => {
         }
         const toImport = result.toImport || [];
         const carried = result.toCarryForward || [];
+        const skaters = result.skaters || [];
         const skipped = [
             ...(result.alreadyInLeague || []),
             ...incomplete.map(goalie => ({ goalie, reason: goalie.email ? `No full name for ${goalie.email}` : 'No email in the file' }))
         ];
 
-        if (toImport.length === 0 && carried.length === 0) {
+        if (toImport.length === 0 && carried.length === 0 && skaters.length === 0) {
             closeGoalieModal();
             const already = skipped.length - incomplete.length;
             setImportError([
@@ -158,6 +161,7 @@ const UserGenerationTab = ({ onUserGenerated }) => {
         const rated = new Map(typed.map(g => [g.email, g.skillRating]));
         setGoalieCandidates(toImport.map(g => ({ ...g, skillRating: rated.get(g.email) ?? g.skillRating ?? 5 })));
         setGoalieCarried(carried);
+        setGoalieSkaters(skaters);
         setGoalieSkipped(skipped);
         setGoalieSame(before => (result.maybeSame || []).map(m => ({
             ...m, someoneElse: before.some(b => b.fileEmail === m.fileEmail && b.personId === m.personId && b.someoneElse)
@@ -212,6 +216,7 @@ const UserGenerationTab = ({ onUserGenerated }) => {
         setShowGoalieModal(false);
         setGoalieCandidates([]);
         setGoalieCarried([]);
+        setGoalieSkaters([]);
         setGoalieSkipped([]);
         setGoalieSame([]);
         setGoalieFile({ goalies: [], incomplete: [] });
@@ -232,22 +237,23 @@ const UserGenerationTab = ({ onUserGenerated }) => {
     );
 
     const handleConfirmImport = async () => {
-        const total = goalieCandidates.length + goalieCarried.length;
-        const subs = goalieSubs.length;
-        if (!confirm(`Add ${total} goalie${total === 1 ? '' : 's'} to ${selectedSeason.name}${subs > 0 ? `, ${subs} as ${subs === 1 ? 'a sub' : 'subs'}` : ''}?`)) return;
+        const total = goalieCandidates.length + goalieCarried.length + goalieSkaters.length;
+        const subs = goalieSubs.length + goalieSkaters.length;
+        if (!confirm(`Add ${total} goalie${total === 1 ? '' : 's'} to ${selectedSeason.name}${subs > 0 ? `${subs === total ? '' : `, ${subs}`} as ${subs === 1 ? 'a sub' : 'subs'}` : ''}?`)) return;
         setImportLoading(true);
         setImportError(null);
         try {
             // Returning goalies go back too: they need this season's player record. The
             // backend re-derives which is which and re-reads their rating itself, so the
             // ratings sent with them are never the ones that get written.
-            const result = await importGoalies([...goalieCandidates, ...goalieCarried.map(c => c.goalie)]
+            const result = await importGoalies([...goalieCandidates, ...[...goalieCarried, ...goalieSkaters].map(c => c.goalie)]
                 .map(g => ({ ...g, substitute: goalieSubs.includes(g.email) })));
             setRosterUpdates(n => n + 1);
-            const added = goalieCandidates.length, back = goalieCarried.length;
+            const added = goalieCandidates.length, back = goalieCarried.length, skaters = goalieSkaters.length;
             setImportSuccess([
                 added > 0 && `Added ${added} new goalie${added === 1 ? '' : 's'}.`,
                 back > 0 && `Brought back ${back} returning goalie${back === 1 ? '' : 's'} at the rating they had.`,
+                skaters > 0 && `Added ${skaters} skater${skaters === 1 ? '' : 's'} as ${skaters === 1 ? 'a sub' : 'subs'}.`,
                 `${selectedSeason.name} has ${goalieCounts(result.roster)}.`
             ].filter(Boolean).join(' '));
             closeGoalieModal();
@@ -412,7 +418,9 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                                         join this season at the rating they already have.{' '}
                                     </>
                                 )}
-                                The file doesn&rsquo;t say who only wants to sub, so everybody starts as full-time.
+                                {goalieCandidates.length + goalieCarried.length > 0 && (
+                                    <>The file doesn&rsquo;t say who only wants to sub, so everybody starts as full-time.</>
+                                )}
                             </p>
 
                             {/* The one on the page is behind this window. */}
@@ -513,6 +521,24 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                                             </tbody>
                                         </table>
                                     </div>
+                                </div>
+                            )}
+
+                            {goalieSkaters.length > 0 && (
+                                <div className="gen-modal-section">
+                                    <div className="gen-modal-section-head">Skating in this league too — added as {goalieSkaters.length === 1 ? 'a sub' : 'subs'}</div>
+                                    <p className="gen-modal-note">
+                                        They stay on their team, and only play in goal when you pick them for a game.
+                                    </p>
+                                    {goalieSkaters.map(s => (
+                                        <div className="gen-result-row" key={s.goalie.email}>
+                                            <span className="gen-result-name">{s.goalie.firstName} {s.goalie.lastName}</span>
+                                            <span className="gen-result-email">
+                                                {s.goalie.email}
+                                                {s.needsAccount && <span className="gen-carried-note">+ new account</span>}
+                                            </span>
+                                        </div>
+                                    ))}
                                 </div>
                             )}
 

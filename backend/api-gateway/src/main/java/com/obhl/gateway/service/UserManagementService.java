@@ -584,6 +584,8 @@ public class UserManagementService {
         NEW,
         /** Already in the league: their last known rating comes forward, unchanged. */
         CARRY_FORWARD,
+        /** On a team in this league already: goes on the goalie list as a sub, and nothing else changes. */
+        SKATER,
         /** Nothing to do. */
         SKIP
     }
@@ -646,6 +648,17 @@ public class UserManagementService {
             // Kept as a sub because they had not signed up yet. Being in the file means now they have.
             boolean carried = thisSeason != null && "G".equalsIgnoreCase(thisSeason.getPosition())
                     && Boolean.FALSE.equals(thisSeason.getIsActive());
+            // Everybody has one record a season, and a skater's is for their team and their skating.
+            if (thisSeason != null && !"G".equalsIgnoreCase(thisSeason.getPosition())) {
+                Optional<User> account = findUserByEmailOrUsername(c.email);
+                c.needsAccount = account.isEmpty();
+                boolean listed = account.isPresent() && seasonGoalieRepository
+                        .findBySeasonIdAndUserId(activeSeasonId, account.get().getId()).isPresent();
+                c.action = listed ? GoalieImportAction.SKIP : GoalieImportAction.SKATER;
+                c.reason = "Skates in this league, and is on the goalie list already";
+                out.add(c);
+                continue;
+            }
             if (thisSeason != null && !carried) {
                 c.action = GoalieImportAction.SKIP;
                 c.reason = "Already on the Players page this season";
@@ -679,7 +692,8 @@ public class UserManagementService {
     }
 
     /**
-     * Most recent rated player record per person, keyed by lowercased email.
+     * Most recent rated goalie record per person, keyed by lowercased email. A season somebody
+     * skated is passed over, because a skater's rating says nothing about them in goal.
      *
      * players carries one row per person per season, so "their record" means the row on the
      * newest season they have one for. Seasons after the active one are ignored: a future
@@ -706,7 +720,8 @@ public class UserManagementService {
                 return newest;
             }
             for (PlayerDto p : players) {
-                if (p.getEmail() == null || p.getSkillRating() == null || p.getSeasonId() == null) {
+                if (p.getEmail() == null || p.getSkillRating() == null || p.getSeasonId() == null
+                        || !"G".equalsIgnoreCase(p.getPosition())) {
                     continue;
                 }
                 if (!history.contains(p.getSeasonId())) {
@@ -737,6 +752,7 @@ public class UserManagementService {
         List<com.obhl.gateway.dto.GoalieImportPreviewDTO.CarriedGoalie> toCarryForward = new ArrayList<>();
         List<com.obhl.gateway.dto.GoalieImportPreviewDTO.SkippedGoalie> alreadyInLeague = new ArrayList<>();
         List<com.obhl.gateway.dto.GoalieImportPreviewDTO.MaybeSame> maybeSame = new ArrayList<>();
+        List<com.obhl.gateway.dto.GoalieImportPreviewDTO.Skater> skaters = new ArrayList<>();
 
         for (ClassifiedGoalie c : classifyGoalieImport(goalieDtos, activeSeasonId)) {
             switch (c.action) {
@@ -752,6 +768,9 @@ public class UserManagementService {
                     toCarryForward.add(new com.obhl.gateway.dto.GoalieImportPreviewDTO.CarriedGoalie(
                             c.dto, c.carriedRating, c.needsAccount, c.carriedPlayerId != null));
                     break;
+                case SKATER:
+                    skaters.add(new com.obhl.gateway.dto.GoalieImportPreviewDTO.Skater(c.dto, c.needsAccount));
+                    break;
                 case SKIP:
                 default:
                     alreadyInLeague.add(new com.obhl.gateway.dto.GoalieImportPreviewDTO.SkippedGoalie(
@@ -760,7 +779,7 @@ public class UserManagementService {
             }
         }
 
-        return new com.obhl.gateway.dto.GoalieImportPreviewDTO(toImport, toCarryForward, alreadyInLeague, maybeSame);
+        return new com.obhl.gateway.dto.GoalieImportPreviewDTO(toImport, toCarryForward, alreadyInLeague, maybeSame, skaters);
     }
 
     private PlayerDto findPlayerForSeason(String email, Long seasonId) {
@@ -782,7 +801,8 @@ public class UserManagementService {
      * goalie the league already knows gets the season player record they were missing,
      * carrying their existing rating - they are not re-rated and not re-accounted. Either
      * way they end up with the GOALIE role and a player record for the active season, which
-     * is what the Players page and the goalie proposer both read.
+     * is what the Players page and the goalie proposer both read. Somebody who skates on a
+     * team this season keeps that record and only goes on the goalie list, as a sub.
      *
      * Not one transaction: stats-service makes the player record, and it waits for whatever is
      * still unsaved here about the same person. Running the file again picks up where it stopped.
@@ -806,6 +826,12 @@ public class UserManagementService {
 
             if (c.needsAccount) {
                 createdUsers.add(new TransactionTemplate(transactions).execute(tx -> createGoalieAccount(c, accountRole, actor)));
+            }
+
+            if (c.action == GoalieImportAction.SKATER) {
+                // Only ever a sub: the weekly proposer would schedule them against their own team's games.
+                findUserByEmailOrUsername(c.email).ifPresent(user -> goalieRoster.put(activeSeasonId, user.getId(), false));
+                continue;
             }
 
             if (c.action == GoalieImportAction.CARRY_FORWARD) {

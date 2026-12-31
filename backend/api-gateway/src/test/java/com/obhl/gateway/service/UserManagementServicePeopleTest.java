@@ -201,6 +201,51 @@ class UserManagementServicePeopleTest {
         verify(statsClient, never()).createPlayers(anyList());
     }
 
+    /** Somebody on a team can fill in as a goalie. Their one record this season stays the skater's. */
+    @Test
+    void aSkaterWhoSignsUpAsAGoalieIsAddedAsASub() {
+        when(roleRepository.findByName("USER")).thenReturn(Optional.of(new Role()));
+        when(people.currentEmail(anyString(), any(), any())).thenAnswer(call -> call.getArgument(0));
+        account(11L, "sky@example.com");
+        PlayerDto skater = goalie(900L, "sky@example.com", 3L, true);
+        skater.setPosition("F");
+        when(statsClient.getPlayerByEmailAndSeason("sky@example.com", 3L)).thenReturn(skater);
+        List<GoalieImportDTO> file = List.of(new GoalieImportDTO("Sky", "Example", "sky@example.com", null, 5, null));
+
+        assertEquals("sky@example.com", service.previewGoalieImport(file, 3L).getSkaters().get(0).getGoalie().getEmail());
+
+        service.importGoalies(file, 3L, "admin");
+        verify(goalieRoster).put(3L, 11L, false);
+        verify(statsClient, never()).createPlayers(anyList());
+        verify(registrationDb, never()).update(anyString(), any(Object[].class));
+
+        when(seasonGoalieRepository.findBySeasonIdAndUserId(3L, 11L)).thenReturn(Optional.of(onSeason(3L, 11L, false)));
+        var again = service.previewGoalieImport(file, 3L);
+        assertTrue(again.getSkaters().isEmpty());
+        assertEquals(1, again.getAlreadyInLeague().size());
+    }
+
+    /** A returning goalie brings back a goalie's rating, and somebody who only ever skated is new in goal. */
+    @Test
+    void aSkatersRatingIsNeverCarriedIntoGoal() {
+        when(people.currentEmail(anyString(), any(), any())).thenAnswer(call -> call.getArgument(0));
+        when(registrationDb.queryForList(anyString(), eq(Long.class), any(Object[].class))).thenReturn(List.of(3L, 2L, 1L));
+        account(11L, "both@example.com");
+        account(12L, "skated@example.com");
+        PlayerDto skatedLast = goalie(901L, "both@example.com", 2L, false), onlySkated = goalie(902L, "skated@example.com", 2L, false);
+        skatedLast.setPosition("D");
+        skatedLast.setSkillRating(3);
+        onlySkated.setPosition("F");
+        when(playerService.getAllPlayers()).thenReturn(List.of(skatedLast, onlySkated, goalie(900L, "both@example.com", 1L, false)));
+
+        var preview = service.previewGoalieImport(List.of(
+                new GoalieImportDTO("Bo", "Example", "both@example.com", null, 5, null),
+                new GoalieImportDTO("Sky", "Example", "skated@example.com", null, 5, null)), 3L);
+
+        assertEquals(7, preview.getToCarryForward().get(0).getSkillRating());
+        assertEquals("skated@example.com", preview.getToImport().get(0).getEmail());
+    }
+
     @Test
     void settlingTheRosterOnlyAddsWhoIsMissing() {
         when(playerService.getAllPlayers()).thenReturn(List.of(
