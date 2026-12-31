@@ -1,9 +1,19 @@
 import { useRef, useState } from 'react';
 import { generatePreview, generateUsers, importGoalies, personAlsoUses, previewGoalieImport, syncGoalieRoster } from '../services/api';
+import { useSeason } from '../contexts/SeasonContext';
+import { readGoalieCsv } from '../utils/goalieCsv';
+import GoalieRoster, { GoalieRole } from './GoalieRoster';
 import { SamePersonCard } from './SamePerson';
 import './UserGenerationTab.css';
 
+const goalieCounts = (roster) => {
+    const fullTime = roster?.fullTime?.length ?? 0, subs = roster?.substitutes?.length ?? 0;
+    return `${fullTime} full-time goalie${fullTime === 1 ? '' : 's'} and ${subs} sub${subs === 1 ? '' : 's'}`;
+};
+
 const UserGenerationTab = ({ onUserGenerated }) => {
+    // Goalies go on the season picked in the top bar.
+    const { selectedSeason } = useSeason();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
@@ -25,7 +35,10 @@ const UserGenerationTab = ({ onUserGenerated }) => {
     const [goalieSkipped, setGoalieSkipped] = useState([]);
     // New by their email, but the name is already here. The import waits for an answer on each.
     const [goalieSame, setGoalieSame] = useState([]);
-    const [goalieFile, setGoalieFile] = useState([]);
+    const [goalieFile, setGoalieFile] = useState({ goalies: [], incomplete: [] });
+    // Emails of the goalies in the file who only want to fill in. Everybody else is full-time.
+    const [goalieSubs, setGoalieSubs] = useState([]);
+    const [rosterUpdates, setRosterUpdates] = useState(0);
     const [importLoading, setImportLoading] = useState(false);
     const [importError, setImportError] = useState(null);
     const [importSuccess, setImportSuccess] = useState('');
@@ -97,41 +110,14 @@ const UserGenerationTab = ({ onUserGenerated }) => {
         setImportError(null);
         setImportSuccess('');
         try {
-            const lines = csvText.split('\n');
-            const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
-            const requiredHeaders = ['first name', 'last name', 'email', 'phone'];
-            const missingHeaders = requiredHeaders.filter(h => !headers.includes(h));
-
-            if (missingHeaders.length > 0) {
-                setImportError(`Missing headers: ${missingHeaders.join(', ')}`);
+            const { goalies, incomplete } = readGoalieCsv(csvText);
+            if (goalies.length === 0) {
+                setImportError('No goalies in that file have a name and an email.');
                 return;
             }
-
-            const candidates = [];
-            for (let i = 1; i < lines.length; i++) {
-                const line = lines[i].trim();
-                if (!line) continue;
-                const values = line.split(',').map(v => v.trim());
-                if (values.length < requiredHeaders.length) continue;
-                const candidate = {
-                    firstName: values[headers.indexOf('first name')],
-                    lastName: values[headers.indexOf('last name')],
-                    email: values[headers.indexOf('email')],
-                    phoneNumber: values[headers.indexOf('phone')],
-                    skillRating: 5
-                };
-                if (candidate.email && candidate.firstName && candidate.lastName) {
-                    candidates.push(candidate);
-                }
-            }
-
-            if (candidates.length === 0) {
-                setImportError('No valid goalie entries found in CSV.');
-                return;
-            }
-
-            setGoalieFile(candidates);
-            await reviewGoalies(candidates);
+            const file = { goalies, incomplete };
+            setGoalieFile(file);
+            await reviewGoalies(file);
         } catch (err) {
             console.error(err);
             setImportError(err.message || 'Failed to read that CSV file.');
@@ -143,23 +129,29 @@ const UserGenerationTab = ({ onUserGenerated }) => {
     // goalies come back for the admin to rate, returning goalies come back with the rating they
     // already have, to be carried forward untouched. Runs again after "Same person", which can
     // turn a new goalie into a returning one; ratings already typed in are kept.
-    const reviewGoalies = async (candidates, typed = []) => {
+    const reviewGoalies = async ({ goalies, incomplete }, typed = []) => {
         setImportLoading(true);
         let result;
         try {
-            result = await previewGoalieImport(candidates);
+            result = await previewGoalieImport(goalies);
         } finally {
             setImportLoading(false);
         }
         const toImport = result.toImport || [];
         const carried = result.toCarryForward || [];
-        const skipped = result.alreadyInLeague || [];
+        const skipped = [
+            ...(result.alreadyInLeague || []),
+            ...incomplete.map(goalie => ({ goalie, reason: goalie.email ? `No full name for ${goalie.email}` : 'No email in the file' }))
+        ];
 
         if (toImport.length === 0 && carried.length === 0) {
             closeGoalieModal();
-            setImportError(
-                `Every goalie in that file is already on this season's roster (${skipped.length} row${skipped.length === 1 ? '' : 's'}) — nothing to import.`
-            );
+            const already = skipped.length - incomplete.length;
+            setImportError([
+                'Nothing to import.',
+                already > 0 && `${already} goalie${already === 1 ? ' in that file is' : 's in that file are'} already on ${selectedSeason.name}.`,
+                incomplete.length > 0 && `Left out: ${skipped.slice(already).map(s => `${s.goalie.firstName} ${s.goalie.lastName} (${s.reason})`.trim()).join(', ')}.`
+            ].filter(Boolean).join(' '));
             return;
         }
 
@@ -200,11 +192,9 @@ const UserGenerationTab = ({ onUserGenerated }) => {
         setImportLoading(true);
         try {
             const roster = await syncGoalieRoster();
-            const fullTime = roster.fullTime?.length ?? 0;
-            const subs = roster.carriedAsSubstitute?.length ?? 0;
+            setRosterUpdates(n => n + 1);
             setImportSuccess(
-                `Season roster settled: ${fullTime} full-time` +
-                (subs > 0 ? `, ${subs} carried forward as substitutes` : '') +
+                `${selectedSeason.name} has ${goalieCounts(roster)}` +
                 (roster.playerRecordsCreated > 0
                     ? ` (${roster.playerRecordsCreated} rating${roster.playerRecordsCreated === 1 ? '' : 's'} carried onto this season).`
                     : '.')
@@ -224,7 +214,8 @@ const UserGenerationTab = ({ onUserGenerated }) => {
         setGoalieCarried([]);
         setGoalieSkipped([]);
         setGoalieSame([]);
-        setGoalieFile([]);
+        setGoalieFile({ goalies: [], incomplete: [] });
+        setGoalieSubs([]);
     };
 
     const handleSkillChange = (index, value) => {
@@ -235,30 +226,30 @@ const UserGenerationTab = ({ onUserGenerated }) => {
         setGoalieCandidates(updated);
     };
 
+    const goalieRole = (goalie) => (
+        <GoalieRole name={`${goalie.firstName} ${goalie.lastName}`} fullTime={!goalieSubs.includes(goalie.email)} disabled={importLoading}
+            onChange={fullTime => setGoalieSubs(subs => (fullTime ? subs.filter(e => e !== goalie.email) : [...subs, goalie.email]))} />
+    );
+
     const handleConfirmImport = async () => {
         const total = goalieCandidates.length + goalieCarried.length;
-        if (!confirm(`Add ${total} goalie${total === 1 ? '' : 's'} to this season's roster?`)) return;
+        const subs = goalieSubs.length;
+        if (!confirm(`Add ${total} goalie${total === 1 ? '' : 's'} to ${selectedSeason.name}${subs > 0 ? `, ${subs} as ${subs === 1 ? 'a sub' : 'subs'}` : ''}?`)) return;
         setImportLoading(true);
         setImportError(null);
         try {
             // Returning goalies go back too: they need this season's player record. The
             // backend re-derives which is which and re-reads their rating itself, so the
             // ratings sent with them are never the ones that get written.
-            const result = await importGoalies([...goalieCandidates, ...goalieCarried.map(c => c.goalie)]);
-            const created = result.createdUsers?.length ?? 0;
-            const carried = result.carriedForward?.length ?? 0;
-            const fullTime = result.roster?.fullTime?.length ?? 0;
-            const subs = result.roster?.carriedAsSubstitute?.length ?? 0;
-            const importLine = [
-                created > 0 && `Imported ${created} new goalie${created === 1 ? '' : 's'}`,
-                carried > 0 && `carried ${carried} returning goalie${carried === 1 ? '' : 's'} forward at their existing rating`,
-            ].filter(Boolean).join(' and ');
-            // The roster line is the part that makes the weekly proposer work, so it is
-            // reported even when the file itself changed nothing.
-            const rosterLine = fullTime > 0
-                ? `Season roster: ${fullTime} full-time${subs > 0 ? `, ${subs} carried as substitutes` : ''}.`
-                : '';
-            setImportSuccess([importLine && importLine + '.', rosterLine].filter(Boolean).join(' '));
+            const result = await importGoalies([...goalieCandidates, ...goalieCarried.map(c => c.goalie)]
+                .map(g => ({ ...g, substitute: goalieSubs.includes(g.email) })));
+            setRosterUpdates(n => n + 1);
+            const added = goalieCandidates.length, back = goalieCarried.length;
+            setImportSuccess([
+                added > 0 && `Added ${added} new goalie${added === 1 ? '' : 's'}.`,
+                back > 0 && `Brought back ${back} returning goalie${back === 1 ? '' : 's'} at the rating they had.`,
+                `${selectedSeason.name} has ${goalieCounts(result.roster)}.`
+            ].filter(Boolean).join(' '));
             closeGoalieModal();
             if (onUserGenerated) onUserGenerated();
         } catch (err) {
@@ -295,37 +286,10 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                     >
                         {loading ? 'Checking...' : 'Generate New Users'}
                     </button>
-
-                    <button
-                        type="button"
-                        className="gen-btn gen-btn--import"
-                        onClick={handleGoalieImportClick}
-                        disabled={loading || importLoading}
-                    >
-                        Import Goalies (CSV)
-                    </button>
-                    <button
-                        type="button"
-                        className="gen-btn gen-btn--cancel"
-                        onClick={handleSyncRoster}
-                        disabled={loading || importLoading}
-                        title="Full-time = registered this season; everyone else is carried forward as a substitute"
-                    >
-                        Sync Goalie Roster
-                    </button>
-                    <input
-                        type="file"
-                        ref={fileInputRef}
-                        style={{ display: 'none' }}
-                        accept=".csv"
-                        onChange={handleFileChange}
-                    />
                 </div>
             </div>
 
             {error && <div className="gen-alert gen-alert--error">{error}</div>}
-            {importError && <div className="gen-alert gen-alert--error">{importError}</div>}
-            {importSuccess && <div className="gen-alert gen-alert--success">{importSuccess}</div>}
 
             {phase === 'reviewing' && preview?.maybeSame.length > 0 && (
                 <div className="gen-ask">
@@ -388,6 +352,41 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                 <div className="gen-empty">Every player in a current season already has a user account — nothing to generate.</div>
             )}
 
+            {selectedSeason && (
+                <div className="gen-card">
+                    <h3 className="gen-title">Goalies: {selectedSeason.name}</h3>
+                    <p className="gen-desc">
+                        Import the goalie report from DaySmart as it is. Full-time goalies are the ones the site
+                        schedules. Subs only play when you pick them for a game. Changing somebody here doesn&rsquo;t touch games
+                        they&rsquo;re already on. To work on another league, pick its season at the top of the page.
+                    </p>
+                    <div className="gen-actions">
+                        <button type="button" className="gen-btn gen-btn--import" onClick={handleGoalieImportClick} disabled={importLoading}>
+                            Import Goalies (CSV)
+                        </button>
+                        <button
+                            type="button"
+                            className="gen-btn gen-btn--cancel"
+                            onClick={handleSyncRoster}
+                            disabled={importLoading}
+                            title="Adds goalies who were put on the Players page by hand, and last season’s goalies as subs. Nobody already on the list is changed."
+                        >
+                            Sync Goalie Roster
+                        </button>
+                        <input
+                            type="file"
+                            ref={fileInputRef}
+                            style={{ display: 'none' }}
+                            accept=".csv"
+                            onChange={handleFileChange}
+                        />
+                    </div>
+                    {importError && !showGoalieModal && <div className="gen-alert gen-alert--error">{importError}</div>}
+                    {importSuccess && <div className="gen-alert gen-alert--success">{importSuccess}</div>}
+                    <GoalieRoster seasonId={selectedSeason.id} updates={rosterUpdates} />
+                </div>
+            )}
+
             {/* Goalie Import Modal.
                 Scoped gen-modal-* classnames, not the shared modal-overlay/modal-content pair:
                 that pair is declared in five stylesheets, one of which paints it white, so this
@@ -396,7 +395,7 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                 <div className="gen-modal-overlay" onClick={closeGoalieModal}>
                     <div className="gen-modal" onClick={(e) => e.stopPropagation()}>
                         <div className="gen-modal-head">
-                            <h3 className="gen-modal-title">Review Goalie Import</h3>
+                            <h3 className="gen-modal-title">Goalies for {selectedSeason.name}</h3>
                             <button className="gen-modal-close" onClick={closeGoalieModal} aria-label="Close">×</button>
                         </div>
                         <div className="gen-modal-body">
@@ -410,9 +409,10 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                                 {goalieCarried.length > 0 && (
                                     <>
                                         {goalieCarried.length} returning goalie{goalieCarried.length === 1 ? '' : 's'} will
-                                        join this season at the rating they already have.
+                                        join this season at the rating they already have.{' '}
                                     </>
                                 )}
+                                The file doesn&rsquo;t say who only wants to sub, so everybody starts as full-time.
                             </p>
 
                             {/* The one on the page is behind this window. */}
@@ -447,7 +447,8 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                                                     <th>Name</th>
                                                     <th>Email</th>
                                                     <th>Phone</th>
-                                                    <th>Skill Rating (1-10)</th>
+                                                    <th>Rating (1-10)</th>
+                                                    <th>This season</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -466,6 +467,7 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                                                                 onChange={(e) => handleSkillChange(index, e.target.value)}
                                                             />
                                                         </td>
+                                                        <td>{goalieRole(candidate)}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>
@@ -486,7 +488,8 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                                                     <th>Name</th>
                                                     <th>Email</th>
                                                     <th>Phone</th>
-                                                    <th>Skill Rating</th>
+                                                    <th>Rating</th>
+                                                    <th>This season</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -500,7 +503,11 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                                                             {c.needsAccount && (
                                                                 <span className="gen-carried-note">+ new account</span>
                                                             )}
+                                                            {c.subUntilNow && (
+                                                                <span className="gen-carried-note">a sub until now</span>
+                                                            )}
                                                         </td>
+                                                        <td>{goalieRole(c.goalie)}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>
@@ -512,7 +519,7 @@ const UserGenerationTab = ({ onUserGenerated }) => {
                             {goalieSkipped.length > 0 && (
                                 <div className="gen-modal-skipped">
                                     <div className="gen-modal-skipped-head">
-                                        {goalieSkipped.length} row{goalieSkipped.length === 1 ? '' : 's'} skipped — nothing to do
+                                        {goalieSkipped.length} not imported
                                     </div>
                                     <ul className="gen-modal-skipped-list">
                                         {goalieSkipped.map((s, i) => (

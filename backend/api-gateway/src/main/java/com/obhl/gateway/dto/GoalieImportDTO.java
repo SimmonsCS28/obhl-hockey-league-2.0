@@ -13,4 +13,6 @@ public class GoalieImportDTO {
     private String email;
     private String phoneNumber;
     private Integer skillRating;
+    /** Signed up, but only to fill in. Left out means full-time. */
+    private Boolean substitute;
 }

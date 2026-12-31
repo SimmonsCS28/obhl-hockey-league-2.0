@@ -54,6 +54,9 @@ public class GoalieImportPreviewDTO {
 
         /** True when they are in players but have no user account yet. */
         private boolean needsAccount;
+
+        /** On this season already as a sub, because they had not signed up when the list was made. */
+        private boolean subUntilNow;
     }
 
     @Data

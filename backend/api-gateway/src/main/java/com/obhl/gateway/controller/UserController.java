@@ -28,6 +28,7 @@ import com.obhl.gateway.dto.GoalieRosterSyncDTO;
 import com.obhl.gateway.dto.UpdateUserRequest;
 import com.obhl.gateway.dto.UpdateUserRolesRequest;
 import com.obhl.gateway.dto.UserDTO;
+import com.obhl.gateway.service.GoalieRosterService;
 import com.obhl.gateway.service.UserManagementService;
 
 import jakarta.validation.Valid;
@@ -40,6 +41,7 @@ public class UserController {
     @Autowired
     private UserManagementService userManagementService;
     @Autowired private com.obhl.gateway.service.MembershipService memberships;
+    @Autowired private GoalieRosterService goalieRoster;
 
     /**
      * Get all active users, optionally filtered by role. Non-admins only ever see the members of
@@ -190,6 +192,21 @@ public class UserController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<GoalieImportPreviewDTO> previewGoalieImport(@RequestParam Long seasonId, @RequestBody List<GoalieImportDTO> goalieDtos) {
         return ResponseEntity.ok(userManagementService.previewGoalieImport(goalieDtos,seasonId));
+    }
+
+    /** The season's goalies, and whether each one is full-time or a sub. */
+    @GetMapping("/goalie-roster")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<GoalieRosterService.Goalie>> goalieRoster(@RequestParam Long seasonId) {
+        return ResponseEntity.ok(goalieRoster.of(seasonId));
+    }
+
+    @PutMapping("/goalie-roster/{userId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<?> changeGoalie(@PathVariable Long userId, @RequestParam Long seasonId, @RequestParam boolean fullTime) {
+        return goalieRoster.change(seasonId, userId, fullTime)
+                ? ResponseEntity.noContent().build()
+                : ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "That goalie isn\u2019t on this season\u2019s list any more."));
     }
 
     /**

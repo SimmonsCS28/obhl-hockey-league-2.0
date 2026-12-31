@@ -64,7 +64,7 @@ Log out and back in to pick up the new role.
 - **Registration export:** Admin → Draft. The upload accepts `.xlsx` only, so open a CSV
   export in Excel and save it as `.xlsx` first. Column names are matched loosely. The Draft
   page has a template download that shows the expected columns.
-- **Goalies:** Admin → Users → Generate Users → Import Goalies (CSV).
+- **Goalies:** Admin → Users → Generate Users → Import Goalies (CSV). Takes DaySmart's goalie report as it is.
 
 ## Useful commands
 

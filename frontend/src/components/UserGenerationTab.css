@@ -469,3 +469,36 @@
     background: rgba(157, 185, 205, 0.08);
     filter: none;
 }
+
+/* Full-time or sub: two halves, the chosen one lit. */
+.gen-role {
+    display: inline-flex;
+    flex: none;
+    border: 1px solid rgba(157, 185, 205, 0.22);
+    border-radius: 7px;
+    overflow: hidden;
+}
+
+.gen-role-btn {
+    cursor: pointer;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: 8px 12px;
+    font-family: var(--obi-font-display);
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.4px;
+    color: var(--obi-text-muted);
+    white-space: nowrap;
+}
+
+.gen-role-btn[aria-pressed="true"] { background: #2C8C94; color: #fff; }
+.gen-role-btn[aria-pressed="false"]:hover:not(:disabled) { color: var(--obi-text); }
+.gen-role-btn:disabled { cursor: not-allowed; opacity: 0.7; }
+.gen-role-btn:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+
+.gen-card > .gen-alert { margin-top: 16px; }
+.gen-card > .gen-list-label { margin-top: 20px; }
+.gen-roster { max-height: 560px; }
+.gen-roster .gen-result-name { width: 190px; }
