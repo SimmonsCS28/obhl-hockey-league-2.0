@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSeason } from '../../contexts/SeasonContext';
 import api from '../../services/api';
+import HowToLink from './howto/HowToLink';
 import './StaffPayAdmin.css';
 
 const TZ = 'America/Chicago';
@@ -125,6 +126,13 @@ function StaffPayAdmin() {
             return;
         }
         const key = `${row.role}:${row.userId}`;
+        // The rink already has this season's report, so this corrects it. Rates for new seasons are set in those.
+        const sent = summary?.reportSentAt && summary.lines.some((l) => l.userId === row.userId && l.role === row.role);
+        if (sent && !window.confirm(`The rink already has the report for ${seasonName}. Change what ${row.name} was paid per game to ${money(cents)}? `
+            + `${cents ? 'They’ll need to confirm the new total, and you’ll' : 'You’ll'} need to send the report again.`)) {
+            setDrafts((d) => { const n = { ...d }; delete n[key]; return n; });
+            return;
+        }
         setBusy(key);
         setError('');
         try {
@@ -303,14 +311,17 @@ function StaffPayAdmin() {
                 {notice && <div className="obi-pay-banner obi-pay-banner--ok">{notice}<button type="button" className="obi-pay-banner-x" onClick={() => setNotice('')}>×</button></div>}
             </div>
 
-            <ol className="obi-pay-steps">
-                {steps.map((s, i) => (
-                    <li key={s.id} className={`obi-pay-step${s.done ? ' is-done' : ''}`}>
-                        <span className="obi-pay-step-num">{s.done ? '✓' : i + 1}</span>
-                        <span>{s.label}</span>
-                    </li>
-                ))}
-            </ol>
+            <div className="obi-pay-top">
+                <ol className="obi-pay-steps">
+                    {steps.map((s, i) => (
+                        <li key={s.id} className={`obi-pay-step${s.done ? ' is-done' : ''}`}>
+                            <span className="obi-pay-step-num">{s.done ? '✓' : i + 1}</span>
+                            <span>{s.label}</span>
+                        </li>
+                    ))}
+                </ol>
+                <HowToLink topic="staff-pay" />
+            </div>
 
             {/* ---------------------------------------------------------------- rates */}
             <section className="obi-pay-card">
@@ -328,6 +339,12 @@ function StaffPayAdmin() {
                         <input className="obi-pay-search" type="search" placeholder="Find a name" value={ratesSearch} onChange={(e) => setRatesSearch(e.target.value)} />
                     </div>
                 </header>
+                {summary?.reportSentAt && (
+                    <div className="obi-pay-callout obi-pay-callout--info">
+                        The rink already has this season’s report. Everyone who worked shows the rate they were paid at, and changing it only changes this season.
+                        To change someone’s rate from now on, pick a newer season at the top of the page.
+                    </div>
+                )}
                 {unratedWorked > 0 && (
                     <div className="obi-pay-callout obi-pay-callout--error">
                         {unratedWorked} {unratedWorked === 1 ? 'person' : 'people'} worked games this season and still {unratedWorked === 1 ? 'has' : 'have'} no rate. Finalizing is blocked until they do.
@@ -382,6 +399,13 @@ function StaffPayAdmin() {
                 {missingNames.length > 0 && (
                     <div className="obi-pay-callout obi-pay-callout--error">
                         <strong>Can't finalize yet.</strong> Set a rate for: {missingNames.join(', ')}.
+                    </div>
+                )}
+                {summary?.gamesLeft > 0 && (
+                    <div className="obi-pay-callout obi-pay-callout--warn">
+                        {summary.gamesLeft === 1
+                            ? 'This season still has 1 game to play, and it isn’t counted yet. Wait until it’s done before you finalize.'
+                            : `This season still has ${summary.gamesLeft} games to play, and they aren’t counted yet. Wait until they’re done before you finalize.`}
                     </div>
                 )}
                 {period !== 'DRAFT' && summary.stale && (

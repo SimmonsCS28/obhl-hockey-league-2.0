@@ -143,4 +143,16 @@ class StaffPayCalculatorTest {
     void nullListYieldsNothing() {
         assertTrue(StaffPayCalculator.compute(null, NOW).isEmpty());
     }
+
+    @Test
+    void gamesLeftAreTheOnesStillToCome() {
+        assertEquals(2, StaffPayCalculator.stillToPlay(List.of(
+                game(1, PAST, "completed", null, null, null),
+                game(2, NOW, "scheduled", null, null, null),
+                game(3, FUTURE, null, null, null, null),
+                game(4, FUTURE, "Cancelled", null, null, null),
+                game(5, FUTURE, "postponed", null, null, null),
+                game(6, null, "scheduled", null, null, null)), NOW));
+        assertEquals(0, StaffPayCalculator.stillToPlay(null, NOW));
+    }
 }

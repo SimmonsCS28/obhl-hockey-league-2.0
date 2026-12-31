@@ -7,6 +7,7 @@ import useHolidayTheme from './common/useHolidayTheme';
 import DonateButton from './DonateButton';
 import DonatePopup from './DonatePopup';
 import LoginModal from './LoginModal';
+import { showsDonatePrompt } from '../utils/donatePrompt';
 import './PublicLayout.css';
 
 const NAV_LINKS = [
@@ -194,9 +195,7 @@ function PublicLayout() {
                 />
             )}
 
-            {/* Someone answering from a reminder or reading the privacy policy from the phone app has one
-                thing to do, so nothing opens on top of it. */}
-            {!['/attendance', '/privacy'].includes(location.pathname) && <DonatePopup />}
+            {showsDonatePrompt(location.pathname) && <DonatePopup />}
         </div>
     );
 }

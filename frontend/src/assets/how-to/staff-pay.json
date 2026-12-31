@@ -1,0 +1,33 @@
+{
+  "seconds": 103,
+  "steps": [
+    {
+      "name": "Pick the season",
+      "at": 10.8
+    },
+    {
+      "name": "Set the rates",
+      "at": 14.6
+    },
+    {
+      "name": "Finalize the totals",
+      "at": 25.3
+    },
+    {
+      "name": "Email everyone",
+      "at": 39.6
+    },
+    {
+      "name": "Fix a mistake",
+      "at": 51.8
+    },
+    {
+      "name": "Finish the list",
+      "at": 76.4
+    },
+    {
+      "name": "Send it to the rink",
+      "at": 81
+    }
+  ]
+}

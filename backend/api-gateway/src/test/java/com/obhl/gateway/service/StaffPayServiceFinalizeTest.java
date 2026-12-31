@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -16,6 +18,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +60,8 @@ class StaffPayServiceFinalizeTest {
     private static final long REF_A = 10L;
     private static final long REF_B = 11L;
     private static final long SK = 20L;
+    private static final long REF_IDLE = 12L;    // in this league, worked no games
+    private static final long REF_ELSEWHERE = 13L;    // only in another league
 
     @Mock private StaffPayRateRepository rateRepository;
     @Mock private StaffPayPeriodRepository periodRepository;
@@ -80,6 +89,13 @@ class StaffPayServiceFinalizeTest {
         when(userRepository.findById(REF_A)).thenReturn(Optional.of(user(REF_A, "Adam", "Rogers")));
         when(userRepository.findById(REF_B)).thenReturn(Optional.of(user(REF_B, "Jake", "Ruesch")));
         when(userRepository.findById(SK)).thenReturn(Optional.of(user(SK, "Sue", "Keeper")));
+        when(userRepository.findById(REF_IDLE)).thenReturn(Optional.of(user(REF_IDLE, "Ida", "Bench")));
+        when(userRepository.findById(REF_ELSEWHERE)).thenReturn(Optional.of(user(REF_ELSEWHERE, "Otto", "Away")));
+        when(memberships.eligibleUsers(SEASON, "REF")).thenReturn(List.of(REF_A, REF_IDLE));
+        when(memberships.eligibleUsers(SEASON, "SCOREKEEPER")).thenReturn(List.of(SK));
+        when(emailService.sendStaffPayReportEmail(any(), any(), any(), any(), any(), any(), any())).thenReturn(true);
+        when(rateRepository.findByUserIdAndRole(anyLong(), any())).thenAnswer(inv -> rates.stream()
+                .filter(r -> r.getUserId().equals(inv.getArgument(0)) && r.getRole().equals(inv.getArgument(1))).findFirst());
         when(userRepository.findAllById(any())).thenAnswer(inv -> {
             List<User> out = new ArrayList<>();
             for (Long id : (Iterable<Long>) inv.getArgument(0)) {
@@ -217,6 +233,74 @@ class StaffPayServiceFinalizeTest {
     }
 
     @Test
+    void theRinksSheetHasThisLeaguesPeopleAndNobodyElses() throws IOException {
+        paid();
+
+        // Jake no longer has the role here, but worked, so he's on it.
+        assertEquals(List.of("Adam Rogers", "Ida Bench", "Jake Ruesch"), namesOnSheet(0));
+        assertEquals(List.of("Sue Keeper"), namesOnSheet(7));
+    }
+
+    @Test
+    void aLeagueWithRefereesFromOutsideHasNoneOnItsSheet() throws IOException {
+        when(memberships.usesLocalRefs(SEASON)).thenReturn(false);
+        paid();
+
+        assertEquals(List.of(), namesOnSheet(0));
+        assertEquals(List.of("Sue Keeper"), namesOnSheet(7));
+    }
+
+    @Test
+    void aRateThatGoesUpLaterLeavesAPaidSeasonAlone() {
+        paid();
+        rates.stream().filter(r -> r.getUserId() == REF_A).forEach(r -> r.setRateCents(4000));
+
+        StaffPayDto.SummaryView after = service.getSummary(SEASON);
+        assertFalse(after.isStale());
+        assertEquals(StaffPayPeriod.STATUS_SENT, after.getPeriodStatus());
+        assertEquals(3000, service.getRates(SEASON).stream().filter(r -> r.getUserId() == REF_A).findFirst().orElseThrow().getRateCents());
+
+        // Finalizing again, say for a game that was fixed, still pays the old rate, and nobody has to answer again.
+        StaffPayDto.SummaryView again = service.finalize(SEASON, ADMIN);
+        assertEquals(9000, line(REF_A, "REF").getTotalCents());
+        assertTrue(again.isReportReady());
+        assertFalse(again.isStale());
+    }
+
+    @Test
+    void changingARateInAPaidSeasonCorrectsOnlyThatSeason() {
+        paid();
+
+        service.saveRate(REF_A, "REF", 4000, ADMIN, SEASON);
+
+        assertEquals(12000, line(REF_A, "REF").getTotalCents());
+        assertEquals(StaffPayLine.STATUS_PENDING, line(REF_A, "REF").getConfirmStatus());
+        assertEquals(StaffPayLine.STATUS_CONFIRMED, line(SK, "SCOREKEEPER").getConfirmStatus());
+        assertEquals(StaffPayPeriod.STATUS_FINALIZED, period.getStatus());
+        assertFalse(service.getSummary(SEASON).isStale());
+        assertEquals(3000, rates.stream().filter(r -> r.getUserId() == REF_A).findFirst().orElseThrow().getRateCents());
+    }
+
+    @Test
+    void pickingTheSameRateInAPaidSeasonChangesNothing() {
+        paid();
+
+        service.saveRate(REF_A, "REF", 3000, ADMIN, SEASON);
+
+        assertEquals(StaffPayLine.STATUS_CONFIRMED, line(REF_A, "REF").getConfirmStatus());
+        assertEquals(StaffPayPeriod.STATUS_SENT, period.getStatus());
+    }
+
+    @Test
+    void theSummarySaysHowManyGamesAreLeft() {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        when(gameProxyService.getGamesBySeason(SEASON)).thenReturn(List.of(
+                game(1, now.minusDays(2), REF_A, REF_B, SK), game(2, now.plusDays(5), null, null, null)));
+
+        assertEquals(1, service.getSummary(SEASON).getGamesLeft());
+    }
+
+    @Test
     void moneyFormatsWholeDollarsWithoutCents() {
         assertEquals("$90", StaffPayService.money(9000));
         assertEquals("$1,230", StaffPayService.money(123000));
@@ -225,6 +309,33 @@ class StaffPayServiceFinalizeTest {
     }
 
     // ---- fixtures ----
+
+    /** A season that went all the way: finalized, everybody confirmed, and the rink has the report. */
+    private void paid() {
+        rate(REF_A, "REF", 3000);
+        rate(REF_B, "REF", 2000);
+        rate(SK, "SCOREKEEPER", 1500);
+        rate(REF_IDLE, "REF", 2000);
+        rate(REF_ELSEWHERE, "REF", 4000);
+        service.finalize(SEASON, ADMIN);
+        lines.forEach(l -> l.setConfirmStatus(StaffPayLine.STATUS_CONFIRMED));
+        service.sendReport(SEASON, "rink@example.com", false, ADMIN);
+    }
+
+    /** The names in one of the sheet's two blocks: referees start in column 0, scorekeepers in column 7. */
+    private List<String> namesOnSheet(int column) throws IOException {
+        List<String> names = new ArrayList<>();
+        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(service.buildReport(SEASON)))) {
+            for (Row row : wb.getSheetAt(0)) {
+                Cell name = row.getCell(column);
+                Cell owed = row.getCell(column + 3);
+                if (name != null && owed != null && owed.getCellType() == CellType.FORMULA) {
+                    names.add(name.getStringCellValue());
+                }
+            }
+        }
+        return names;
+    }
 
     private void rate(long userId, String role, int cents) {
         StaffPayRate r = new StaffPayRate();

@@ -63,7 +63,9 @@ const PayConfirm = () => {
             setLine(updated);
             setMessage(action === 'confirm'
                 ? 'Thanks — your total is confirmed.'
-                : 'Got it. Reply to the email you received with what needs fixing, and the league will send you an updated total.');
+                : note.trim()
+                    ? 'Got it. The league has your note, and will send you an updated total.'
+                    : 'Got it. Reply to the email you received with what needs fixing, and the league will send you an updated total.');
         } catch (err) {
             setError(err.message || 'Something went wrong. Please try again.');
         } finally {

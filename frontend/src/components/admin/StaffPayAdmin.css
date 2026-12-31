@@ -51,6 +51,9 @@
 }
 
 /* Progress strip */
+.obi-pay-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.obi-pay-top .obi-pay-steps { flex: 1 1 auto; }
+
 .obi-pay-steps {
     display: flex;
     flex-wrap: wrap;
@@ -238,6 +241,10 @@
     background: rgba(232, 194, 106, 0.1);
     border: 1px solid rgba(232, 194, 106, 0.35);
     color: var(--obi-warning);
+}
+.obi-pay-callout--info {
+    border: 1px solid var(--obi-card-border);
+    color: var(--obi-text-secondary);
 }
 .obi-pay-callout--ok {
     background: rgba(127, 181, 154, 0.12);
