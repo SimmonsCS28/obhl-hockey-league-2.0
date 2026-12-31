@@ -45,13 +45,22 @@ public class UserController {
      * Get all active users, optionally filtered by role. Non-admins only ever see the members of
      * the requested season. The super admin sees every account unless they ask for a role, or pass
      * members=true to list only that season's members (the Users and Roles league filter).
+     * With everyone=true the super admin also gets accounts that are turned off, and each
+     * person's league roles. Only Users and Roles asks for that.
      */
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN','LEAGUE_ADMIN', 'GM', 'REF', 'SCOREKEEPER', 'GOALIE', 'GOALIE_COORDINATOR', 'REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR')")
     public ResponseEntity<List<UserDTO>> getAllUsers(@RequestParam(required = false) String role, @RequestParam(required=false) Long seasonId,
-            @RequestParam(defaultValue = "false") boolean members, org.springframework.security.core.Authentication auth) {
-        List<UserDTO> users=userManagementService.getAllUsers();
+            @RequestParam(defaultValue = "false") boolean members, @RequestParam(defaultValue = "false") boolean everyone,
+            org.springframework.security.core.Authentication auth) {
         boolean admin=auth.getAuthorities().stream().anyMatch(r -> r.getAuthority().equals("ROLE_ADMIN"));
+        if(admin && everyone) {
+            var accounts=userManagementService.getEveryAccount();
+            if(!members) return ResponseEntity.ok(accounts);
+            var inSeason=java.util.Set.copyOf(memberships.everyoneIn(seasonId));
+            return ResponseEntity.ok(accounts.stream().filter(u -> inSeason.contains(u.getId())).toList());
+        }
+        List<UserDTO> users=userManagementService.getAllUsers();
         if(!admin || (role!=null && !role.isBlank()) || members) {
             var eligible=memberships.eligibleUsers(seasonId,role==null || role.isBlank()?null:role.toUpperCase().replace("REFEREE","REF"));
             users=users.stream().filter(u -> eligible.contains(u.getId())).toList();
@@ -134,6 +143,13 @@ public class UserController {
     public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
         userManagementService.deleteUser(id);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Turn a deactivated account back on */
+    @PostMapping("/{id}/reactivate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<UserDTO> reactivateUser(@PathVariable Long id) {
+        return ResponseEntity.ok(userManagementService.reactivateUser(id));
     }
 
     /**

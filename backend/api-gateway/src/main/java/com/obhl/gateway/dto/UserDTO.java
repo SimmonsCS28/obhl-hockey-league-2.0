@@ -18,6 +18,8 @@ public class UserDTO {
     @Deprecated
     private String role;
     private java.util.Set<String> roles;
+    /** What they do in each league, such as SCOREKEEPER in C and D. Only filled in for Users & Roles. */
+    private java.util.Map<String, java.util.List<String>> leagueRoles;
     private Long teamId;
     private Boolean isActive;
     private String phoneNumber;

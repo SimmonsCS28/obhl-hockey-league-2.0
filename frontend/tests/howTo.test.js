@@ -20,14 +20,20 @@ test('every how-to has its video and cover, and the written steps match the vide
 test('admins and commissioners get the how-tos, whichever season is picked; nobody else does', () => {
     const inLeague = { roles: ['USER', 'LEAGUE_ADMIN'], commissions: ['D'] };
     const elsewhere = { roles: ['USER'], commissions: ['D'] };
-    for (const user of [inLeague, elsewhere, { roles: ['ADMIN'] }]) {
+    const notForAdminsOnly = HOW_TO_TOPICS.filter(t => t.audience !== 'admin');
+    for (const [user, topics] of [[inLeague, notForAdminsOnly], [elsewhere, notForAdminsOnly], [{ roles: ['ADMIN'] }, HOW_TO_TOPICS]]) {
         assert.equal(canOpenAdminTool(user, 'how-to'), true);
-        assert.deepEqual(howToTopicsFor(user), HOW_TO_TOPICS);
+        assert.deepEqual(howToTopicsFor(user), topics);
     }
     for (const user of [{ roles: ['USER', 'GM', 'PLAYER'], commissions: [] }, null]) {
         assert.equal(canOpenAdminTool(user, 'how-to'), false);
         assert.deepEqual(howToTopicsFor(user), []);
     }
+});
+
+test('a how-to is for admins only when its tool is', () => {
+    const commissioner = { roles: ['USER', 'LEAGUE_ADMIN'], commissions: ['D'] };
+    for (const { id, audience, tool } of HOW_TO_TOPICS.filter(t => t.tool)) assert.equal(audience === 'admin', !canOpenAdminTool(commissioner, tool), id);
 });
 
 test('links to a GM’s how-to stay out of Admin, which GMs can’t open', () => {

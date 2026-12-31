@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../services/api';
 import { useSeason } from '../contexts/SeasonContext';
+import { FILTER_ROLES, matchesFilters, roleBadges, roleName } from '../utils/accountRoles';
+import HowToLink from './admin/howto/HowToLink';
 import RoleManagement from './RoleManagement';
 import SamePersonTab from './SamePerson';
 import UserGenerationTab from './UserGenerationTab';
@@ -10,9 +12,8 @@ import UserModal from './UserModal';
 const UserManagement = () => {
     const [activeTab, setActiveTab] = useState('users');
     const [users, setUsers] = useState([]);
-    const [roles, setRoles] = useState([]);
     const [selectedRole, setSelectedRole] = useState('all');
-    const [selectedStatus, setSelectedStatus] = useState('all');
+    const [selectedStatus, setSelectedStatus] = useState('active');
     const [selectedPasswordChange, setSelectedPasswordChange] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [loading, setLoading] = useState(true);
@@ -38,7 +39,7 @@ const UserManagement = () => {
         try {
             setLoading(true);
             setError(null);
-            const data = await api.getUsers(membersOf ? { seasonId: membersOf, members: true } : {});
+            const data = await api.getUsers({ everyone: true, ...(membersOf && { seasonId: membersOf, members: true }) });
             if (seq === loadSeq.current) setUsers(data);
         } catch (err) {
             if (seq === loadSeq.current) setError(err.message || 'Failed to load users');
@@ -50,10 +51,6 @@ const UserManagement = () => {
     useEffect(() => {
         loadUsers();
     }, [loadUsers]);
-
-    useEffect(() => {
-        loadRoles();
-    }, []);
 
     // Loaded with the page, so the tab can say that somebody is waiting for an answer.
     const [samePairs, setSamePairs] = useState(null);
@@ -69,15 +66,6 @@ const UserManagement = () => {
     useEffect(() => { loadSamePairs(); }, [loadSamePairs]);
     const reloadPeople = () => Promise.all([loadUsers(), loadSamePairs()]);
 
-    const loadRoles = async () => {
-        try {
-            const data = await api.getRoles();
-            setRoles(data);
-        } catch (err) {
-            console.error('Failed to load roles:', err);
-        }
-    };
-
     const handleCreateUser = () => {
         setSelectedUser(null);
         setIsCreating(true);
@@ -91,15 +79,24 @@ const UserManagement = () => {
     };
 
     const handleDeleteUser = async (user) => {
-        if (!window.confirm(`Are you sure you want to deactivate ${user.username}? This will mark them as inactive.`)) {
+        if (!window.confirm(`Deactivate ${user.username}? They won't be able to sign in. Their games and stats stay, and you can turn the account back on later.`)) {
             return;
         }
 
         try {
             await api.deleteUser(user.id);
-            await loadUsers();
+            await reloadPeople();
         } catch (err) {
             alert('Failed to deactivate user: ' + err.message);
+        }
+    };
+
+    const handleReactivateUser = async (user) => {
+        try {
+            await api.reactivateUser(user.id);
+            await reloadPeople();
+        } catch (err) {
+            alert('Failed to reactivate user: ' + err.message);
         }
     };
 
@@ -117,6 +114,7 @@ const UserManagement = () => {
             'ADMIN': 'role-admin',
             'SCOREKEEPER': 'role-scorekeeper',
             'GM': 'role-gm',
+            'LEAGUE_ADMIN': 'role-gm',
             'REF': 'role-ref',
             'USER': 'role-user'
         };
@@ -138,35 +136,9 @@ const UserManagement = () => {
         return sortConfig.key === name ? sortConfig.direction : undefined;
     };
 
-    const filteredUsers = users.filter(user => {
-        // Role filter
-        if (selectedRole !== 'all') {
-            const hasRole = (user.roles && user.roles.includes(selectedRole)) || user.role === selectedRole;
-            if (!hasRole) return false;
-        }
-
-        // Status filter
-        if (selectedStatus !== 'all') {
-            const isActive = selectedStatus === 'active';
-            if (user.isActive !== isActive) return false;
-        }
-
-        // Password Change filter
-        if (selectedPasswordChange !== 'all') {
-            const mustChange = selectedPasswordChange === 'required';
-            if (user.mustChangePassword !== mustChange) return false;
-        }
-
-        // Name / username / email search. Every word must appear somewhere, so "Robert Smith"
-        // still finds an account saved as "Bob Smith" whose login is robertsmith@...
-        if (searchQuery.trim()) {
-            const haystack = `${user.firstName || ''} ${user.lastName || ''} ${user.username || ''} ${user.email || ''}`.toLowerCase();
-            const words = searchQuery.trim().toLowerCase().split(/\s+/);
-            if (!words.every(word => haystack.includes(word))) return false;
-        }
-
-        return true;
-    });
+    const filteredUsers = users.filter(user => matchesFilters(user, {
+        role: selectedRole, status: selectedStatus, password: selectedPasswordChange, search: searchQuery
+    }));
 
     const sortedUsers = [...filteredUsers].sort((a, b) => {
         let aValue, bValue;
@@ -203,6 +175,7 @@ const UserManagement = () => {
         <div className="user-management">
             <div className="user-management-header">
                 <h2>User Management</h2>
+                <HowToLink topic="users-and-roles" />
             </div>
 
             <div className="user-management-tabs">
@@ -261,11 +234,7 @@ const UserManagement = () => {
                                     className="filter-select"
                                 >
                                     <option value="all">All</option>
-                                    {roles.map(role => (
-                                        <option key={role.id} value={role.name}>
-                                            {role.name}
-                                        </option>
-                                    ))}
+                                    {FILTER_ROLES.map(code => <option key={code} value={code}>{roleName(code)}</option>)}
                                 </select>
                             </div>
 
@@ -277,9 +246,9 @@ const UserManagement = () => {
                                     onChange={(e) => setSelectedStatus(e.target.value)}
                                     className="filter-select"
                                 >
-                                    <option value="all">All</option>
                                     <option value="active">Active</option>
                                     <option value="inactive">Inactive</option>
+                                    <option value="all">All</option>
                                 </select>
                             </div>
 
@@ -372,17 +341,11 @@ const UserManagement = () => {
                                             <td className="username-col">{user.username}</td>
                                             <td>{user.email}</td>
                                             <td>
-                                                {user.roles && user.roles.length > 0 ? (
-                                                    user.roles.map((roleName, index) => (
-                                                        <span key={index} className={`role-badge ${getRoleBadgeClass(roleName)}`} style={{ marginRight: '4px' }}>
-                                                            {roleName}
-                                                        </span>
-                                                    ))
-                                                ) : (
-                                                    <span className={`role-badge ${getRoleBadgeClass(user.role)}`}>
-                                                        {user.role}
+                                                {roleBadges(user).map(({ code, text }) => (
+                                                    <span key={code} className={`role-badge ${getRoleBadgeClass(code)}`} style={{ marginRight: '4px' }}>
+                                                        {text}
                                                     </span>
-                                                )}
+                                                ))}
                                             </td>
                                             <td>
                                                 <span className={`status-badge ${user.isActive ? 'active' : 'inactive'}`}>
@@ -409,12 +372,15 @@ const UserManagement = () => {
                                                 >
                                                     Edit
                                                 </button>
-                                                <button
-                                                    className="btn-delete"
-                                                    onClick={() => handleDeleteUser(user)}
-                                                >
-                                                    Deactivate
-                                                </button>
+                                                {user.isActive ? (
+                                                    <button className="btn-delete" onClick={() => handleDeleteUser(user)}>
+                                                        Deactivate
+                                                    </button>
+                                                ) : (
+                                                    <button className="btn-reactivate" onClick={() => handleReactivateUser(user)}>
+                                                        Reactivate
+                                                    </button>
+                                                )}
                                             </td>
                                         </tr>
                                     ))

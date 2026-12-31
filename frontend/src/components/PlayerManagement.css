@@ -93,7 +93,7 @@
     white-space: nowrap;
 }
 
-.player-management .btn-primary:hover { background: var(--obi-accent-hover); }
+.player-management .btn-primary:hover { filter: brightness(1.08); }
 
 .player-management .btn-secondary {
     font-family: var(--obi-font-display);
@@ -438,7 +438,7 @@
     transition: background .15s;
 }
 
-.form-actions .btn-primary:hover { background: var(--obi-accent-hover); }
+.form-actions .btn-primary:hover { filter: brightness(1.08); }
 
 .form-actions .btn-delete {
     font-family: var(--obi-font-display);

@@ -71,6 +71,7 @@ export function HowToTopic({ topic, canOpen, back }) {
 const GROUPS = [
     { audience: 'commissioner', title: 'For commissioners', intro: 'Pick what you want to do. Each one has a short video and the same steps in writing.' },
     { audience: 'gm', title: 'For GMs', intro: 'Open it, then send your GMs its link. They don’t need to sign in to watch.' },
+    { audience: 'admin', title: 'For site admins', intro: 'These are about tools only site admins can open. Commissioners don’t see them here.' },
 ];
 
 /** Admin → How To: short videos and written steps. One topic at a time, each with its own address so tools can link to it. */
@@ -83,7 +84,7 @@ export default function HowToPage() {
     if (topic) return <HowToTopic key={topic.id} topic={topic} canOpen={canOpenAdminTool(user, topic.tool)} back="/admin?tab=how-to" />;
     return (
         <div className="obi-howto">
-            {GROUPS.map(group => (
+            {GROUPS.filter(group => topics.some(t => t.audience === group.audience)).map(group => (
                 <section key={group.audience}>
                     <h2>{group.title}</h2>
                     <p className="obi-howto-intro">{group.intro}</p>

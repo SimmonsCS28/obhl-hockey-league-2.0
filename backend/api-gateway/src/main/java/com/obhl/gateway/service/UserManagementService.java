@@ -77,6 +77,26 @@ public class UserManagementService {
                 .collect(Collectors.toList());
     }
 
+    /** An account that was joined to somebody's other one keeps an address like this and stays off. */
+    private static final String JOINED = "@joined.invalid";
+
+    /**
+     * Every account for Users & Roles, turned off or not, with what each person does in which league.
+     */
+    public List<UserDTO> getEveryAccount() {
+        Set<Long> gms = memberships.currentGms();
+        Map<Long, Map<String, List<String>>> leagueRoles = memberships.rolesByLeague();
+        return userRepository.findAll()
+                .stream()
+                .filter(user -> user.getEmail() == null || !user.getEmail().endsWith(JOINED))
+                .map(user -> {
+                    UserDTO dto = convertToDTO(user, gms);
+                    dto.setLeagueRoles(leagueRoles.getOrDefault(user.getId(), Map.of()));
+                    return dto;
+                })
+                .collect(Collectors.toList());
+    }
+
     /**
      * Get users by role
      */
@@ -156,6 +176,13 @@ public class UserManagementService {
         return roleNames.stream().filter(name -> name.length() <= LEGACY_ROLE_LENGTH).findFirst().orElse("USER");
     }
 
+    /** Says why a username or email can't be used, and what to do when its account is turned off. */
+    private static RuntimeException taken(String what, String value, User owner) {
+        return new RuntimeException(what + " already exists: " + value
+                + (Boolean.TRUE.equals(owner.getIsActive()) ? ""
+                        : ". That account is turned off. Set Status to Inactive to find it, then press Reactivate."));
+    }
+
     /**
      * Create new user
      */
@@ -168,15 +195,20 @@ public class UserManagementService {
         String username = request.getUsername() != null ? request.getUsername().trim() : null;
         String email = request.getEmail() != null ? request.getEmail().trim() : null;
 
-        if (username != null && userRepository.findByUsernameIgnoreCase(username).isPresent()) {
-            throw new RuntimeException("Username already exists: " + username);
+        if (username != null) {
+            userRepository.findByUsernameIgnoreCase(username).ifPresent(owner -> {
+                throw taken("Username", username, owner);
+            });
         }
-        if (email != null && userRepository.findByEmailIgnoreCase(email).isPresent()) {
-            throw new RuntimeException("Email already exists: " + email);
+        if (email != null) {
+            userRepository.findByEmailIgnoreCase(email).ifPresent(owner -> {
+                throw taken("Email", email, owner);
+            });
         }
         if (email != null && people.hasAccount(email, request.getFirstName(), request.getLastName())) {
             throw new RuntimeException("This is an older email of somebody who already has an account: " + email);
         }
+        SharedPassword.refuse(request.getPassword());
 
         User user = new User();
         user.setUsername(username);
@@ -209,7 +241,8 @@ public class UserManagementService {
         }
         user.setTeamId(request.getTeamId());
         user.setIsActive(true);
-        user.setMustChangePassword(false); // Self-signup users chose their own password
+        // An admin can ask for this. People who sign up themselves chose their own password.
+        user.setMustChangePassword(Boolean.TRUE.equals(request.getMustChangePassword()));
 
         // set security question and hash answer (optional for admin-created users)
         if (request.getSecurityQuestion() != null) {
@@ -243,7 +276,7 @@ public class UserManagementService {
             userRepository.findByUsernameIgnoreCase(newUsername)
                     .ifPresent(existingUser -> {
                         if (!existingUser.getId().equals(id)) {
-                            throw new RuntimeException("Username already exists: " + newUsername);
+                            throw taken("Username", newUsername, existingUser);
                         }
                     });
             user.setUsername(newUsername);
@@ -254,7 +287,7 @@ public class UserManagementService {
             userRepository.findByEmailIgnoreCase(newEmail)
                     .ifPresent(existingUser -> {
                         if (!existingUser.getId().equals(id)) {
-                            throw new RuntimeException("Email already exists: " + newEmail);
+                            throw taken("Email", newEmail, existingUser);
                         }
                     });
             settleOwner(id, newEmail, Boolean.TRUE.equals(request.getSamePerson()), actor);
@@ -296,6 +329,7 @@ public class UserManagementService {
 
         // If password is being changed, hash it and set mustChangePassword flag
         if (request.getNewPassword() != null && !request.getNewPassword().isBlank()) {
+            SharedPassword.refuse(request.getNewPassword());
             user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
             user.setMustChangePassword(true);
         }
@@ -343,6 +377,17 @@ public class UserManagementService {
 
         user.setIsActive(false);
         userRepository.save(user);
+    }
+
+    /** Turn an account back on, with the password and the roles it had. */
+    @Transactional
+    public UserDTO reactivateUser(Long id) {
+        User user = userRepository.findById(id)
+                .filter(found -> found.getEmail() == null || !found.getEmail().endsWith(JOINED))
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "User not found"));
+        user.setIsActive(true);
+        return convertToDTO(userRepository.save(user));
     }
 
     /**
@@ -432,6 +477,7 @@ public class UserManagementService {
         if (!passwordEncoder.matches(normalizeSecurityAnswer(answer), user.getSecurityAnswerHash())) {
             throw new RuntimeException("Incorrect security answer.");
         }
+        SharedPassword.refuse(newPassword);
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setMustChangePassword(false); // Reset successful, they know the password now
@@ -479,6 +525,7 @@ public class UserManagementService {
         if (!passwordEncoder.matches(token, user.getPasswordResetTokenHash())) {
             throw new RuntimeException("Invalid or expired reset link.");
         }
+        SharedPassword.refuse(newPassword);
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setMustChangePassword(false);
@@ -509,7 +556,8 @@ public class UserManagementService {
         List<UserDTO> createdUsers = new ArrayList<>();
         Role userRole = roleRepository.findByName("USER")
                 .orElseThrow(() -> new RuntimeException("Default role 'USER' not found"));
-        String defaultPasswordHash = passwordEncoder.encode("Welcome1!");
+        // Nobody knows this password. Each person sets their own with a link from Forgot Password.
+        String unknownPasswordHash = passwordEncoder.encode(java.util.UUID.randomUUID().toString());
 
         for (PersonService.WithoutAccount player : previewGenerateUsers().getToCreate()) {
             User user = new User();
@@ -517,7 +565,7 @@ public class UserManagementService {
             user.setEmail(player.email());
             user.setFirstName(player.firstName());
             user.setLastName(player.lastName());
-            user.setPasswordHash(defaultPasswordHash);
+            user.setPasswordHash(unknownPasswordHash);
             user.setRoles(new HashSet<>(Set.of(userRole)));
             user.setRole("USER");
             user.setIsActive(true);

@@ -14,6 +14,7 @@ import com.obhl.gateway.service.AuthService;
 import com.obhl.gateway.service.GuessLimiter;
 import com.obhl.gateway.service.LeagueScopeResolver;
 import com.obhl.gateway.service.MembershipService;
+import com.obhl.gateway.service.SharedPassword;
 import com.obhl.gateway.service.UserManagementService;
 import com.obhl.gateway.util.JwtUtil;
 
@@ -90,6 +91,16 @@ class SignInLimitTest {
     void theRightPasswordStillSignsIn() throws Exception {
         doReturn(new AuthDto.LoginResponse()).when(auth).login(any());
         for (int i = 0; i < 100; i++) signIn("casey", "203.0.113.9").andExpect(status().isOk());
+    }
+
+    @Test
+    void theOldSharedPasswordPointsEverybodyToForgotPassword() throws Exception {
+        doReturn(new AuthDto.LoginResponse()).when(auth).login(any());
+        for (String name : List.of("casey", "nobody"))
+            send("/login", "{\"usernameOrEmail\":\"" + name + "\",\"password\":\"Welcome1!\"}", "203.0.113.9")
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.error").value(SharedPassword.CANNOT_SIGN_IN));
+        verify(auth, never()).login(any());
     }
 
     @Test

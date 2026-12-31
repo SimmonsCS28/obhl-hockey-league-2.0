@@ -207,6 +207,8 @@ check('the night off', one(f"SELECT count(*) FROM goalie_availability WHERE user
 check('the profile', one(f"SELECT json_build_array(hometown,email_lower,user_id) FROM player_profiles WHERE person_id={keep}"), ['Oldtown', 'pat.new@example.test', u])
 check('the kept sign-in works', login('pat.new@example.test')[0], 200)
 check('the other does not', login('pat.old@example.test')[0], lambda s: s in (400, 401, 403))
+check('and an admin cannot turn it back on', (call('POST', f"/api/v1/users/{U['pat.old@example.test']}/reactivate", admin)[0],
+      [u['email'] for u in call('GET', '/api/v1/users?everyone=true', admin)[1] if u['email'].endswith('.invalid')]), (404, []))
 check('the old address leads to them', owner('pat.old@example.test'), keep)
 check('and cannot start a second account', call('POST', '/api/v1/users', admin, {'username': 'pat2', 'email': 'pat.old@example.test',
       'password': 'Example!12', 'firstName': 'Pat', 'lastName': 'Splitter', 'roles': ['USER']}), refusal('already has an account'))
@@ -246,7 +248,11 @@ check('two different people', call('POST', '/api/v1/people/not-same', admin, {'o
 check('nobody is left to ask about', pairs(), {})
 status, made = call('POST', '/api/v1/users/generate', admin)
 check('now everybody gets one', (status, {'lee.now@example.test', 'tim.one@example.test', 'tim.two@example.test'} <= {m['email'] for m in made}, len(made)), (201, True, len(ready) + 1))
-check('it works', login('tim.two@example.test', 'Welcome1!')[0], 200)
+# They have no first password. An admin gives them one here; Forgot Password would email them a link.
+check('nobody can guess the first password', login('tim.two@example.test', 'Welcome1!')[0], 401)
+check('an admin sets one', call('PUT', f"/api/v1/users/{user('tim.two@example.test')}", admin, {'newPassword': 'LocalHockey!26'})[0], 200)
+status, body = login('tim.two@example.test')
+check('it works, and asks for their own', (status, (body or {}).get('mustChangePassword')), (200, True))
 check('and there is nothing left to make', call('GET', '/api/v1/users/generate-preview', admin), (200, {'toCreate': [], 'maybeSame': []}))
 
 print('A goalie file')

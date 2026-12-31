@@ -213,7 +213,7 @@
     transition: background .15s, opacity .15s;
 }
 
-.save-roles-btn:hover { background: var(--obi-accent-hover); }
+.save-roles-btn:hover { filter: brightness(1.08); }
 .save-roles-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ── Empty state ───────────────────────────────────────── */

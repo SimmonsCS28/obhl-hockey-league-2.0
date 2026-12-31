@@ -493,6 +493,10 @@ const api = {
         return request(`/users/${id}`, { method: 'DELETE' });
     },
 
+    async reactivateUser(id) {
+        return request(`/users/${id}/reactivate`, { method: 'POST' });
+    },
+
     // User Role Management
     async getUserRoles(userId) {
         return request(`/users/${userId}/roles`);

@@ -1,16 +1,8 @@
 import { useEffect, useImperativeHandle, useState } from 'react';
 import { useSeason } from '../contexts/SeasonContext';
 import { request, getTeams } from '../services/api';
+import { LEAGUE_ROLES } from '../utils/accountRoles';
 
-const LEAGUE_ROLES = [
-    ['LEAGUE_ADMIN', 'League admin (commissioner)'],
-    ['SCOREKEEPER', 'Scorekeeper'],
-    ['REF', 'Referee'],
-    ['GOALIE', 'Goalie'],
-    ['SCOREKEEPER_COORDINATOR', 'Scorekeeper coordinator'],
-    ['REF_COORDINATOR', 'Referee coordinator'],
-    ['GOALIE_COORDINATOR', 'Goalie coordinator']
-];
 const SEASON_ROLES = [['PLAYER', 'Player'], ['GM', 'GM'], ...LEAGUE_ROLES.slice(1)];
 const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 const flip = (list, value) => (list.includes(value) ? list.filter(x => x !== value) : [...list, value]);

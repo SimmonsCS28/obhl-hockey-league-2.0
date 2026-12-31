@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.obhl.gateway.dto.AuthDto;
 import com.obhl.gateway.service.AuthService;
 import com.obhl.gateway.service.GuessLimiter;
+import com.obhl.gateway.service.SharedPassword;
 import com.obhl.gateway.service.TooManyTries;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,6 +29,10 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody AuthDto.LoginRequest request, HttpServletRequest http) {
+        // The same answer for every name, so it doesn't say who has an account or never changed it.
+        if (SharedPassword.is(request.getPassword())) {
+            return ResponseEntity.status(401).body(java.util.Map.of("error", SharedPassword.CANNOT_SIGN_IN));
+        }
         try {
             AuthDto.LoginResponse response = guesses.signIn(
                     request.getUsernameOrEmail(), http, () -> authService.login(request));

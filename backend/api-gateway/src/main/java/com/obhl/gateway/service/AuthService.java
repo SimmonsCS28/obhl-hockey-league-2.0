@@ -133,6 +133,7 @@ public class AuthService {
         if (request.getNewPassword() == null || request.getNewPassword().length() < 8) {
             throw new RuntimeException("New password must be at least 8 characters");
         }
+        SharedPassword.refuse(request.getNewPassword());
 
         // Update password and clear must_change_password flag
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
@@ -199,6 +200,7 @@ public class AuthService {
             if (request.getNewPassword().length() < 8) {
                 throw new RuntimeException("New password must be at least 8 characters");
             }
+            SharedPassword.refuse(request.getNewPassword());
             user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         }
 

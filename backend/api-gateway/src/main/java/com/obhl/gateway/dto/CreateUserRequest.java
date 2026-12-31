@@ -30,6 +30,9 @@ public class CreateUserRequest {
     @ToString.Exclude
     private String password;
 
+    /** An admin gave them a first password, and wants them to choose their own when they sign in. */
+    private Boolean mustChangePassword;
+
     private Long teamId; // Optional, for GM role
 
     private String securityQuestion;
