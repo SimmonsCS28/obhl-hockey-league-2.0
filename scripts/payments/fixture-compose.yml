@@ -1,0 +1,4 @@
+# Test harness only. The gateway test runs on the host, with a loopback HTTP provider double.
+services:
+  postgres:
+    ports: ["127.0.0.1:18342:5432"]

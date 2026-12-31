@@ -35,6 +35,7 @@ import RulesPage from './components/public/RulesPage';
 import PrivacyPage from './components/public/PrivacyPage';
 import { AuthProvider } from './contexts/AuthContext';
 import { SeasonProvider } from './contexts/SeasonContext';
+import Payments from './pages/Payments';
 import ChangePassword from './pages/ChangePassword';
 import AccountSettings from './pages/AccountSettings';
 import CoordinatorDashboard from './components/coordinator/CoordinatorDashboard';
@@ -112,6 +113,10 @@ const router = createBrowserRouter([
 
       // Unified Dashboard (any authenticated user) — rendered within the public chrome
       { path: "dashboard", element: <ProtectedRoute><Dashboard /></ProtectedRoute> },
+
+      ...(import.meta.env.VITE_PAYMENT_DEMO === 'true' ? [
+        { path: "account/payments", element: <ProtectedRoute><Payments /></ProtectedRoute> }
+      ] : []),
 
       // Account Settings (any authenticated user) — rendered within the public chrome
       { path: "account", element: <ProtectedRoute><AccountSettings /></ProtectedRoute> }

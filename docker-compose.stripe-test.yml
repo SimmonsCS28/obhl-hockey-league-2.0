@@ -1,0 +1,7 @@
+# Explicit overlay only. Use a separate project and volume as described in docs/stripe-test.md.
+services:
+  gateway:
+    environment:
+      OBHL_PAYMENTS_MODE: stripe-test
+      STRIPE_TEST_SECRET_KEY: ${STRIPE_TEST_SECRET_KEY:?supply an approved sandbox key}
+      PAYMENTS_SIGNING_SECRET: ${STRIPE_TEST_WEBHOOK_SECRET:?supply the sandbox endpoint signing secret}
