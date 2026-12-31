@@ -43,19 +43,20 @@ function getMonthName(dateStr) {
     return MONTHS[mondayOf(dateStr).getMonth()];
 }
 
-// Full calendar-week span, e.g. "Jun 30 – Jul 6" (v4 design).
-function formatRange(start) {
+// Full calendar-week span, e.g. "Jun 30 – Jul 6" (v4 design). A week of games spread over two
+// weekends runs to the end of the second one.
+function formatRange(start, end) {
     const monday = mondayOf(start);
-    const sunday = sundayOf(start);
+    const sunday = sundayOf(end);
     const sm = MONTHS_SHORT[monday.getMonth()];
     return monday.getMonth() === sunday.getMonth()
         ? `${sm} ${monday.getDate()} – ${sunday.getDate()}`
         : `${sm} ${monday.getDate()} – ${MONTHS_SHORT[sunday.getMonth()]} ${sunday.getDate()}`;
 }
 
-function isCurrentWeek(start) {
+function isCurrentWeek(start, end) {
     const monday = mondayOf(start);
-    const sunday = sundayOf(start);
+    const sunday = sundayOf(end);
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     return today >= monday && today <= sunday;
@@ -286,7 +287,7 @@ const GoalieAvailability = () => {
                                 const isUnavail = w.status === 'UNAVAILABLE';
                                 const isPartial = w.status === 'PARTIAL';
                                 const mod = isAvail ? 'avail' : isUnavail ? 'unavail' : isPartial ? 'partial' : 'unset';
-                                const thisWeek = isCurrentWeek(w.startDate);
+                                const thisWeek = isCurrentWeek(w.startDate, w.endDate);
                                 const isPending = pending.has(w.week);
                                 // Games on more than one night: each night gets its own toggles.
                                 const split = (w.nights || []).length > 1;
@@ -305,7 +306,7 @@ const GoalieAvailability = () => {
                                                     {isAvail ? 'Available' : isUnavail ? 'Out' : isPartial ? 'Some Nights' : 'Not Set'}
                                                 </span>
                                             </div>
-                                            <div className="ga-row-range">{formatRange(w.startDate)}</div>
+                                            <div className="ga-row-range">{formatRange(w.startDate, w.endDate)}</div>
                                             <div className="ga-row-games">
                                                 {w.gamesCount} {w.gamesCount === 1 ? 'game' : 'games'} scheduled
                                                 {split && ` across ${w.nights.length} nights`}

@@ -85,11 +85,11 @@ export const HOW_TO_TOPICS = [
         open: 'Open Schedule',
         before: [
             'Finish your draft first, so your teams are in place. You need an even number of teams.',
-            'Put the rink’s ice times in a CSV file with four columns: Week, Date, Rink and Time. The rink is Tubbs or Cardinal.',
+            'Have the Excel file with your ice times from the rink. You don’t need to change anything in it.',
         ],
         steps: [
             { name: 'Pick your season', text: ['Check that your own league’s season is picked. If it isn’t, choose it from the list.'] },
-            { name: 'Add the ice times', text: ['Drop your file in the box. If you’re not sure how to set it up, download the template and fill it in.', 'The last three weeks are kept for playoffs.'] },
+            { name: 'Add the ice times', text: ['Drop the rink’s file in the box. If you don’t have one, download the template and fill it in.', 'The site works out the weeks from the dates, and asks you about any it isn’t sure of. The last three weeks are kept for playoffs.'] },
             { name: 'Generate', text: ['Press “Generate Schedule”. The site sets every matchup, and shares out the early and late games.'] },
             { name: 'Check it', text: ['Nothing is saved yet. You can change a time, a rink or a team right in the list.', 'Playoff games say TBD for now. After the regular season, come back and press “Initialize Playoff Bracket” to fill them in.'] },
             { name: 'Save it', text: ['Press “Save Schedule”, confirm, and wait until it says “Saved”. Your games are on the public Schedule page right away.', 'Once it’s saved you can’t generate it again. You can still change single games or add weeks, then press “Save Changes”.'] },
