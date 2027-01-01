@@ -1198,6 +1198,13 @@ const api = {
     async saveLinkedAttendance(link, answer) {
         return request('/auth/attendance', { method: 'POST', body: JSON.stringify({ ...link, ...answer }) });
     },
+    // From "Stop these reminders" in one of them. `link` is the player and the link's own code.
+    async getReminders(link) {
+        return request(`/auth/attendance/reminders?${new URLSearchParams(link)}`);
+    },
+    async setReminders(link, on) {
+        return request('/auth/attendance/reminders', { method: 'PUT', body: JSON.stringify({ ...link, on }) });
+    },
     async getSuspensions(league) {
         return request(`/suspensions?league=${league}`);
     },

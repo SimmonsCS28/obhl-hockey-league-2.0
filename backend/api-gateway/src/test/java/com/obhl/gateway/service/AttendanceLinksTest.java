@@ -18,6 +18,20 @@ class AttendanceLinksTest {
     }
 
     @Test
+    void theCodeForRemindersWorksForNothingElse() {
+        AttendanceLinks links = at("https://league.test");
+        String page = links.reminders(3), code = page.substring(page.indexOf("code=") + 5);
+        assertTrue(page.startsWith("https://league.test/attendance/reminders?player=3&code="), page);
+        assertEquals("https://league.test/api/v1/auth/attendance/reminders?player=3&code=" + code, links.unsubscribe(3));
+        assertTrue(links.validForReminders(3, code));
+        String answer = links.answer(7, 3);
+        for (String wrong : new String[] {null, "", code + "x", answer.substring(answer.indexOf("code=") + 5)})
+            assertFalse(links.validForReminders(3, wrong), wrong);
+        assertFalse(links.validForReminders(4, code));
+        assertFalse(links.valid(7, 3, code));
+    }
+
+    @Test
     void aCopyOnSomeonesComputerSendsNothing() {
         for (String site : new String[] {"http://localhost:5173", "http://127.0.0.1:5173", "https://localhost", "http://[::1]:5173"})
             assertFalse(at(site).reachable(), site);

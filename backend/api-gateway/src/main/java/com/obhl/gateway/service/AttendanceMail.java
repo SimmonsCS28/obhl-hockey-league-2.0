@@ -14,12 +14,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 /** The wording of the attendance emails. A name or a rink is typed by people, so all of it is escaped. */
-record AttendanceMail(String to, String subject, String html, String replyTo) {
+record AttendanceMail(String to, String subject, String html, String replyTo, String unsubscribe) {
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
     private static final String FONT = "font-family:Arial,Helvetica,sans-serif;";
 
     /** To a player who has not answered. The button only opens the page: some mail programs open links by themselves. */
-    static AttendanceMail reminder(Roster roster, Row row, String link) {
+    static AttendanceMail reminder(Roster roster, Row row, String link, String stop, String unsubscribe) {
         Game game = roster.game();
         String team = htmlEscape(roster.club(row).name());
         String why =
@@ -39,8 +39,10 @@ record AttendanceMail(String to, String subject, String html, String replyTo) {
                                 + line("Nothing is saved until you tap Going or Out on that page. You can switch until the game starts.")
                                 + small("Button not working? Copy this into your browser:<br>" + htmlEscape(link))
                                 + small("You get one of these per game, and only when you haven't answered. "
-                                        + "Replies to this email don't count as an answer.")),
-                null);
+                                        + "Replies to this email don't count as an answer. "
+                                        + "<a href=\"" + htmlEscape(stop) + "\" style=\"color:#5b636b;\">Stop these reminders</a>")),
+                null,
+                unsubscribe);
     }
 
     /** To a GM whose player went Out in the last hours. A reply goes to the player. */
@@ -84,7 +86,8 @@ record AttendanceMail(String to, String subject, String html, String replyTo) {
                                 + (row.email() == null
                                         ? ""
                                         : line("Reply to this email to reach " + htmlEscape(name) + "."))),
-                row.email());
+                row.email(),
+                null);
     }
 
     private static String night(Game game) {

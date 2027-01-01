@@ -1,12 +1,14 @@
 package com.obhl.gateway.service;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 import com.sun.net.httpserver.HttpServer;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestTemplate;
 
@@ -18,7 +20,7 @@ import java.util.List;
 /** Against a stand-in for Resend on this computer. Nothing leaves it. */
 class EmailServiceVolunteerTest {
     private final List<String> bodies = new ArrayList<>();
-    private final EmailService email = new EmailService(new RestTemplate());
+    private final EmailService email = new EmailService(new RestTemplate(), mock(SesMail.class), mock(JdbcTemplate.class));
     private HttpServer resend;
     private int status = 200;
 

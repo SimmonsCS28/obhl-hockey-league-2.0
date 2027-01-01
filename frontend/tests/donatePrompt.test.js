@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { showsDonatePrompt } from '../src/utils/donatePrompt.js';
 
 test('the donate prompt stays off pages people open to do one thing', () => {
-    for (const page of ['/pay-confirm', '/pay-confirm/', '/shift-confirm', '/reset-password', '/attendance', '/privacy']) {
+    for (const page of ['/pay-confirm', '/pay-confirm/', '/shift-confirm', '/reset-password', '/attendance', '/attendance/reminders', '/privacy']) {
         assert.equal(showsDonatePrompt(page), false, page);
     }
 });

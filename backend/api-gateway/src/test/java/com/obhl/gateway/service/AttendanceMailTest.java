@@ -22,18 +22,20 @@ class AttendanceMailTest {
 
     @Test
     void theReminderSaysWhichGameAndWhereToAnswer() {
-        AttendanceMail mail = AttendanceMail.reminder(roster(0), row(3, null, null), "https://league.test/a?game=7&player=3");
+        AttendanceMail mail = AttendanceMail.reminder(roster(0), row(3, null, null), "https://league.test/a?game=7&player=3", "https://league.test/stop?a=1&b=2", "https://league.test/post");
         assertEquals("casey@league.test", mail.to());
         assertEquals("Are you playing Thursday, January 7?", mail.subject());
         contains(mail, "Hi Casey,", "8:15 PM", "Cardinal", "C League", "Otters vs Ice &amp; &lt;Fire&gt;",
-                "href=\"https://league.test/a?game=7&amp;player=3\"", "Nothing is saved until you tap");
+                "href=\"https://league.test/a?game=7&amp;player=3\"", "Nothing is saved until you tap",
+                "href=\"https://league.test/stop?a=1&amp;b=2\"");
         assertFalse(mail.html().contains("<Fire>"));
         assertNull(mail.replyTo());
+        assertEquals("https://league.test/post", mail.unsubscribe());
     }
 
     @Test
     void theReminderSaysWhenTheGameMoved() {
-        AttendanceMail mail = AttendanceMail.reminder(roster(0), row(3, null, LocalDate.of(2027, 1, 5)), "https://league.test/a");
+        AttendanceMail mail = AttendanceMail.reminder(roster(0), row(3, null, LocalDate.of(2027, 1, 5)), "https://league.test/a", "x", "y");
         contains(mail, "moved from Tuesday, January 5 to a new night");
     }
 
@@ -42,6 +44,7 @@ class AttendanceMailTest {
         AttendanceMail mail = AttendanceMail.lateOut(roster(5), row(3, "PLAYER", null), GM, "https://league.test/gm/team");
         assertEquals("riley@league.test", mail.to());
         assertEquals("casey@league.test", mail.replyTo());
+        assertNull(mail.unsubscribe());
         assertEquals("Casey Bell is out for Thursday, January 7 at 8:15 PM", mail.subject());
         contains(mail, "Hi Riley,", "<strong>Casey Bell</strong> said Out at 6:42 PM.",
                 "Ice &amp; &lt;Fire&gt;: 5 going. 2 more to reach 7.", "Reply to this email to reach Casey Bell.");
@@ -65,14 +68,14 @@ class AttendanceMailTest {
         List<Row> rows =
                 IntStream.range(0, going)
                         .mapToObj(i -> new Row(7, 20, 100 + i, null,
-                                new Skater(100 + i, "A", "B", i, "F", false, null, Reply.GOING, "PLAYER", TAPPED), null, null))
+                                new Skater(100 + i, "A", "B", i, "F", false, false, null, Reply.GOING, "PLAYER", TAPPED), null, null))
                         .toList();
         return new Roster(GAME, rows);
     }
 
     private static Row row(long player, String via, LocalDate movedFrom) {
         return new Row(7, 20, 50, "casey@league.test",
-                new Skater(player, "Casey", "Bell", 44, "F", true, null, via == null ? null : Reply.OUT, via, via == null ? null : TAPPED),
+                new Skater(player, "Casey", "Bell", 44, "F", true, false, null, via == null ? null : Reply.OUT, via, via == null ? null : TAPPED),
                 null, movedFrom);
     }
 }
