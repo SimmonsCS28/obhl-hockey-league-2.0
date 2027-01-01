@@ -158,3 +158,4 @@ a.attendance-club:hover { color: #fff; text-decoration: underline; text-underlin
 .attendance-page-more .attendance-icon { color: var(--obi-icy); }
 .attendance-page-more:focus-visible, .attendance-page-main:focus-visible { outline: 3px solid var(--obi-icy); outline-offset: 2px; }
 .attendance-page-main { display: grid; place-items: center; min-height: 56px; margin: 22px 0 14px; border-radius: 9px; background: var(--obi-accent); font-family: var(--obi-font-display); font-weight: 800; font-size: 20px; letter-spacing: 0.4px; text-decoration: none; color: #0b0c0f; }
+.attendance-reminders { width: 100%; min-height: 56px; margin: 22px 0 14px; }

@@ -1,5 +1,8 @@
 package com.obhl.gateway.service;
 
+import com.obhl.gateway.service.Mail.Outcome;
+
+import java.util.List;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -9,14 +12,15 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.HtmlUtils;
 
 /**
- * Sends transactional emails via the Resend API (https://resend.com).
- * Free tier covers this app's volume without needing an SMTP server.
+ * Sends the league's emails, through Resend (https://resend.com) or Amazon SES. Resend is used until
+ * app_settings holds mail_provider = 'ses'. See docs/email.md.
  */
 @Service
 public class EmailService {
@@ -24,6 +28,8 @@ public class EmailService {
     private static final Logger logger = LoggerFactory.getLogger(EmailService.class);
 
     private final RestTemplate restTemplate;
+    private final SesMail ses;
+    private final JdbcTemplate db;
 
     /** For mail nobody is waiting on. The shared one never gives up on a slow answer. */
     private final RestTemplate hurried;
@@ -46,8 +52,10 @@ public class EmailService {
     @Value("${resend.reply.email:}")
     private String defaultReplyTo;
 
-    public EmailService(RestTemplate restTemplate) {
+    public EmailService(RestTemplate restTemplate, SesMail ses, JdbcTemplate db) {
         this.restTemplate = restTemplate;
+        this.ses = ses;
+        this.db = db;
         SimpleClientHttpRequestFactory limits = new SimpleClientHttpRequestFactory();
         limits.setConnectTimeout(5_000);
         limits.setReadTimeout(15_000);
@@ -68,7 +76,7 @@ public class EmailService {
      * (usually because the first one expired): the subject says it's a new link and the body says any
      * earlier one is dead, so nobody goes back to the old email and hits "link expired" again.
      *
-     * @return true only if Resend accepted the message — a re-send has to know, see
+     * @return true only if the mail service took the message — a re-send has to know, see
      *         {@code CoordinatorService#resendConfirmation}.
      */
     public boolean sendShiftProposalEmail(String toEmail, String name, String roleLabel, String gameDescription,
@@ -128,7 +136,7 @@ public class EmailService {
      * To somebody who offered to help, once a commissioner or admin says yes. {@code role} is said in
      * plain words, such as "scorekeeper". Reply-To is whoever approved them.
      *
-     * @return true only if Resend accepted it, so the page can say when it didn't go out
+     * @return true only if the mail service took it, so the page can say when it didn't go out
      */
     public boolean sendVolunteerApprovedEmail(String toEmail, String name, String role, String league,
             String dashboardLink, String replyTo) {
@@ -152,7 +160,7 @@ public class EmailService {
      * as context so they can see who did draw the slots. A goalie who marked themselves unavailable
      * gets that reflected back instead of a line implying they were passed over.
      *
-     * @return whether Resend accepted the message. The caller counts these, and that count is what
+     * @return whether the mail service took the message. The caller counts these, and that count is what
      *         the coordinator sees — so it has to be deliveries, not attempts.
      */
     public boolean sendGoalieNoAssignmentEmail(String toEmail, String name, Integer week,
@@ -477,7 +485,7 @@ public class EmailService {
      * <p>{@code replyTo} must be the admin who finalized: the dispute copy tells the person to
      * reply with what is wrong, and that reply has to land with someone who can fix it.
      *
-     * @return whether the message was handed to Resend, so the caller can record it as sent
+     * @return whether the mail service took the message, so the caller can record it as sent
      */
     public boolean sendStaffPayConfirmEmail(String toEmail, String name, String roleLabel, String seasonName,
             int games, int soloGames, String totalFormatted, String gameRowsHtml,
@@ -631,10 +639,7 @@ public class EmailService {
                 + "Thanks,<br>Old Buzzard Hockey League</p>"
                 + "</div>";
 
-        java.util.List<Map<String, String>> attachments = java.util.List.of(Map.of(
-                "filename", filename,
-                "content", java.util.Base64.getEncoder().encodeToString(xlsx)));
-        return send(toEmail, subject, html, replyTo, attachments);
+        return send(toEmail, subject, html, replyTo, List.of(new Mail.Attachment(filename, xlsx)));
     }
 
     private boolean send(String toEmail, String subject, String html) {
@@ -647,28 +652,24 @@ public class EmailService {
      * message and reach a person — without it, "reply to this email" is a lie, because the reply
      * lands on an unmonitored mailbox.
      *
-     * @return true only if the message was handed to Resend successfully. Most callers ignore this —
-     *         their email is best-effort — but the cancellation flow needs it, because "removed from
-     *         the game but never told" is a state the coordinator has to chase down by phone.
+     * @return true only if the mail service took the message. Most callers ignore this — their email
+     *         is best-effort — but the cancellation flow needs it, because "removed from the game but
+     *         never told" is a state the coordinator has to chase down by phone.
      */
     private boolean send(String toEmail, String subject, String html, String replyTo) {
-        return send(toEmail, subject, html, replyTo, null);
+        return send(toEmail, subject, html, replyTo, List.of());
     }
 
-    /**
-     * {@code attachments} is Resend's own shape — {@code [{filename, content}]} with the content
-     * base64-encoded — passed through as-is. Null for the ordinary messages.
-     */
-    private boolean send(String toEmail, String subject, String html, String replyTo,
-            java.util.List<Map<String, String>> attachments) {
-        if (!ready()) {
+    private boolean send(String toEmail, String subject, String html, String replyTo, List<Mail.Attachment> attachments) {
+        Mail mail = mail(toEmail, subject, html, replyTo, null, attachments);
+        if (bySes()) return ses.send("to " + toEmail, mail) == Outcome.SENT;
+        if (!hasKey()) {
             logger.warn("RESEND_API_KEY is not configured; skipping email send to {}", toEmail);
             return false;
         }
 
         try {
-            restTemplate.postForEntity(resendApiUrl,
-                    message(toEmail, subject, html, replyTo, attachments, null), String.class);
+            restTemplate.postForEntity(resendApiUrl, forResend(mail, null), String.class);
             return true;
         } catch (Exception e) {
             logger.error("Failed to send email to {}: {}", toEmail, e.getMessage());
@@ -676,34 +677,57 @@ public class EmailService {
         }
     }
 
-    /** Whether a mail key is set at all. Without one nothing is ever sent. */
+    /** Whether there is anything to send with. Without a key or SES nothing is ever sent. */
     public boolean ready() {
-        return resendApiKey != null && !resendApiKey.isBlank();
+        return bySes() || hasKey();
     }
 
     /**
-     * For mail that is tried again after a failure. Resend sends one email per key for 24 hours, so
-     * trying again is safe even when the first one went out and only its answer got lost.
-     *
-     * @return true once Resend has it, from this try or an earlier one
+     * Whether a second copy of the same {@link #sendOnce} email is dropped on the way. Resend does
+     * that for 24 hours. SES sends whatever it is given.
      */
-    public boolean sendOnce(String key, String toEmail, String subject, String html, String replyTo) {
+    boolean dropsRepeats() {
+        return !bySes();
+    }
+
+    /**
+     * For mail that is tried again after a failure, by its key. NOT_SENT is safe to try again. UNSURE
+     * only comes from SES and is not, because the first one may have gone out.
+     */
+    Outcome sendOnce(String key, String toEmail, String subject, String html, String replyTo, String unsubscribe) {
+        Mail mail = mail(toEmail, subject, html, replyTo, unsubscribe, List.of());
+        if (bySes()) return ses.send(key, mail);
         try {
-            hurried.postForEntity(resendApiUrl, message(toEmail, subject, html, replyTo, null, key), String.class);
-            return true;
+            hurried.postForEntity(resendApiUrl, forResend(mail, key), String.class);
+            return Outcome.SENT;
         } catch (HttpClientErrorException.Conflict e) {
             // The same key with other wording, such as a new headcount: the earlier one went out.
-            if (e.getResponseBodyAsString().contains("invalid_idempotent_request")) return true;
+            if (e.getResponseBodyAsString().contains("invalid_idempotent_request")) return Outcome.SENT;
             logger.error("Failed to send email {}: {}", key, e.getMessage());
-            return false;
+            return Outcome.NOT_SENT;
         } catch (Exception e) {
             logger.error("Failed to send email {}: {}", key, e.getMessage());
-            return false;
+            return Outcome.NOT_SENT;
         }
     }
 
-    private HttpEntity<Map<String, Object>> message(String toEmail, String subject, String html, String replyTo,
-            java.util.List<Map<String, String>> attachments, String key) {
+    /** Read every time, so changing the setting takes effect at once. Anything but ses is Resend. */
+    private boolean bySes() {
+        return db.queryForList("SELECT setting_value FROM app_settings WHERE setting_key='mail_provider'", String.class)
+                .contains("ses");
+    }
+
+    private boolean hasKey() {
+        return resendApiKey != null && !resendApiKey.isBlank();
+    }
+
+    private Mail mail(String toEmail, String subject, String html, String replyTo, String unsubscribe,
+            List<Mail.Attachment> attachments) {
+        String reply = (replyTo != null && !replyTo.isBlank()) ? replyTo : defaultReplyTo;
+        return new Mail(fromEmail, toEmail, subject, html, reply, unsubscribe, attachments);
+    }
+
+    private HttpEntity<Map<String, Object>> forResend(Mail mail, String key) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.setBearerAuth(resendApiKey);
@@ -711,18 +735,22 @@ public class EmailService {
             headers.set("Idempotency-Key", key);
         }
 
-        String reply = (replyTo != null && !replyTo.isBlank()) ? replyTo : defaultReplyTo;
-
         Map<String, Object> body = new java.util.HashMap<>();
-        body.put("from", fromEmail);
-        body.put("to", toEmail);
-        body.put("subject", subject);
-        body.put("html", html);
-        if (reply != null && !reply.isBlank()) {
-            body.put("reply_to", reply);
+        body.put("from", mail.from());
+        body.put("to", mail.to());
+        body.put("subject", mail.subject());
+        body.put("html", mail.html());
+        if (mail.hasReplyTo()) {
+            body.put("reply_to", mail.replyTo());
         }
-        if (attachments != null && !attachments.isEmpty()) {
-            body.put("attachments", attachments);
+        if (!mail.headers().isEmpty()) {
+            body.put("headers", mail.headers());
+        }
+        if (!mail.attachments().isEmpty()) {
+            body.put("attachments", mail.attachments().stream()
+                    .map(each -> Map.of("filename", each.filename(),
+                            "content", java.util.Base64.getEncoder().encodeToString(each.content())))
+                    .toList());
         }
         return new HttpEntity<>(body, headers);
     }

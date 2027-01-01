@@ -3,6 +3,7 @@ package com.obhl.gateway.service;
 import com.obhl.gateway.service.AttendanceService.Game;
 import com.obhl.gateway.service.AttendanceService.Roster;
 import com.obhl.gateway.service.AttendanceService.Row;
+import com.obhl.gateway.service.Mail.Outcome;
 import com.obhl.gateway.service.MembershipService.Manager;
 
 import org.slf4j.Logger;
@@ -172,25 +173,35 @@ SELECT * FROM attendance_emails WHERE status='PENDING' AND retry_at<=now() ORDER
                 continue;
             }
             // Counted before it is sent. If the site stops right after sending, it tries again later,
-            // and the key keeps a second copy from going out.
+            // and the key keeps a second copy from going out. Where nothing does that, it already counts
+            // as sent here: one reminder lost is better than the same one twice.
             int attempt = each.attempts() + 1;
             db.update(
                     "UPDATE attendance_emails SET attempts=?,retry_at=now()+?*interval '1 minute' WHERE id=?",
                     attempt,
                     RETRY[Math.min(attempt, RETRY.length) - 1],
                     each.id());
+            if (!email.dropsRepeats()) mark(each, "SENT");
             String key = "attendance/" + each.id() + "/" + each.createdAt().toEpochMilli();
-            if (!email.sendOnce(key, mail.to(), mail.subject(), mail.html(), mail.replyTo())) {
-                if (attempt > RETRY.length) {
-                    db.update("UPDATE attendance_emails SET status='FAILED' WHERE id=?", each.id());
-                    log.error("Gave up on attendance email {} after {} tries", each.id(), attempt);
-                }
+            Outcome outcome =
+                    email.sendOnce(key, mail.to(), mail.subject(), mail.html(), mail.replyTo(), mail.unsubscribe());
+            if (outcome == Outcome.NOT_SENT) {
+                boolean last = attempt > RETRY.length;
+                mark(each, last ? "FAILED" : "PENDING");
+                if (last) log.error("Gave up on attendance email {} after {} tries", each.id(), attempt);
                 return;
             }
-            db.update(
-                    "UPDATE attendance_emails SET status='SENT',sent_at=now() WHERE id=?", each.id());
-            if (!pause()) return;
+            mark(each, "SENT");
+            if (outcome == Outcome.UNSURE || !pause()) return;
         }
+    }
+
+    private void mark(Email each, String status) {
+        db.update(
+                "UPDATE attendance_emails SET status=?,sent_at=CASE WHEN ?='SENT' THEN now() END WHERE id=?",
+                status,
+                status,
+                each.id());
     }
 
     /** What to send, from how things stand now, or null when it no longer applies. */
@@ -213,7 +224,12 @@ SELECT * FROM attendance_emails WHERE status='PENDING' AND retry_at<=now() ORDER
                             && AttendanceRules.needsReminder(row.skater())
                             && AttendanceRules.reminding(startsAt, remindFrom, now);
             return due
-                    ? AttendanceMail.reminder(roster, row, links.answer(each.gameId(), what.about()))
+                    ? AttendanceMail.reminder(
+                            roster,
+                            row,
+                            links.answer(each.gameId(), what.about()),
+                            links.reminders(what.about()),
+                            links.unsubscribe(what.about()))
                     : null;
         }
         // The answer it is about still has to stand. A BACK_IN was only written after a LATE_OUT went out.

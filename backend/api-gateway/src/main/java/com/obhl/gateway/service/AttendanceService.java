@@ -76,6 +76,7 @@ public class AttendanceService {
             Integer jerseyNumber,
             String position,
             boolean hasEmail,
+            boolean remindersOff,
             Suspension suspension,
             Reply reply,
             String answeredVia,
@@ -208,7 +209,8 @@ LEFT JOIN teams h ON h.id=g.home_team_id LEFT JOIN teams a ON a.id=g.away_team_i
             """
 SELECT g.id AS game_id,g.game_date,r.team_id,r.id,r.first_name,r.last_name,r.jersey_number,r.position,
        a.reply,a.game_night,a.answered_via,a.updated_at,r.person_id,by.id AS answered_by_person,
-       CASE WHEN p.email_lower NOT LIKE '%@obhl.invalid' THEN p.email_lower END AS email,sits.*
+       CASE WHEN p.email_lower NOT LIKE '%@obhl.invalid' THEN p.email_lower END AS email,
+       no.email_lower IS NOT NULL AS reminders_off,sits.*
 FROM games g JOIN seasons s ON s.id=g.season_id JOIN players r ON r.season_id=g.season_id AND r.team_id IN (g.home_team_id,g.away_team_id)
      AND r.is_active AND r.position IS DISTINCT FROM 'G'
 JOIN league_memberships m ON m.person_id=r.person_id AND m.season_id=r.season_id AND m.status='active'
@@ -216,6 +218,7 @@ JOIN membership_teams t ON t.membership_id=m.id AND t.team_id=r.team_id AND t.as
 JOIN people p ON p.id=r.person_id
 LEFT JOIN game_attendance a ON a.game_id=g.id AND a.team_id=r.team_id AND a.player_id=r.id
 LEFT JOIN people by ON by.user_id=a.answered_by
+LEFT JOIN attendance_reminders_off no ON no.email_lower=p.email_lower
 """
                     + SuspensionService.COVERING
                     + """
@@ -414,6 +417,39 @@ ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,upd
         require(answer);
         linked(gameId, playerId);
         return linked(save(null, gameId, null, playerId, answer, "EMAIL"), playerId);
+    }
+
+    /** Whether this skater's address gets reminders. Callers must already have checked the link. */
+    @Transactional(readOnly = true)
+    public boolean reminders(long playerId) {
+        return db
+                .queryForList(
+                        """
+SELECT NOT EXISTS (SELECT FROM attendance_reminders_off o WHERE o.email_lower=p.email_lower)
+FROM players r JOIN people p ON p.id=r.person_id WHERE r.id=?
+""",
+                        Boolean.class,
+                        playerId)
+                .stream()
+                .findFirst()
+                .orElseThrow(AttendanceService::brokenLink);
+    }
+
+    /** For every league and season, until the same link turns them on again. */
+    @Transactional
+    public boolean turnReminders(long playerId, boolean on) {
+        reminders(playerId); // Refuses a skater who is gone.
+        db.update(
+                on
+                        ? """
+DELETE FROM attendance_reminders_off WHERE email_lower=(SELECT p.email_lower FROM players r JOIN people p ON p.id=r.person_id WHERE r.id=?)
+"""
+                        : """
+INSERT INTO attendance_reminders_off(email_lower) SELECT p.email_lower FROM players r JOIN people p ON p.id=r.person_id
+WHERE r.id=? AND p.email_lower IS NOT NULL ON CONFLICT DO NOTHING
+""",
+                playerId);
+        return reminders(playerId);
     }
 
     private Linked linked(Game game, long playerId) {
@@ -625,6 +661,7 @@ ON CONFLICT (game_id,team_id,player_id) DO UPDATE SET reply=EXCLUDED.reply,game_
                         rs.getObject("jersey_number", Integer.class),
                         rs.getString("position"),
                         email != null,
+                        rs.getBoolean("reminders_off"),
                         suspension,
                         reply,
                         reply == null ? null : rs.getString("answered_via"),

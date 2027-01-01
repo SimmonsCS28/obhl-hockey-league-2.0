@@ -7,7 +7,7 @@ fails partway. A run that is killed leaves only its own rows, and the next run r
 
 The emails are caught here instead of being sent. For that, start the gateway with these settings:
     RESEND_API_KEY=not-a-real-key  RESEND_API_URL=http://127.0.0.1:18025/emails  FRONTEND_URL=http://obhl.test
-    ATTENDANCE_EMAIL_EVERY=PT1S  ATTENDANCE_EMAIL_REMIND_FROM=00:00
+    SES_STAND_IN=http://127.0.0.1:18025  ATTENDANCE_EMAIL_EVERY=PT1S  ATTENDANCE_EMAIL_REMIND_FROM=00:00
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -34,7 +34,7 @@ shared = None
 SESSION = 'attendance-check'
 DOMAIN = '@attendance-check.test'
 LEAGUES = "('ATT1','ATT2')"
-SWITCHES = "('attendance_league_ATT1','attendance_league_ATT2','attendance_emails_ATT1','attendance_emails_ATT2')"
+SWITCHES = "('attendance_league_ATT1','attendance_league_ATT2','attendance_emails_ATT1','attendance_emails_ATT2','mail_provider')"
 SEASONS = f"(SELECT s.id FROM seasons s JOIN calendar_sessions c ON c.id=s.session_id WHERE c.code LIKE '{SESSION}%')"
 MEMBERS = f'(SELECT id FROM league_memberships WHERE season_id IN {SEASONS})'
 ACCOUNTS = f"(SELECT id FROM users WHERE email LIKE '%{DOMAIN}')"
@@ -81,6 +81,7 @@ BEGIN;
 UPDATE people SET email_lower=id||'{DOMAIN}' WHERE email_lower IS NULL
     AND id IN (SELECT person_id FROM players WHERE season_id IN {SEASONS});
 DELETE FROM app_settings WHERE setting_key IN {SWITCHES};
+DELETE FROM attendance_reminders_off WHERE email_lower LIKE '%{DOMAIN}';
 DELETE FROM games WHERE season_id IN {SEASONS};
 DELETE FROM players WHERE season_id IN {SEASONS};
 DELETE FROM teams WHERE season_id IN {SEASONS};
@@ -472,21 +473,26 @@ def check_long_suspensions(x):
 
 
 class Mailbox:
-    """Stands in for Resend: keeps what the gateway sends, one per key, and refuses when told to."""
+    """Stands in for Resend and for SES: keeps what the gateway sends, and refuses or hangs up when told to.
+    Resend gets one per key. SES has no keys and takes every copy."""
 
     def __init__(self):
         box = self
-        self.mails, self.keys, self.tries, self.refuse = [], set(), [], False
+        self.mails, self.keys, self.tries, self.refuse, self.hang_up = [], set(), [], False, False
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 mail = json.loads(self.body())
-                key = self.headers['Idempotency-Key']
+                ses = self.path == '/v2/email/outbound-emails'
+                assert ses or self.path == '/emails', self.path
+                key = len(box.tries) if ses else self.headers['Idempotency-Key']
                 box.tries.append(key)
-                if not box.refuse and key not in box.keys:
+                if not box.refuse and (ses or key not in box.keys):
                     box.keys.add(key)
-                    box.mails.append(SimpleNamespace(to=mail['to'].split('@')[0], subject=mail['subject'], html=mail['html'],
-                                                     reply_to=(mail.get('reply_to') or '').split('@')[0]))
+                    box.mails.append(box.from_ses(mail) if ses else box.from_resend(mail))
+                if box.hang_up:
+                    self.close_connection = True
+                    return
                 body = b'{}'
                 self.send_response(500 if box.refuse else 200)
                 self.send_header('Content-Length', str(len(body)))
@@ -508,6 +514,19 @@ class Mailbox:
 
         self.server = ThreadingHTTPServer(('127.0.0.1', 18025), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @staticmethod
+    def from_resend(mail):
+        return SimpleNamespace(by='Resend', to=mail['to'].split('@')[0], subject=mail['subject'], html=mail['html'],
+                               reply_to=(mail.get('reply_to') or '').split('@')[0], headers=mail.get('headers', {}))
+
+    @staticmethod
+    def from_ses(mail):
+        simple = mail['Content']['Simple']
+        assert simple['Body']['Text']['Data']
+        return SimpleNamespace(by='SES', to=mail['Destination']['ToAddresses'][0].split('@')[0], subject=simple['Subject']['Data'],
+                               html=simple['Body']['Html']['Data'], reply_to=(mail.get('ReplyToAddresses') or [''])[0].split('@')[0],
+                               headers={each['Name']: each['Value'] for each in simple.get('Headers', [])})
 
     def take(self, count=0):
         """Wait for this many, then through another round of the job to see that no more come."""
@@ -646,6 +665,91 @@ def check_link(x):
     move(x, 0, '00:00')
     assert page()['game']['open'] is False, 'Until the night is over it says that answers are closed'
     answer('OUT', night(x.game), 409)
+
+
+def check_opt_out(x):
+    """Anyone can stop their reminders from the email itself, in every league, and turn them on again."""
+    four, rival = x.players['ATT1 four'], x.players['ATT1 rival']
+    page = urlparse(x.reminder.html.split('Stop these reminders')[0].split('href="')[-1].split('"')[0].replace('&amp;', '&'))
+    assert (page.netloc, page.path) == ('obhl.test', '/attendance/reminders')
+    link = {key: value[0] for key, value in parse_qs(page.query).items()}
+    button = urlparse(x.reminder.headers['List-Unsubscribe'].strip('<>'))
+    assert x.reminder.headers['List-Unsubscribe-Post'] == 'List-Unsubscribe=One-Click' and button.query == page.query
+    assert link['player'] == str(four)
+    here = f'/auth/attendance/reminders?{page.query}'
+
+    def due():
+        sql(f'DELETE FROM attendance_emails WHERE game_id={x.game}; DELETE FROM game_attendance WHERE game_id={x.game}')
+
+    def off():
+        return listed(expect(x.ours, x.manager), four)['remindersOff']
+
+    move(x, 1, '19:00')
+    for other in ({'player': rival}, {'code': ''}, {'code': link['code'][:-1]}):
+        q = {**link, **other}
+        expect(f"/auth/attendance/reminders?player={q['player']}&code={q['code']}", status=404)
+        expect('/auth/attendance/reminders', None, 'PUT', {**q, 'on': False}, 404)
+    # Opening the page changes nothing. The mail program's own button and the one on the page both do.
+    assert expect(here)['on'] is True and off() is False
+    assert button.path.removeprefix('/api/v1') + '?' + button.query == here
+    assert expect(here, None, 'POST')['on'] is False and off() is True
+    assert expect(here, None, 'POST')['on'] is False, 'Twice does no harm'
+    everyone = {'skater', 'manager', 'three', 'five', 'six', 'seven', 'eight', 'rival', 'away'}
+    due()
+    emails(x, True)
+    assert {m.to for m in x.mail.take(9)} == everyone
+    assert expect('/auth/attendance/reminders', None, 'PUT', {**link, 'on': True})['on'] is True and off() is False
+    assert [m.to for m in x.mail.take(1)] == ['four']
+    # Turned off while the email was waiting to be tried again.
+    x.mail.refuse = True
+    sql(f"UPDATE attendance_emails SET game_night=game_night-7 WHERE game_id={x.game} AND about_player_id={four}")
+    until(lambda: state(x, four), 'PENDING 1')
+    expect('/auth/attendance/reminders', None, 'PUT', {**link, 'on': False})
+    x.mail.refuse = False
+    again(x)
+    until(lambda: state(x, four), 'SKIPPED 1')
+    x.mail.take(0)
+    expect('/auth/attendance/reminders', None, 'PUT', {**link, 'on': True})
+    assert [m.to for m in x.mail.take(1)] == ['four']
+    emails(x, False)
+
+
+def check_ses(x):
+    """Through SES, which drops no repeats, nobody gets the same email twice, and an outage still loses none."""
+    four = x.players['ATT1 four']
+
+    def due():
+        sql(f"UPDATE attendance_emails SET game_night=game_night-7 WHERE game_id={x.game} AND about_player_id={four}")
+
+    sql(f'DELETE FROM attendance_emails WHERE game_id={x.game}; DELETE FROM game_attendance WHERE game_id={x.game}')
+    sql("INSERT INTO app_settings(setting_key,setting_value) VALUES('mail_provider','ses')")
+    emails(x, True)
+    sent = x.mail.take(10)
+    assert {m.by for m in sent} == {'SES'} and all('List-Unsubscribe' in m.headers for m in sent)
+    assert sql(f"SELECT count(*) FROM attendance_emails WHERE game_id={x.game} AND status='SENT' AND sent_at IS NOT NULL") == '10'
+    # SES is down. It is tried again later, as with Resend.
+    x.mail.refuse, x.mail.tries = True, []
+    due()
+    until(lambda: state(x, four), 'PENDING 1')
+    x.mail.take(0)
+    assert len(x.mail.tries) == 1
+    x.mail.refuse = False
+    again(x)
+    assert [m.to for m in x.mail.take(1)] == ['four'] and state(x, four) == 'SENT 2'
+    # It went out, but the answer was lost. Nobody can tell, so it is not sent again.
+    x.mail.hang_up, x.mail.tries = True, []
+    due()
+    assert [m.to for m in x.mail.take(1)] == ['four']
+    x.mail.hang_up = False
+    again(x)
+    x.mail.take(0)
+    assert state(x, four) == 'SENT 1' and len(x.mail.tries) == 1
+    # Back to Resend, without a restart.
+    sql("UPDATE app_settings SET setting_value='resend' WHERE setting_key='mail_provider'")
+    due()
+    assert [m.by for m in x.mail.take(1)] == ['Resend']
+    emails(x, False)
+    sql("DELETE FROM app_settings WHERE setting_key='mail_provider'")
 
 
 def check_alerts(x):
@@ -802,7 +906,7 @@ def check_late(x):
 
 
 CHECKS = (check_switches, check_who, check_roster, check_moved, check_suspension, check_long_suspensions, check_email_switch,
-          check_reminders, check_link, check_alerts, check_season_over, check_race, check_taps, check_late)
+          check_reminders, check_link, check_opt_out, check_ses, check_alerts, check_season_over, check_race, check_taps, check_late)
 
 
 class Planned(Exception):

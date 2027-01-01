@@ -24,7 +24,7 @@ Cole accepted all four on 2026-12-18.
 4. **Which league goes first?**
    One league for its first two game nights, then the others. The league is picked at rollout; steps 1 to 3 do not depend on it.
 
-**To check before emails go live:** which Resend plan the league is on. [The free plan allows 100 emails a day](https://resend.com/docs/api-reference/rate-limit). Password resets and shift confirmations share that allowance, so one busy reminder day could block them.
+**To check before emails go live:** that the site sends through Amazon SES, see [email.md](../email.md). Resend's free plan allows 100 emails a day, shared with password resets and shift confirmations, so one busy reminder day could block those.
 
 ## Already decided
 

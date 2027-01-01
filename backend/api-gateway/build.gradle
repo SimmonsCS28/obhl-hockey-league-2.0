@@ -62,6 +62,13 @@ dependencies {
 	// Excel output for the staff pay workbook (same coordinate league-service uses to read spreadsheets)
 	implementation 'org.apache.poi:poi-ooxml:6.0.0'
 
+	// Amazon SES, for email. It brings two other HTTP clients along, which are left out.
+	implementation('software.amazon.awssdk:sesv2:2.61.10') {
+		exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+		exclude group: 'software.amazon.awssdk', module: 'apache-client'
+	}
+	implementation 'software.amazon.awssdk:apache5-client:2.61.10'
+
 	// JWT
 	implementation 'io.jsonwebtoken:jjwt-api:0.11.5'
 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.11.5'

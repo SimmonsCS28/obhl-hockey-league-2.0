@@ -120,6 +120,7 @@ class AttendanceRulesTest {
         assertFalse(AttendanceRules.needsReminder(skater(GOING, START, null)));
         assertFalse(AttendanceRules.needsReminder(skater(OUT, START, null)));
         assertFalse(AttendanceRules.needsReminder(skater(null, null, SUSPENDED)));
+        assertFalse(AttendanceRules.needsReminder(new Skater(3, "Casey", "Bell", 44, "F", true, true, null, null, null, null)), "Turned off");
     }
 
     @Test
@@ -154,7 +155,7 @@ class AttendanceRulesTest {
     }
 
     private static Skater skater(AttendanceService.Reply reply, Instant answeredAt, Suspension suspension) {
-        return new Skater(3, "Casey", "Bell", 44, "F", true, suspension, reply, "PLAYER", answeredAt);
+        return new Skater(3, "Casey", "Bell", 44, "F", true, false, suspension, reply, "PLAYER", answeredAt);
     }
 
     /** The game is on Saturday. */

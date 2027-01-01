@@ -177,14 +177,14 @@ function Skater({ skater, me, locked, emails, night, open, justNow, landing, sav
     const { suspension, reply, answeredVia } = skater;
     const tag = justNow ? 'Just now' : suspension ? suspensionTag(suspension) : reply ? VIA[answeredVia] : locked ? '' : 'Answer';
     const position = positionText(skater.position);
-    // The reminder can't reach them, so asking is up to the GM.
-    const unreachable = emails && !locked && !reply && !skater.hasEmail;
+    // No reminder goes to them, so asking is up to the GM.
+    const unasked = emails && !locked && !reply && (!skater.hasEmail ? 'No email on file' : skater.remindersOff && 'Reminders turned off');
     const row = <>
         <span className="attendance-number">{skater.jerseyNumber ?? '–'}</span>
         <span className="attendance-who">
             <span className="attendance-name">{fullName(skater)}{me && ' (you)'}</span>
             <span className="attendance-detail">
-                {suspension ? `${reasonText(suspension.reason)}, ${shortNight(suspension.night)}${reply === 'OUT' ? ' · Said Out' : ''}` : [position, unreachable && 'No email on file'].filter(Boolean).join(' · ')}
+                {suspension ? `${reasonText(suspension.reason)}, ${shortNight(suspension.night)}${reply === 'OUT' ? ' · Said Out' : ''}` : [position, unasked].filter(Boolean).join(' · ')}
             </span>
         </span>
         <span className="attendance-tag">{tag}</span>

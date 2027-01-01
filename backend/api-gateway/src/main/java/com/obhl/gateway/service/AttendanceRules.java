@@ -60,9 +60,9 @@ final class AttendanceRules {
                 && !local.toLocalTime().isBefore(from);
     }
 
-    /** Someone suspended is not asked, because they cannot play. */
+    /** Someone suspended is not asked, because they cannot play. Nor is someone who turned reminders off. */
     static boolean needsReminder(AttendanceService.Skater skater) {
-        return skater.reply() == null && skater.suspension() == null;
+        return skater.reply() == null && skater.suspension() == null && !skater.remindersOff();
     }
 
     static boolean lastHours(Instant startsAt, Instant now) {
