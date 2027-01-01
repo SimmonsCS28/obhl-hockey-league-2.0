@@ -2,7 +2,6 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import './App.css';
 import AdminDashboard from './components/AdminDashboard';
 import AdminLayout from './components/AdminLayout';
-import GMLayout from './components/GMLayout';
 import LiveScoreEntry from './components/LiveScoreEntry';
 import ProtectedRoute from './components/ProtectedRoute';
 import DraftWatch from './components/admin/draft/DraftWatch';
@@ -20,9 +19,6 @@ import TournamentArchive from './components/tournament/TournamentArchive';
 import ScheduleManager from './components/ScheduleManager';
 import SchedulePage from './components/SchedulePage';
 import TeamDetails from './components/TeamDetails';
-import GMDashboard from './components/gm/GMDashboard';
-import GMSchedule from './components/gm/GMSchedule';
-import GMTeam from './components/gm/GMTeam';
 import GamePreview from './components/public/GamePreview';
 import GameRecap from './components/public/GameRecap';
 import Home from './components/public/Home';
@@ -120,20 +116,9 @@ const router = createBrowserRouter([
     ]
   },
 
-  // Protected GM Routes
-  {
-    path: "/gm",
-    element: (
-      <ProtectedRoute requiredRoles={['GM']}>
-        <GMLayout />
-      </ProtectedRoute>
-    ),
-    children: [
-      { index: true, element: <GMDashboard /> },
-      { path: "team", element: <GMTeam /> },
-      { path: "schedule", element: <GMSchedule /> }
-    ]
-  },
+  // Retired: the GM Portal. A GM's dashboard does all of it, and old emails and bookmarks still lead here.
+  { path: "/gm/team", element: <Navigate to="/dashboard#team" replace /> },
+  { path: "/gm/*", element: <Navigate to="/dashboard" replace /> },
 
   // Protected Referee Routes
   {

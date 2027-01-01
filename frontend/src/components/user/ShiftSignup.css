@@ -98,6 +98,7 @@
 
     .hamburger-menu {
         display: flex;
+        flex-shrink: 0;
     }
 
     .header-buttons {

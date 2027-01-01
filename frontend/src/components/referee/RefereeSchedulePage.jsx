@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import { fmtGameDate, fmtGameTime } from '../../utils/gameTime';
+import '../common/TeamBadge.css';
 import '../admin/StaffSchedule.css'; // Reuse styles
 
 function RefereeSchedulePage() {
