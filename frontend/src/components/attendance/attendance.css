@@ -89,7 +89,7 @@ a.attendance-club:hover { color: #fff; text-decoration: underline; text-underlin
 
 /* ── GM: Game day ── */
 .attendance-day { margin-bottom: 24px; scroll-margin-top: 80px; overflow: hidden; border: 1px solid var(--obi-card-border); border-radius: 16px; background: linear-gradient(160deg, var(--obi-bg-card), #10141a); font-family: var(--obi-font-body); font-size: 15px; line-height: 1.4; color: var(--obi-text); }
-.attendance-day-title { padding: 20px 20px 12px; }
+.attendance-day-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 20px 20px 12px; }
 .attendance-day-line { margin: 0; padding: 14px 20px; }
 .attendance-day-line--closed { border-bottom: 1px solid rgba(157, 185, 205, 0.14); background: rgba(157, 185, 205, 0.07); }
 .attendance-day-body--waiting { opacity: 0.45; pointer-events: none; }

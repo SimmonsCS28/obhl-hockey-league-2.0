@@ -1,0 +1,37 @@
+{
+  "seconds": 83,
+  "steps": [
+    {
+      "name": "Give your answer",
+      "at": 6.5
+    },
+    {
+      "name": "Email reminders",
+      "at": 19.3
+    },
+    {
+      "name": "See who’s playing",
+      "at": 28.5
+    },
+    {
+      "name": "Check your numbers",
+      "at": 40.8
+    },
+    {
+      "name": "Answer for a player",
+      "at": 50.5
+    },
+    {
+      "name": "Check suspensions",
+      "at": 58.1
+    },
+    {
+      "name": "Look ahead",
+      "at": 62.4
+    },
+    {
+      "name": "Catch late changes",
+      "at": 67
+    }
+  ]
+}
