@@ -32,6 +32,11 @@ class AttendanceLinksTest {
     }
 
     @Test
+    void aGmIsSentToTheirGameDayListInThatSeason() {
+        assertEquals("https://league.test/dashboard?season=48#game-day", at("https://league.test").gameDay(48));
+    }
+
+    @Test
     void aCopyOnSomeonesComputerSendsNothing() {
         for (String site : new String[] {"http://localhost:5173", "http://127.0.0.1:5173", "https://localhost", "http://[::1]:5173"})
             assertFalse(at(site).reachable(), site);

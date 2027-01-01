@@ -236,14 +236,15 @@ SELECT * FROM attendance_emails WHERE status='PENDING' AND retry_at<=now() ORDER
         if (!what.answeredAt().equals(row.skater().answeredAt())
                 || AttendanceRules.alert(row.skater(), Kind.LATE_OUT, startsAt, now) != what.kind())
             return null;
+        String gameDay = links.gameDay(roster.game().seasonId());
         return memberships.managers(row.teamId()).stream()
                 .filter(manager -> manager.personId() == what.to())
                 .findFirst()
                 .map(
                         manager ->
                                 what.kind() == Kind.LATE_OUT
-                                        ? AttendanceMail.lateOut(roster, row, manager, links.gameDay())
-                                        : AttendanceMail.backIn(roster, row, manager, links.gameDay()))
+                                        ? AttendanceMail.lateOut(roster, row, manager, gameDay)
+                                        : AttendanceMail.backIn(roster, row, manager, gameDay))
                 .orElse(null);
     }
 

@@ -41,8 +41,9 @@ public class AttendanceLinks {
         return site + "/api/v1/auth/attendance/reminders" + reminderQuery(playerId);
     }
 
-    public String gameDay() {
-        return site + "/gm/team";
+    /** The Game day list on a GM's dashboard. It names the season, as they may play in another league too. */
+    public String gameDay(long seasonId) {
+        return site + "/dashboard?season=" + seasonId + "#game-day";
     }
 
     public boolean valid(long gameId, long playerId, String code) {

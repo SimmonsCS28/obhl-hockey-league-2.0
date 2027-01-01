@@ -1,8 +1,12 @@
-import { Navigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 
 const ProtectedRoute = ({ children, requiredRole, requiredRoles = [], orCommissioner = false }) => {
     const { user, loading, hasAnyRole } = useAuth();
+    const { pathname, search, hash } = useLocation();
+    const [wasSignedIn, setWasSignedIn] = useState(false);
+    if (user && !wasSignedIn) setWasSignedIn(true);
 
     if (loading) {
         return (
@@ -18,7 +22,10 @@ const ProtectedRoute = ({ children, requiredRole, requiredRoles = [], orCommissi
     }
 
     if (!user) {
-        return <Navigate to="/" replace />;
+        // Someone who followed a link here signs in first and then gets the page they asked for.
+        // Someone who just signed out is not asked to sign in again.
+        return <Navigate to="/" replace
+            state={wasSignedIn ? undefined : { openLogin: true, returnTo: pathname + search + hash }} />;
     }
 
     // Secondary check: if user must change password, redirect them
