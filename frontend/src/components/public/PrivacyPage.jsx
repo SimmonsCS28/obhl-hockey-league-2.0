@@ -1,14 +1,11 @@
 import heroBg from '../../assets/images/buzzard-full.jpg';
 import './PrivacyPage.css';
 
-// TODO before the app is submitted to a store: the league's public contact address.
-const CONTACT_EMAIL = '';
+const CONTACT_EMAIL = 'simmonscs28@gmail.com';
 const UPDATED = 'December 27, 2026';
 
 function Contact() {
-    return CONTACT_EMAIL
-        ? <>email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></>
-        : <>contact your league commissioner</>;
+    return <>email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></>;
 }
 
 function PrivacyPage() {
