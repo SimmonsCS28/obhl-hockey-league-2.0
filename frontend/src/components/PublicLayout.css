@@ -385,6 +385,11 @@
         border-bottom: 1px solid var(--obi-header-border);
         padding: 14px 20px 20px;
         box-shadow: 0 18px 30px rgba(0, 0, 0, 0.45);
+        /* The header stays put while the page scrolls, so a menu taller than the screen has to scroll by itself. */
+        max-height: calc(100vh - 73px);
+        max-height: calc(100dvh - 73px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
     }
 
     .obi-nav[data-open="false"] {
@@ -403,9 +408,19 @@
         align-items: stretch;
         gap: 10px;
         margin-left: 0;
-        margin-top: 8px;
-        padding-top: 14px;
-        border-top: 1px solid var(--obi-divider);
+        margin-bottom: 8px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--obi-divider);
+        order: -1; /* above the page links, so Log In shows without scrolling on any phone */
+    }
+
+    .obi-nav-actions .obi-cta-btn,
+    .obi-nav-actions .obi-user-pill {
+        order: -2;
+    }
+
+    .obi-nav-actions .obi-ghost-btn {
+        order: -1;
     }
 
     .obi-nav-actions .obi-ghost-btn,
