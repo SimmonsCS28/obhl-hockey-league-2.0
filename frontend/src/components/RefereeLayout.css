@@ -1,14 +1,12 @@
 .referee-layout,
-.scorekeeper-layout,
-.goalie-layout {
+.scorekeeper-layout {
     min-height: 100vh;
     display: flex;
     flex-direction: column;
 }
 
 .referee-nav,
-.scorekeeper-nav,
-.goalie-nav {
+.scorekeeper-nav {
     background-color: #1a202c;
     color: white;
     padding: 1rem 2rem;
@@ -58,8 +56,7 @@
 }
 
 .referee-content,
-.scorekeeper-content,
-.goalie-content {
+.scorekeeper-content {
     flex: 1;
     padding: 2rem;
     background-color: #f7fafc;
