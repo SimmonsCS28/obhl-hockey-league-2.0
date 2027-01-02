@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { parseGameDate, fmtGameDateTime } from '../utils/gameTime';
+import './common/TeamBadge.css';
 import './ScorekeeperDashboard.css';
 
 function ScorekeeperDashboard() {

@@ -41,13 +41,14 @@ class AttendanceMailTest {
 
     @Test
     void aLateOutTellsTheGmWhoWhenAndHowManyAreLeft() {
-        AttendanceMail mail = AttendanceMail.lateOut(roster(5), row(3, "PLAYER", null), GM, "https://league.test/gm/team");
+        AttendanceMail mail = AttendanceMail.lateOut(roster(5), row(3, "PLAYER", null), GM, "https://league.test/dashboard?season=48#game-day");
         assertEquals("riley@league.test", mail.to());
         assertEquals("casey@league.test", mail.replyTo());
         assertNull(mail.unsubscribe());
         assertEquals("Casey Bell is out for Thursday, January 7 at 8:15 PM", mail.subject());
         contains(mail, "Hi Riley,", "<strong>Casey Bell</strong> said Out at 6:42 PM.",
-                "Ice &amp; &lt;Fire&gt;: 5 going. 2 more to reach 7.", "Reply to this email to reach Casey Bell.");
+                "Ice &amp; &lt;Fire&gt;: 5 going. 2 more to reach 7.", "Reply to this email to reach Casey Bell.",
+                "href=\"https://league.test/dashboard?season=48#game-day\"");
         contains(AttendanceMail.lateOut(roster(8), row(3, "GM", null), GM, "x"),
                 "<strong>Casey Bell</strong> was marked Out at 6:42 PM.", "8 going. You still have your 7.");
     }

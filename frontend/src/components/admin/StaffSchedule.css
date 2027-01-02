@@ -18,6 +18,10 @@
     margin-bottom: 20px;
     flex-wrap: wrap;
     gap: 12px;
+    padding: 1.5rem 2rem;
+    border-radius: 8px;
+    background: #1e1e1e;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .schedule-header h2 {
@@ -230,7 +234,7 @@
 
 /* ── Responsive ── */
 @media (max-width: 768px) {
-    .schedule-header { flex-direction: column; align-items: flex-start; }
+    .schedule-header { flex-direction: column; align-items: flex-start; padding: 1rem; }
     .header-controls { flex-direction: column; align-items: stretch; gap: 10px; }
     .games-table-container { overflow-x: auto; }
     .games-table { min-width: 700px; }

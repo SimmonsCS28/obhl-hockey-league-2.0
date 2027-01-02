@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import './LoginModal.css';
 
 
-function LoginModal({ isOpen, onClose }) {
+function LoginModal({ isOpen, onClose, returnTo }) {
     const [usernameOrEmail, setUsernameOrEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -39,7 +39,8 @@ function LoginModal({ isOpen, onClose }) {
             } else {
                 // Everyone lands on the unified dashboard (v5). The Admin/Coordinator consoles
                 // are reachable from the user pill; no more role-specific stale dashboards.
-                navigate('/dashboard');
+                // Unless they came for a page of their own, such as one an email links to.
+                navigate(returnTo || '/dashboard');
             }
         } else {
             setError(result.error || 'Login failed. Please check your credentials.');

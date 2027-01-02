@@ -44,6 +44,7 @@ function PublicLayout() {
         };
     }, [location.pathname]);
     const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+    const [returnTo, setReturnTo] = useState(null); // the page they asked for before signing in
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const { isAuthenticated } = useAuth();
     // Holiday dress-up (utils/holidayTheme.js). Theme CSS is scoped to [data-holiday="<key>"],
@@ -62,11 +63,12 @@ function PublicLayout() {
         return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    // Open the login modal when navigated here with state.openLogin (e.g. from ForgotPassword/ResetPassword)
+    // Open the login modal when navigated here with state.openLogin (e.g. from ForgotPassword/ResetPassword/ProtectedRoute)
     useEffect(() => {
         if (location.state?.openLogin) {
             // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to navigation state, not derivable during render
             setIsLoginModalOpen(true);
+            setReturnTo(location.state.returnTo || null);
             navigate(location.pathname, { replace: true, state: {} });
         }
     }, [location, navigate]);
@@ -191,11 +193,12 @@ function PublicLayout() {
             {isLoginModalOpen && (
                 <LoginModal
                     isOpen={isLoginModalOpen}
-                    onClose={() => setIsLoginModalOpen(false)}
+                    returnTo={returnTo}
+                    onClose={() => { setIsLoginModalOpen(false); setReturnTo(null); }}
                 />
             )}
 
-            {showsDonatePrompt(location.pathname) && <DonatePopup />}
+            {!isLoginModalOpen && showsDonatePrompt(location.pathname) && <DonatePopup />}
         </div>
     );
 }

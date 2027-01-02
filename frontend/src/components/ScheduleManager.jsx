@@ -9,6 +9,7 @@ import { sortByStandings } from '../utils/standings';
 import {
     parseGameDate, fmtGameDate, fmtGameTime, gameDateKey, gameDayIndex, toCentralInputParts, fromCentralInputParts,
 } from '../utils/gameTime';
+import './common/TeamBadge.css';
 import './ScheduleManager.css';
 
 const API_BASE_URL = '/api/v1';

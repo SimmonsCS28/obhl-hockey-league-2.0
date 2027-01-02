@@ -9,10 +9,10 @@ import './GMTeam.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
-// Section tip copy. It lives here rather than in Dashboard so that both routes GMTeam renders on
-// get it, and so a capability and the line promising it change together. Read off the roster
-// table below, not off the handoff: the email column is readOnly, so the "fix a teammate's email"
-// line the design carried would have promised something the GM cannot do.
+// Section tip copy. It lives here rather than in Dashboard so that a capability and the line
+// promising it change together. Read off the roster table below, not off the handoff: the email
+// column is readOnly, so the "fix a teammate's email" line the design carried would have promised
+// something the GM cannot do.
 const TEAM_TIP = {
     lines: [
         'Rename your team — the new name shows league-wide immediately.',

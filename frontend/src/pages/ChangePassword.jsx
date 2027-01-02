@@ -105,13 +105,7 @@ export default function ChangePassword() {
             completeLogin(ephemeralToken, ephemeralUser);
 
             const roles = ephemeralUser.roles || [ephemeralUser.role];
-            if (roles.includes('ADMIN')) {
-                navigate('/admin');
-            } else if (roles.includes('GM')) {
-                navigate('/gm');
-            } else {
-                navigate('/user');
-            }
+            navigate(roles.includes('ADMIN') ? '/admin' : '/dashboard');
         } catch (err) {
             console.error('Error changing password:', err);
             setError(err.message || 'Failed to change password');

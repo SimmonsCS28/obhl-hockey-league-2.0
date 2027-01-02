@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../services/api';
 import { fullName, gmNote, groupOf, groupSkaters, longNight, positionText, reasonText, refusal, shortNight, suspensionTag, toReach, WORD } from '../../utils/attendance';
 import { fmtGameDate, fmtGameTime, parseGameDate } from '../../utils/gameTime';
+import HowToLink from '../admin/howto/HowToLink';
 import { AnswerButtons, Icon, Note } from './parts';
 import useOnReturn from './useOnReturn';
 
@@ -105,7 +106,10 @@ export default function GameDay({ teamId, myPlayerId, playerAnswers = 0, onAnswe
 
     return (
         <section id="game-day" className="attendance-day" aria-label="Game day">
-            <h3 className="attendance-title attendance-day-title">Game day</h3>
+            <div className="attendance-day-head">
+                <h3 className="attendance-title">Game day</h3>
+                <HowToLink topic="attendance" />
+            </div>
             {!games.length && <p className="attendance-day-line">No upcoming games. The next one shows here once it is scheduled.</p>}
             {games.length > 0 && <div className="attendance-chips" role="group" aria-label="Choose a game">
                 {games.map(g => (

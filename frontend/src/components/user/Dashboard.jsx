@@ -2,7 +2,7 @@ import { preferredSeason } from '../../utils/leagueSelection';
 import { profileGames, withTeamName } from '../../utils/profileGames';
 import SeasonSelector from '../common/SeasonSelector';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSeason } from '../../contexts/SeasonContext';
 import { useCurrentTournament } from '../tournament/tournamentData';
@@ -10,6 +10,7 @@ import { resolveTeamColor, textOn } from '../../constants/teamColors';
 import api from '../../services/api';
 import SectionTip from '../common/SectionTip';
 import PlayerProfileCard from '../common/PlayerProfileCard';
+import useArriveAt from '../common/useArriveAt';
 import GMTeam from '../gm/GMTeam';
 import GoalieStatsPanel from '../goalie/GoalieStatsPanel';
 import ChickenLicksSection from './chickenLicks/ChickenLicksSection';
@@ -88,11 +89,17 @@ function useScopedState(scope, initialValue) {
 
 export default function Dashboard() {
     const { selectedSeason, memberships, seasons, setSelectedSeasonId } = useSeason();
+    const { pathname, search, hash } = useLocation();
+    const navigate = useNavigate();
+    useArriveAt(hash);
     const assigned = seasons.filter(s => memberships.some(m => m.status === 'active' && m.seasonId === s.id));
-    const fallbackId = assigned.length && !assigned.includes(selectedSeason)
-        ? preferredSeason(assigned, memberships)?.id : null;
-    useEffect(() => { if (fallbackId) setSelectedSeasonId(fallbackId); }, [fallbackId, setSelectedSeasonId]);
-    return fallbackId ? null : <MemberDashboard />;
+    // An email about one team names its season. It counts once, so they can still switch leagues after.
+    const linkedId = assigned.find(s => s.id === Number(new URLSearchParams(search).get('season')))?.id;
+    const openId = linkedId || (assigned.length && !assigned.includes(selectedSeason)
+        ? preferredSeason(assigned, memberships)?.id : null);
+    useEffect(() => { if (openId) setSelectedSeasonId(openId); }, [openId, setSelectedSeasonId]);
+    useEffect(() => { if (linkedId) navigate({ pathname, hash }, { replace: true }); }, [linkedId, navigate, pathname, hash]);
+    return openId ? null : <MemberDashboard />;
 }
 
 function MemberDashboard() {
