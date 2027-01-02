@@ -14,7 +14,7 @@ const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../b
 // A little slower than the voice's own pace, because people are following along.
 const VOICE = process.env.HOWTO_VOICE || 'af_heart', SPEED = 0.9, RATE = 24000;
 /** Said differently from how it is written. */
-const SAY_AS = [[/\bOBHL\b/g, 'O B H L']];
+const SAY_AS = [[/\bOBHL\b/g, 'O B H L'], [/oldbuzzardhockey\.com/g, 'old buzzard hockey dot com']];
 let tts = null;
 
 async function load() {

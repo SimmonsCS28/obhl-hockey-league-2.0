@@ -9,6 +9,7 @@ import CoordinatorBoard from './CoordinatorBoard';
 import CoordinatorNotifications from './CoordinatorNotifications';
 import GoalieStatsPanel from '../goalie/GoalieStatsPanel';
 import UserPill from '../common/UserPill';
+import HowToLink from '../admin/howto/HowToLink';
 import './Coordinator.css';
 
 function CoordinatorDashboard() {
@@ -111,10 +112,13 @@ function CoordinatorDashboard() {
                             Schedule goalies, referees, and scorekeepers, and track goalie performance — all in one place.
                         </p>
                     </div>
-                    {/* Settings, not an inbox — so it never carries a count badge. */}
-                    <button type="button" className="cc-notify-open" onClick={() => setNotifyOpen(true)}>
-                        &#9993; Notifications
-                    </button>
+                    <div className="cc-banner-actions">
+                        <HowToLink topic={activeRole === 'GOALIE' || activeSection === 'goalie-management' ? 'goalie-coordinator' : 'ref-coordinator'} />
+                        {/* Settings, not an inbox — so it never carries a count badge. */}
+                        <button type="button" className="cc-notify-open" onClick={() => setNotifyOpen(true)}>
+                            &#9993; Notifications
+                        </button>
+                    </div>
                 </div>
             </section>
 

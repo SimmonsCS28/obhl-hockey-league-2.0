@@ -1,0 +1,29 @@
+{
+  "seconds": 68,
+  "steps": [
+    {
+      "name": "Press “Log In”",
+      "at": 6.8
+    },
+    {
+      "name": "Ask for a password",
+      "at": 15.7
+    },
+    {
+      "name": "Type your email",
+      "at": 23.6
+    },
+    {
+      "name": "Open the email",
+      "at": 31.1
+    },
+    {
+      "name": "Choose a password",
+      "at": 40.4
+    },
+    {
+      "name": "Sign in",
+      "at": 48.8
+    }
+  ]
+}

@@ -38,12 +38,10 @@ import ConfirmShift from './components/ConfirmShift';
 import PayConfirm from './components/PayConfirm';
 
 // New Staff Components
-import GoalieLayout from './components/GoalieLayout';
 import RefereeLayout from './components/RefereeLayout';
 import ScorekeeperContent from './components/ScorekeeperContent';
 import ScorekeeperLayout from './components/ScorekeeperLayout';
 import Signup from './components/Signup';
-import GoalieSchedulePage from './components/goalie/GoalieSchedulePage';
 import RefereeSchedulePage from './components/referee/RefereeSchedulePage';
 import ScorekeeperSchedulePage from './components/scorekeeper/ScorekeeperSchedulePage';
 
@@ -58,7 +56,7 @@ import RefereeShiftSignup from './components/user/RefereeShiftSignup';
 import ScorekeeperShiftSignup from './components/user/ScorekeeperShiftSignup';
 import AnswerPage from './components/attendance/AnswerPage';
 import RemindersPage from './components/attendance/RemindersPage';
-import GmHowToPage from './components/admin/howto/GmHowToPage';
+import PublicHowToPage from './components/admin/howto/PublicHowToPage';
 
 const router = createBrowserRouter([
   {
@@ -101,7 +99,7 @@ const router = createBrowserRouter([
       { path: "pay-confirm", element: <PayConfirm /> },
       { path: "attendance", element: <AnswerPage /> },
       { path: "attendance/reminders", element: <RemindersPage /> },
-      { path: "how-to/:topicId", element: <GmHowToPage /> },
+      { path: "how-to/:topicId", element: <PublicHowToPage /> },
 
       // Legacy Routes - Redirect to unified signup
       { path: "referee/signup", element: <Signup /> },
@@ -148,18 +146,8 @@ const router = createBrowserRouter([
     ]
   },
 
-  // Protected Goalie Routes
-  {
-    path: "/goalie",
-    element: (
-      <ProtectedRoute requiredRoles={['GOALIE']}>
-        <GoalieLayout />
-      </ProtectedRoute>
-    ),
-    children: [
-      { index: true, element: <GoalieSchedulePage /> }
-    ]
-  },
+  // Retired: the Goalie Portal, which only ever said "Coming Soon".
+  { path: "/goalie", element: <Navigate to="/dashboard" replace /> },
 
   // Retired: PlayerDashboard + UserDashboard are superseded by the unified /dashboard (v4).
   { path: "/user", element: <Navigate to="/dashboard" replace /> },

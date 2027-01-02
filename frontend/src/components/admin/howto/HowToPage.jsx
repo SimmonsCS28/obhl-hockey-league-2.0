@@ -70,7 +70,9 @@ export function HowToTopic({ topic, canOpen, back }) {
 
 const GROUPS = [
     { audience: 'commissioner', title: 'For commissioners', intro: 'Pick what you want to do. Each one has a short video and the same steps in writing.' },
+    { audience: 'everyone', title: 'For everyone', intro: 'Put its link in your welcome email. Anyone can watch it without signing in.' },
     { audience: 'gm', title: 'For GMs', intro: 'Open it, then send your GMs its link. They don’t need to sign in to watch.' },
+    { audience: 'coordinator', title: 'For coordinators', intro: 'Open it, then send your coordinators its link. They don’t need to sign in to watch.' },
     { audience: 'admin', title: 'For site admins', intro: 'These are about tools only site admins can open. Commissioners don’t see them here.' },
 ];
 

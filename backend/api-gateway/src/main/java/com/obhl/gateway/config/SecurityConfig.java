@@ -115,6 +115,8 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/v1/seasons/**", "/api/v1/players/**").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/seasons/**", "/api/v1/players/**").hasRole("ADMIN")
                         .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/seasons/**", "/api/v1/teams/**", "/api/v1/players/**").hasRole("ADMIN")
+                        // A goalie coordinator rates goalies here too. stats-service holds them to goalies, in their own league.
+                        .requestMatchers(org.springframework.http.HttpMethod.PATCH, "/api/v1/gm/players/*/skill").hasAnyRole("ADMIN", "GM", "GOALIE_COORDINATOR")
                         .requestMatchers("/api/v1/gm/**").hasAnyRole("ADMIN", "GM")
                         .anyRequest().authenticated())
                 // Distinguish authentication from authorization failures so the client can react
