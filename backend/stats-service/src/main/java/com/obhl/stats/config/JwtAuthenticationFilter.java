@@ -78,7 +78,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         if(request.getParameter("seasonId") != null) scopes.add(Long.valueOf(request.getParameter("seasonId")));
                         String table=matcher.group(1).equals("players") ? "players" : "teams";
                         if (request.getRequestURI().startsWith("/api/v1/gm/")) {
-                            long id = Long.parseLong(matcher.group(2));
+                            // A Long, not a long: a goalie has no team, and "null or a long" would be unboxed and crash.
+                            Long id = Long.valueOf(matcher.group(2));
                             teamId = table.equals("teams") ? id : jdbc.queryForList("SELECT team_id FROM players WHERE id=?",Long.class,id).stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
                         }
                         scopes.addAll(jdbc.queryForList("SELECT season_id FROM "+table+" WHERE id=?",Long.class,Long.valueOf(matcher.group(2))));

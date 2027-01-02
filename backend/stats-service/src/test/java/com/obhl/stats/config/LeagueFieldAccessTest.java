@@ -1,5 +1,6 @@
 package com.obhl.stats.config;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 import java.util.List;
 import org.junit.jupiter.api.*;
@@ -45,5 +46,31 @@ class LeagueFieldAccessTest {
   var response=new MockHttpServletResponse();
   filter.doFilter(req,response,(r,s)->fail("conflicting request reached controller"));
   assertEquals(400,response.getStatus());
+ }
+ private MockHttpServletRequest rating(List<String> roles) {
+  // A goalie is on no team, so team_id comes back empty.
+  when(jdbc.queryForList("SELECT team_id FROM players WHERE id=?",Long.class,7L)).thenReturn(java.util.Collections.singletonList(null));
+  when(jdbc.queryForList("SELECT season_id FROM players WHERE id=?",Long.class,7L)).thenReturn(List.of(2L));
+  when(jdbc.queryForList("SELECT role_code FROM obhl_roles_for(?,?)",String.class,"member",2L)).thenReturn(new java.util.ArrayList<>(roles));
+  return request("/api/v1/gm/players/7/skill");
+ }
+ @Test void coordinatorCanRateAGoalieWhoIsOnNoTeamButNotASkater() throws Exception {
+  var reached=new boolean[1];
+  filter.doFilter(rating(List.of("USER","GOALIE_COORDINATOR")),new MockHttpServletResponse(),(r,s)->{
+   var auth=SecurityContextHolder.getContext().getAuthentication();
+   assertTrue(PlayerAccess.canRateSkill(auth,"G"));
+   assertFalse(PlayerAccess.canRateSkill(auth,"D"));
+   reached[0]=true;
+  });
+  assertTrue(reached[0]);
+ }
+ @Test void gmCannotRateAPlayerWhoIsOnNoTeam() throws Exception {
+  var reached=new boolean[1];
+  when(jdbc.queryForObject(anyString(),eq(Boolean.class),eq("member"),isNull())).thenReturn(false);
+  filter.doFilter(rating(List.of("USER","GM")),new MockHttpServletResponse(),(r,s)->{
+   assertFalse(PlayerAccess.canRateSkill(SecurityContextHolder.getContext().getAuthentication(),"G"));
+   reached[0]=true;
+  });
+  assertTrue(reached[0]);
  }
 }
