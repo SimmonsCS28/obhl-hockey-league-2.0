@@ -99,11 +99,13 @@ const silent = process.argv.includes('--silent');   // a practice run: quicker, 
             await click(phone.locator('#modal-password'), { ready: 0.1 });
             await type(PASSWORD, { every: 0.045 });
             await click(button('Sign In'), { ready: 0.9, after: async () => { await phone.locator('.dash-subnav-link').first().waitFor(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(600); } });
-            await say('This is your dashboard. Your games, your team and your stats are all here.', { lead: 0.3 });
+            await say('This is your dashboard. It has your next game, your last score and your schedule.', { lead: 0.3 });
             zoom(PHONE, 0.8);
             const screen = { evaluate: (f, a) => phone.locator('html').evaluate(f, a), boundingBox: () => page.locator('iframe').boundingBox() };
             await scrollInside(screen, phone.locator('#my-week'), 128);
-            wait(1.2);
+            wait(1.6);
+            await scrollInside(screen, phone.locator('.dash-sched-head'), 300);
+            wait(1.4);
             await say('From now on, just press “Log In”.', { lead: 1.6 });
             wait(0.8);
         }

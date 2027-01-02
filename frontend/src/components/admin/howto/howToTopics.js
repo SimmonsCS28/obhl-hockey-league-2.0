@@ -137,7 +137,7 @@ export const HOW_TO_TOPICS = [
             { name: 'Type your email', text: ['Type the email address you registered with, and press “Send Reset Link”.'] },
             { name: 'Open the email', text: ['Press the link in it within one hour. After that, ask for a new one.', 'If it isn’t there in a few minutes, look in your spam folder. Then try another address you use. The site can’t tell you if an address isn’t on file, so if nothing comes, ask your commissioner which one they have.'] },
             { name: 'Choose a password', text: ['Make up a password with at least 8 characters. Type it twice, then press “Reset Password”.'] },
-            { name: 'Sign in', text: ['Sign in with your email address and your new password. You land on your dashboard, with your games, your team and your stats.', 'Next time, just press “Log In”.'] },
+            { name: 'Sign in', text: ['Sign in with your email address and your new password. You land on your dashboard, with your next game, your last score and your schedule.', 'Next time, just press “Log In”.'] },
         ],
     },
     {
