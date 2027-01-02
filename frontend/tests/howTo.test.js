@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { HOW_TO_TOPICS, clock, howToPath, howToTopicsFor } from '../src/components/admin/howto/howToTopics.js';
+import { HOW_TO_TOPICS, canUseHowTo, clock, howToPath, howToTopicsFor } from '../src/components/admin/howto/howToTopics.js';
 import { canOpenAdminTool } from '../src/utils/leagueSelection.js';
 
 const file = (id, type) => new URL(`../src/assets/how-to/${id}.${type}`, import.meta.url);
@@ -36,11 +36,23 @@ test('a how-to is for admins only when its tool is', () => {
     for (const { id, audience, tool } of HOW_TO_TOPICS.filter(t => t.tool)) assert.equal(audience === 'admin', !canOpenAdminTool(commissioner, tool), id);
 });
 
-test('links to a GM’s how-to stay out of Admin, which GMs can’t open', () => {
+test('how-tos for people who can’t open Admin stay out of it', () => {
     for (const { id, audience, tool } of HOW_TO_TOPICS) {
-        assert.equal(howToPath(id), audience === 'gm' ? `/how-to/${id}` : `/admin?tab=how-to&topic=${id}`);
-        assert.equal(!tool, audience === 'gm', id);
+        const open = ['everyone', 'gm', 'coordinator'].includes(audience);
+        assert.equal(howToPath(id), open ? `/how-to/${id}` : `/admin?tab=how-to&topic=${id}`);
+        assert.equal(!tool, open, id);
     }
+});
+
+test('the button on those shows only to people it leads somewhere for', () => {
+    const shows = (user, id) => canUseHowTo(user, HOW_TO_TOPICS.find(t => t.id === id));
+    const people = { visitor: null, player: { roles: ['USER', 'PLAYER'] }, goalies: { roles: ['USER', 'GOALIE_COORDINATOR'] }, refs: { roles: ['USER', 'REF_COORDINATOR'] },
+        scorekeepers: { roles: ['USER', 'SCOREKEEPER_COORDINATOR'] }, commissioner: { roles: ['USER', 'LEAGUE_ADMIN'] }, admin: { roles: ['USER', 'ADMIN'] } };
+    const who = (id) => Object.keys(people).filter(name => shows(people[name], id));
+    assert.deepEqual(who('first-sign-in'), ['visitor']);
+    assert.deepEqual(who('gm-dashboard'), Object.keys(people).slice(1));
+    assert.deepEqual(who('goalie-coordinator'), ['goalies', 'commissioner', 'admin']);
+    assert.deepEqual(who('ref-coordinator'), ['refs', 'scorekeepers', 'commissioner', 'admin']);
 });
 
 test('times read like a clock', () => {

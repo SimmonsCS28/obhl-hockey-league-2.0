@@ -6,6 +6,7 @@
  */
 const fs = require('fs'), path = require('path');
 const { film } = require('./recorder.cjs');
+const { phoneWith, inbox } = require('./phone.cjs');
 
 const SITE = process.env.HOWTO_SITE || 'http://127.0.0.1:5299';
 const OUT = path.resolve(process.argv.slice(2).find(a => !a.startsWith('--')) || 'build/howto/rec/attendance');
@@ -16,21 +17,6 @@ const near = (x, y, w) => ({ x, y, w, h: w * 948 / 1920 });
 const WIDE = near(110, 84, 1220), PHONE = near(190, 12, 1010);
 
 const silent = process.argv.includes('--silent');   // a practice run: quicker, without the voice
-
-/** A phone-sized frame around a page. */
-const phoneWith = (link) => `<!doctype html><style>
-    body { margin: 0; height: 711px; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #1d2736, #090c12 70%); }
-    div { padding: 9px; border-radius: 34px; background: #05070a; box-shadow: 0 0 0 2px #3a4453, 0 24px 60px rgba(0, 0, 0, .6); }
-    iframe { display: block; width: 390px; height: 668px; border: 0; border-radius: 26px; background: #0b0e14; }
-</style><div><iframe src="${link}"></iframe></div>`;
-
-/** An email the way a mail app shows it. It was sent for a game on another day, so `when` puts this game's day and times in. */
-const inbox = (mail, when) => `<!doctype html><meta name="viewport" content="width=device-width"><style>
-    body { margin: 0; background: #fff; font-family: Arial, Helvetica, sans-serif; } h1 { margin: 0; padding: 22px 16px 12px; font-size: 21px; line-height: 1.25; color: #1a1d21; }
-    header { display: flex; gap: 10px; align-items: center; margin: 0 16px 18px; padding-bottom: 14px; border-bottom: 1px solid #e4e7eb; font-size: 14px; color: #5b636b; }
-    header i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #1a1d21; color: #f6a91c; font: bold 15px Arial; } header b { display: block; color: #1a1d21; }
-    main { padding: 0 8px; }
-</style><h1>${when(mail.subject)}</h1><header><i>O</i><span><b>OBHL</b>to me</span></header><main>${when(mail.html)}</main>`;
 
 /** George Bostwick goes from Going to Out. Runs in the page. */
 const out = async ([token, game]) => {
@@ -55,6 +41,9 @@ const out = async ([token, game]) => {
     const dated = (text) => text.replace(/\b\w+day, \w+ \d{1,2}\b/g, night);
     const timed = (text) => dated(text).replace(/(said Out at )[\d:]+ [AP]M/, `$1${clock(new Date(start - 105 * 60000))}`).replace(/(?<!said Out at )\b\d{1,2}:\d\d [AP]M/g, clock(start));
     const answerLink = reminder.html.match(/href="([^"]*\/attendance\?[^"]*)"/)[1].replace(/&amp;/g, '&').replace(/^https?:\/\/[^/]+/, '') + '&theme=none';
+
+    /** The emails were sent for a game on another day, so `when` puts this game's day and times in. */
+    const shown = (mail, when) => inbox({ subject: when(mail.subject), html: when(mail.html) });
 
     await film({
         out: OUT, narrate: !silent, scale: silent ? 1 : 2.5, steps: STEPS, session,
@@ -87,8 +76,8 @@ const out = async ([token, game]) => {
             };
             const html = (body) => (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: typeof body === 'function' ? body(r.request().url()) : body });
             await page.route('**/howto-phone?*', html(url => phoneWith(decodeURIComponent(url.split('?')[1]))));
-            await page.route('**/howto-reminder', html(inbox(reminder, dated)));
-            await page.route('**/howto-late-out', html(inbox(lateOut, timed)));
+            await page.route('**/howto-reminder', html(shown(reminder, dated)));
+            await page.route('**/howto-late-out', html(shown(lateOut, timed)));
 
             await dashboard();
             await say('Before each game, everyone on your team says if they’re playing.');

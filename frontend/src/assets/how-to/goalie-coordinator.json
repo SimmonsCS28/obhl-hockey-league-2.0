@@ -1,0 +1,37 @@
+{
+  "seconds": 121,
+  "steps": [
+    {
+      "name": "Open the console",
+      "at": 7.1
+    },
+    {
+      "name": "Pick the goalies",
+      "at": 18.9
+    },
+    {
+      "name": "Make changes",
+      "at": 32.2
+    },
+    {
+      "name": "Email the goalies",
+      "at": 52
+    },
+    {
+      "name": "Check the replies",
+      "at": 61
+    },
+    {
+      "name": "Publish the week",
+      "at": 78.3
+    },
+    {
+      "name": "Rate your goalies",
+      "at": 94.6
+    },
+    {
+      "name": "Choose your emails",
+      "at": 110.2
+    }
+  ]
+}

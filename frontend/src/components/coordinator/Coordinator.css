@@ -1942,6 +1942,13 @@
     min-width: 260px;
 }
 
+.cc-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px 20px;
+    flex-wrap: wrap;
+}
+
 .cc-notify-overlay {
     position: fixed;
     inset: 0;

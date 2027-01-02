@@ -3,8 +3,9 @@
  *
  * The video, its cover and the time each step starts live in src/assets/how-to under the topic's id, written
  * there by scripts/how-to-videos/build.cjs. Step names must match the video's (tests/howTo.test.js checks).
- * `tool` is the admin tool the topic is about, by the same name canOpenAdminTool uses. Topics for GMs have none:
- * GMs can't open Admin, so those are on a page of their own (GmHowToPage).
+ * `tool` is the admin tool the topic is about, by the same name canOpenAdminTool uses. Topics without one are for
+ * people who can't open Admin, so those are on a page of their own that needs no sign-in (PublicHowToPage).
+ * `audience` is the group it's listed under. Its button shows to whoever canUseHowTo says.
  */
 export const HOW_TO_TOPICS = [
     {
@@ -120,6 +121,26 @@ export const HOW_TO_TOPICS = [
         ],
     },
     {
+        id: 'first-sign-in',
+        audience: 'everyone',
+        title: 'Sign in for the first time',
+        summary: 'You already have an account. Here’s how to choose your password and get in.',
+        path: '/forgot-password',
+        open: 'Choose your password',
+        before: [
+            'Use the email address you gave when you registered for the league.',
+            'Referees, scorekeepers and goalies who didn’t register as players may not have an account yet. If that’s you, ask your commissioner.',
+        ],
+        steps: [
+            { name: 'Press “Log In”', text: ['Go to oldbuzzardhockey.com. On a phone, press the menu button first. On a wide screen, “Log In” is at the top right.'] },
+            { name: 'Ask for a password', text: ['You don’t have a password yet, so press “Forgot Password?”. Then press “Email Me a Reset Link”.', 'Don’t press “Create Account”. You could end up with two accounts, and the new one won’t have your team.'] },
+            { name: 'Type your email', text: ['Type the email address you registered with, and press “Send Reset Link”.'] },
+            { name: 'Open the email', text: ['Press the link in it within one hour. After that, ask for a new one.', 'If it isn’t there in a few minutes, look in your spam folder. Then try another address you use. The site can’t tell you if an address isn’t on file, so if nothing comes, ask your commissioner which one they have.'] },
+            { name: 'Choose a password', text: ['Make up a password with at least 8 characters. Type it twice, then press “Reset Password”.'] },
+            { name: 'Sign in', text: ['Sign in with your email address and your new password. You land on your dashboard, with your games, your team and your stats.', 'Next time, just press “Log In”.'] },
+        ],
+    },
+    {
         id: 'gm-dashboard',
         audience: 'gm',
         title: 'Use your GM dashboard',
@@ -162,6 +183,53 @@ export const HOW_TO_TOPICS = [
             { name: 'Check suspensions', text: ['Suspended players are in their own group, with the reason and how long they’re out. They can’t be marked “Going”.'] },
             { name: 'Look ahead', text: ['Press another date to see who’s said what about a later game. Players can answer for those under “My Schedule”.', 'If a game moves to a different night, everyone is asked again. If only the time changes, the answers stay.'] },
             { name: 'Catch late changes', text: ['If someone says “Out” in the last three hours before a game, you get an email. Reply to it to reach that player.', 'If they change back to “Going”, you get another one. For changes before that, check Game Day.'] },
+        ],
+    },
+    {
+        id: 'goalie-coordinator',
+        audience: 'coordinator',
+        title: 'Schedule your goalies',
+        summary: 'Let the site pick the week’s goalies, email them, and put them on the schedule.',
+        path: '/coordinator',
+        open: 'Open the Coordinator Console',
+        roles: ['GOALIE_COORDINATOR'],
+        before: [
+            'This is for goalie coordinators. A site admin gives you that role.',
+            'If you’re in more than one league, pick the one you coordinate first. “Coordinator” only shows up there.',
+        ],
+        steps: [
+            { name: 'Open the console', text: ['Press “Coordinator”, next to your name. It opens on the next week of games. Press another week to plan ahead.', '“Available Goalie Pool” shows who’s out that week. Goalies mark that themselves, for each game night.'] },
+            { name: 'Pick the goalies', text: ['Press “Generate Proposed Assignments”. The site keeps games even, shares out the late ones, and skips anyone who’s out.', 'These are only drafts. Nobody gets an email yet.'] },
+            { name: 'Make changes', text: ['Press “Assign” for an open spot, or “Swap” to put someone else in. “Add a Substitute” shows the goalies who only fill in.', 'The team with the outline gets to choose its goalie. “Swap Goalies” trades the two goalies in a game.'] },
+            { name: 'Email the goalies', text: ['Press “Send Confirmation Emails”. Each goalie gets a link to say yes or no, which works for seven days.', 'If someone’s link ran out or got lost, press “Re-send”.'] },
+            { name: 'Check the replies', text: ['A number on your tab means someone needs you. Green is a yes, and red is a no.', 'If someone says no, press “Reassign” and pick another goalie. Then press “Send Confirmation”, so they get an email too. The one who said no is marked as out for that night.'] },
+            { name: 'Publish the week', text: ['Press the green “Publish” button, check who gets the final email, and press “Send”. Only goalies who said yes are published.', 'If one drops out later, fill the spot and publish again. Only the new goalie gets an email.'] },
+            { name: 'Rate your goalies', text: ['Press “Goalie Management”, then a goalie, and use the plus and minus. It saves right away.', 'GMs can see the ratings. The site uses them to keep games even.'] },
+            { name: 'Choose your emails', text: ['Press “Notifications” to choose which emails you get, and where they go. You always get one when a goalie who said yes drops out.'] },
+        ],
+    },
+    {
+        id: 'ref-coordinator',
+        audience: 'coordinator',
+        title: 'Schedule referees and scorekeepers',
+        summary: 'Confirm the people who signed up, fill the open spots, and put them on the schedule.',
+        path: '/coordinator',
+        open: 'Open the Coordinator Console',
+        roles: ['REF_COORDINATOR', 'SCOREKEEPER_COORDINATOR'],
+        before: [
+            'This is for referee and scorekeeper coordinators. A site admin gives you that role.',
+            'If you’re in more than one league, pick the one you coordinate first. “Coordinator” only shows up there.',
+            'B League has no referee tab.',
+        ],
+        steps: [
+            { name: 'Open the console', text: ['Press “Coordinator”, next to your name. You get a tab for each job you have, and a number means someone needs you.', 'Then press the week you want to work on.'] },
+            { name: 'Confirm sign-ups', text: ['Referees and scorekeepers can sign up for games themselves. Press “Confirm” to give someone the game. They get an email that says so.'] },
+            { name: 'Fill open spots', text: ['Press “Assign” and pick a name. They get an email right away, with a link to say yes or no. It works for seven days.', 'The list shows who’s playing in that game. Anyone who marked that day as away is grayed out.', 'Press “By Rink” to see each rink’s games together, so you can keep someone at the same rink.'] },
+            { name: 'Check the replies', text: ['If someone says no, press “Reassign” and pick another person. If someone hasn’t answered, press “Re-send”.'] },
+            { name: 'Publish the week', text: ['Press the green “Publish” button, check who gets the final email, and press “Send”. Only people who are confirmed are published.'] },
+            { name: 'Make a change', text: ['If someone can’t make it, press “Remove”, then “Remove & Send Cancellation”. They get an email, and their name comes off the site.', 'Fill the spot, and publish again once the new person says yes.', '“Unpublish” takes a whole game’s names off the site. It doesn’t email anyone.'] },
+            { name: 'Scorekeepers', text: ['The Scorekeeper tab works the same way, with one spot in each game.'] },
+            { name: 'Choose your emails', text: ['Press “Notifications” to choose which emails you get, and where they go. You always get one when someone who said yes drops out.'] },
         ],
     },
     {
@@ -235,8 +303,8 @@ export const HOW_TO_TOPICS = [
 ];
 
 /**
- * Admins see every topic. Commissioners see all but the ones about tools only admins can open, so they can send GMs
- * theirs. It doesn't matter which season is picked at the top.
+ * Admins see every topic. Commissioners see all but the ones about tools only admins can open, so they can send the
+ * others out. It doesn't matter which season is picked at the top.
  */
 export function howToTopicsFor(user) {
     if (user?.roles?.includes('ADMIN')) return HOW_TO_TOPICS;
@@ -244,7 +312,20 @@ export function howToTopicsFor(user) {
     return commissioner ? HOW_TO_TOPICS.filter(t => t.audience !== 'admin') : [];
 }
 
-export const howToPath = (id) => HOW_TO_TOPICS.find(t => t.id === id)?.audience === 'gm' ? `/how-to/${id}` : `/admin?tab=how-to&topic=${id}`;
+/** Opens at /how-to/<id> without signing in. */
+export const isPublicHowTo = (topic) => !topic.tool;
+
+/** Whether the button on a public how-to leads somewhere for this person. */
+export function canUseHowTo(user, topic) {
+    if (topic.audience === 'everyone') return !user;   // choosing a first password is for people who aren't in yet
+    if (!user) return false;
+    return !topic.roles || [...topic.roles, 'LEAGUE_ADMIN', 'ADMIN'].some(role => user.roles?.includes(role));
+}
+
+export function howToPath(id) {
+    const topic = HOW_TO_TOPICS.find(t => t.id === id);
+    return topic && isPublicHowTo(topic) ? `/how-to/${id}` : `/admin?tab=how-to&topic=${id}`;
+}
 
 /** 88 -> "1:28" */
 export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;

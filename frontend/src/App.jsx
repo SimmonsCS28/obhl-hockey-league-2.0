@@ -56,7 +56,7 @@ import RefereeShiftSignup from './components/user/RefereeShiftSignup';
 import ScorekeeperShiftSignup from './components/user/ScorekeeperShiftSignup';
 import AnswerPage from './components/attendance/AnswerPage';
 import RemindersPage from './components/attendance/RemindersPage';
-import GmHowToPage from './components/admin/howto/GmHowToPage';
+import PublicHowToPage from './components/admin/howto/PublicHowToPage';
 
 const router = createBrowserRouter([
   {
@@ -99,7 +99,7 @@ const router = createBrowserRouter([
       { path: "pay-confirm", element: <PayConfirm /> },
       { path: "attendance", element: <AnswerPage /> },
       { path: "attendance/reminders", element: <RemindersPage /> },
-      { path: "how-to/:topicId", element: <GmHowToPage /> },
+      { path: "how-to/:topicId", element: <PublicHowToPage /> },
 
       // Legacy Routes - Redirect to unified signup
       { path: "referee/signup", element: <Signup /> },
